@@ -239,9 +239,8 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   - **Destroy and chain twists**, set aside in the black-hat jobs grill (2026-11-18): **a hidden
     second copy** of a destroyed file, which the client also wants gone; and **chains longer than
     two steps**.
-  - **White-hat, set aside** in the white-hat grill and the cleanup plan (2026-11-22). The six
-    white-hat kinds after cleanup are planned work, not backlog: they are in
-    `plans/white-hat-jobs.md`. Set aside: **the script jobs** (legacy's `script_fix` and
+  - **White-hat, set aside** in the white-hat grill and the cleanup plan (2026-11-22); the seven
+    white-hat kinds shipped by v0.486.0. Set aside: **the script jobs** (legacy's `script_fix` and
     `script_auto`), which need a way to check a script's result designed against v2's `node`;
     **a real staging host** for a cleanup implant's outside address, a machine the intruder
     reports to and a lead for forensics, where today it names an address nothing holds; **a

@@ -821,3 +821,22 @@ player can `mail login` to the same mailbox and work it: the board belongs to th
 | 5 | `ls -la` of `/tmp`, `/var/tmp`, `/opt`, `/etc/cron.d`, `/etc/systemd/system`, `/root`, `/var/log`, then `cat` the dot-file | The card is root-only on the target, **dot-named, so a plain `ls` misses it**; a directory that doesn't exist on that box answers `No such file or directory`. It names the handle, and four of the twelve kinds a drop host, which is the wrong address |
 | 6 | Optional: `exit` (twice on two hops), then mail a wrong address | A scanner's, the drop host or the edge's inside address each get the step-2 miss |
 | 7 | `mail reply <briefing n>`, wallet, `handle: <h>`, `address: <ip>`, one per line | "That's them. §<pay> sent to jsc…. Thank you for the help."; the label's case and spaces around both values don't matter, and a removed card changes nothing. A later mail gets "That job is already closed." and no second mint |
+
+### Then: an incident-response job, the way in closed and the damage undone, to a payout
+
+Verified 2026-12-02 (v0.486.0), the incident-response close-out: three jobs paid §2,400, §2,800 and
+§2,600, covering the three ways in and the three endings. An eighteenth of the contracts are
+incident-response jobs, always two-hop; the board names one `shut out an intruder and …`. Nothing
+needs cracking: the briefing hands over root on both machines. Turn the board over with a script, as
+for a file job, matching `missionKind(n) === 'incident'`, `incidentWayIn(n,
+process.env.MISSION_KEY_SECRET)` and `incidentFinal(n)`; a given pair is one offer in 162, about 50
+rounds. Write `whiteHatWord(...)` of `frontBox.rootHash`, `keyBox.rootHash` and (restore on
+`database` storage) `keyBox.database.accountHash` to a scratch file the screen reads mask with.
+
+| # | Command | Trap |
+| --- | --- | --- |
+| 1 | `curl -d "offer=<ref>" http://<board>/accept`, then `mail read <n>` | **The briefing prints two or three words**: mask them on every later read |
+| 2 | `ssh root@<address> -p 2222` and the first word, then `cat /var/log/auth.log.1` and `grep exploit /var/log/redis.log.1` | A hole shows `shell opened as root` in its own service's log (nginx's in `auth.log.1`); a password shows one login at night from an address seen nowhere else |
+| 3 | Password: `passwd root`. Hole: `apt upgrade <nginx or redis>`, that package alone | `apt` may answer "no fix yet — ETA ~1 day"; the job waits, or `nano /var/lib/dpkg/status` and raise that one version. **Changing anything else is a miss**, and only putting it back pays |
+| 4 | `ssh root@<inside ip>` and the second word, then the ending's own steps | Cleanup, lock-them-out and restore recipes above. Either machine may be done first |
+| 5 | `exit` twice, then `mail reply <briefing n>` with the wallet | **Right after `exit` from a remote box the editor may not open**: check for the `<textarea>` and send `mail reply` again. Each mail names the first thing still wrong: the way in, then anything else changed on the edge, then the inside |

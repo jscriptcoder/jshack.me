@@ -189,7 +189,7 @@ export const incidentBreakIn = (missionNumber: number, secret: string, postedAt:
   `${stamp(trailOf(missionNumber, secret, postedAt).breakIn)} UTC`;
 
 /** What the server lays on an incident-response job's edge machine, given the secret and when the
- *  offer was posted: its two rotated logs. The machine inside is laid as a cleanup target. */
+ *  offer was posted: its two rotated logs. The machine inside is laid as the kind its damage is. */
 export const incidentFiles = (
   missionNumber: number,
   secret: string,

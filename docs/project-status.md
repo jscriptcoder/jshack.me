@@ -1949,6 +1949,28 @@ agreed order:
     2026-12-02: nginx's newest release was waiting for its fix that day, so apt moved nothing, and
     the script now takes only jobs apt can move today; and the world build-time budgets in
     `checkBudgets` fail on a loaded machine, so re-measure them idle before trusting a FAIL.
+62. ✅ **Incident-response jobs, the seventh and last white-hat contract (v0.485.0–v0.486.0, PRs
+    #807–#808, merged 2026-12-02). The white-hat work is complete.** Two slices; as-built:
+    "Incident-response jobs" in [`missions-architecture.md`](./missions-architecture.md). An
+    eighteenth of the contracts (each older kind gave up 40,040 of 12,252,240 at the top of its
+    largest piece), always two-hop, §2,400–4,200: someone came in through the edge machine and did
+    damage on the one inside, and the client pays for both put right. The way in is root's leaked
+    password, a hole in nginx or a hole in redis, drawn under `MISSION_KEY_SECRET`; every edge is
+    laid the same, so only its rotated logs say which, and fixing anything else is the collateral
+    miss. The damage inside is a cleanup, lock-them-out or restore-the-record target, each borrowed
+    whole. Evidence: 11,780 unit tests; `testMissionIncident` 38/38 and the other mission, hireme and
+    wallet wire-checks green but `testMissions` (23/25, as on `main`); a sweep of 6,000 numbers with
+    every other kind identical and no incident job's edge, way in, client or pay moved; mutation on
+    the second slice's changed lines 148 killed and 3 survived (98%), all unreachable guards; the
+    bundle ceiling raised 200 B for the first slice and left 19 B of room.
+    **Close-out (2026-12-02, v0.486.0):** three browser runs on one fresh player, the board turned
+    over by a script: redis with a lock-them-out ending through a wrong fix and a collateral miss,
+    nginx with a restore ending (its `apt` fix a day away, so the manifest was edited by hand), and
+    a leaked password with a cleanup ending. §7,800 paid across the three, the last job then closed,
+    no defect. The white-hat plan is retired.
+    **Pick up here (2026-12-02):** the owner's choice from `backlog.md`. `scripts/testMissions.ts`
+    (23/25) still expects root-only files in full where v0.477.4 serves other users empty stubs, and
+    the bundle ceiling needs raising by the next feature.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan
