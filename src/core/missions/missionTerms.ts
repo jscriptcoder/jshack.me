@@ -18,7 +18,14 @@
  */
 
 import { createPrng } from '../generation/prng.js';
-import { chainFinal, missionKind, missionTopology, type ChainFinal } from './missionShape.js';
+import {
+  chainFinal,
+  incidentFinal,
+  missionKind,
+  missionTopology,
+  type ChainFinal,
+  type IncidentFinal,
+} from './missionShape.js';
 import {
   backdoorJob,
   chainJob,
@@ -400,13 +407,28 @@ const CHAIN_PITCHES: Readonly<Record<ChainFinal, readonly string[]>> = {
 };
 
 /** Why a client, speaking for the customer, wants an intruder shut out and the damage undone: one
- *  opens an incident-response job's briefing. Never naming how they came in. */
-const INCIDENT_PITCHES: readonly string[] = [
-  'Our customer had someone in their network overnight. They want that door shut and the mess inside cleared up.',
-  'Someone came in off the internet and went further than the edge. Our customer wants both ends put right.',
-  'Our customer was broken into, and their auditors are on the way. Two machines have to be right by then.',
-  'Whoever did this can come back the same way tomorrow. Our customer wants that stopped, and the damage undone.',
-];
+ *  opens an incident-response job's briefing. Any machine or setting can be the one, so the reasons
+ *  are the damage's, not what it was done to. Never naming how they came in. */
+const INCIDENT_PITCHES: Readonly<Record<IncidentFinal, readonly string[]>> = {
+  cleanup: [
+    'Our customer had someone in their network overnight. They want that door shut and the mess inside cleared up.',
+    'Someone came in off the internet and went further than the edge. Our customer wants both ends put right.',
+    'Our customer was broken into, and their auditors are on the way. Two machines have to be right by then.',
+    'Whoever did this can come back the same way tomorrow. Our customer wants that stopped, and the damage undone.',
+  ],
+  lockout: [
+    'Someone came in off the internet and gave themselves a way to stay. Our customer wants them out of both machines.',
+    'Our customer was broken into, and whoever did it still comes and goes inside. They want an end to it.',
+    'Shutting the front door is no use while they keep a key to the back. Our customer wants both dealt with.',
+    'Our customer had a visitor in the night who plans to come again. They want nothing left that lets them.',
+  ],
+  restore: [
+    'Someone came in off the internet and changed one thing before they left. Our customer wants it put back, and them kept out.',
+    'Our customer was broken into for the sake of one record. They want it as it was, and no second visit.',
+    'Whoever did this wanted a single record to say something else. Our customer wants it right, and that door shut.',
+    'Our customer can live with one break-in. They cannot live with a wrong record, or with it happening again.',
+  ],
+};
 
 /** What white-hat work pays, in JSC: the client hands over the login, so there is no way in to
  *  find and the work itself is the job, at about three fifths of what breaking in pays. A machine
@@ -438,6 +460,17 @@ const chainKind = (missionNumber: number, final: ChainFinal): string => {
     return `break in and ${wipeKind(SETTING_TERMS[missionSetting(missionNumber)].noun, false)}`;
   }
   return `break in and take down an internal ${chainJob(missionNumber).role.noun}`;
+};
+
+/** The board line for an incident-response job: the way in shut, then the damage undone. Always
+ *  two-hop: they came in through the edge machine and went on to the one inside. */
+const incidentKind = (missionNumber: number, final: IncidentFinal): string => {
+  const work = {
+    cleanup: `clean up an internal ${cleanupJob(missionNumber).role.noun}`,
+    lockout: `lock down an internal ${lockoutJob(missionNumber).role.noun}`,
+    restore: `restore an internal ${SETTING_TERMS[missionSetting(missionNumber)].noun} record`,
+  }[final];
+  return `shut out an intruder and ${work}`;
 };
 
 /** The board line for a tamper job: what it does to which setting's records, and `internal`
@@ -558,12 +591,17 @@ export const missionTerms = (missionNumber: number): MissionTerms => {
     };
   }
   if (missionKind(missionNumber) === 'incident') {
+    const final = incidentFinal(missionNumber);
+    const client = prng.pick(CLIENTS);
+    // Drawn on every incident-response job, so a restore's institution in its place moves no pay.
+    const trade = prng.pick(TARGET_TRADES);
+    const { institution } = SETTING_TERMS[missionSetting(missionNumber)];
     return {
       job: 'incident',
-      client: prng.pick(CLIENTS),
-      targetCompany: `${capitalised(stem)} ${prng.pick(TARGET_TRADES)}`,
-      kind: `shut out an intruder and clean up an internal ${cleanupJob(missionNumber).role.noun}`,
-      pitch: prng.pick(INCIDENT_PITCHES),
+      client,
+      targetCompany: `${capitalised(stem)} ${final === 'restore' ? institution : trade}`,
+      kind: incidentKind(missionNumber, final),
+      pitch: prng.pick(INCIDENT_PITCHES[final]),
       pay: payFrom(prng, INCIDENT_PAY),
     };
   }

@@ -472,8 +472,9 @@ const buildMissionBoxFs = (
 };
 
 /** The accounts a contract's target holds beyond the three every box has: the service account of
- *  a cleanup target, or of an incident-response job's, which its intruder's listener runs under,
- *  and a lock-them-out target's, beside the account its intruder added. */
+ *  a cleanup target, which its intruder's listener runs under, and a lock-them-out target's, beside
+ *  the account its intruder added. An incident-response job's target holds whichever its damage
+ *  borrows. */
 const extraAccountsOf = (missionNumber: number): ExtraAccounts => {
   const kind = keyBoxKind(missionNumber);
   if (kind === 'cleanup') {

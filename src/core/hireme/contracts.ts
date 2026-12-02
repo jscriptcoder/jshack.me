@@ -24,6 +24,7 @@ import { EMAILIT_DOMAIN } from '../generation/fixedSites.js';
 import { missionAddressForNumber, missionEssid } from '../missions/missionNetwork.js';
 import {
   chainFinal,
+  incidentFinal,
   missionShape,
   missionTopology,
   recordsStorage,
@@ -571,6 +572,9 @@ const restoreDatabaseLines = (
   ];
 };
 
+/** What a briefing calls the machine inside that keeps the records to restore. */
+const RECORDS_MACHINE = 'machine with their records';
+
 /** A restore-the-record job's briefing past its opening: the records someone changed one of, in
  *  the wipe job's words, the backup it can be put back from and the rows added since, then the
  *  logins, or null when the words cannot be given. Comparing the table with the backup is the
@@ -580,7 +584,7 @@ const restoreLines = (
   rawSecrets: string | undefined,
 ): readonly string[] | null => {
   const logins = handedOverLoginLines(missionNumber, rawSecrets, {
-    noun: 'machine with their records',
+    noun: RECORDS_MACHINE,
     leaked: false,
   });
   const database = restoreDatabaseLines(missionNumber, rawSecrets);
@@ -629,30 +633,75 @@ const forensicsLines = (
   ];
 };
 
+/** What an incident-response job's briefing says was done to the machine inside, as the kind it
+ *  borrows would say it, and what the login there is for. `They` are the intruder here, so the
+ *  customer is named. */
+const incidentDamage = (
+  missionNumber: number,
+): {
+  readonly lines: readonly string[];
+  readonly noun: string;
+  readonly leaked: boolean;
+} => {
+  const final = incidentFinal(missionNumber);
+  if (final === 'restore') {
+    return {
+      lines: [
+        `From there they got into the customer's records of ${WIPE_DESCRIPTIONS[missionSetting(missionNumber)]}, and changed one.`,
+        'The backup from before it happened is on the machine inside. Put that record back as it was.',
+        'The customer has added records since the backup. Those stay as they are.',
+      ],
+      noun: RECORDS_MACHINE,
+      leaked: false,
+    };
+  }
+  if (final === 'lockout') {
+    const { noun } = lockoutJob(missionNumber).role;
+    return {
+      lines: [
+        `From there they went on to the ${noun}. They have root's password on it, and nobody gave it to them.`,
+        "Lock them out. Leave the customer's own accounts as they are.",
+      ],
+      noun,
+      leaked: true,
+    };
+  }
+  const { role, port } = cleanupJob(missionNumber);
+  return {
+    lines: [
+      `From there they went on to the ${role.noun}. Something on it answers on port ${port}, and nobody there put it there.`,
+      'Find what runs it, stop it, and get it off the machine.',
+    ],
+    noun: role.noun,
+    leaked: false,
+  };
+};
+
 /** An incident-response job's briefing past its opening: that someone came in through the edge
- *  machine, the symptom of what they left on the machine inside, a cleanup job's, and both logins,
- *  or null when the words cannot be given. Reading how they came in off the logs is the job, so it
- *  names no way in, log, path or tool. */
+ *  machine, what they did to the machine inside, and every login, or null when the words cannot be
+ *  given. Reading how they came in off the logs is the job, so it names no way in, log, path or
+ *  tool. */
 const incidentLines = (
   missionNumber: number,
   rawSecrets: string | undefined,
 ): readonly string[] | null => {
-  const { role, port } = cleanupJob(missionNumber);
-  const logins = handedOverLoginLines(missionNumber, rawSecrets, {
-    noun: role.noun,
-    leaked: false,
-  });
-  if (logins === null) return null;
+  const { lines, noun, leaked } = incidentDamage(missionNumber);
+  const logins = handedOverLoginLines(missionNumber, rawSecrets, { noun, leaked });
+  const database =
+    incidentFinal(missionNumber) === 'restore'
+      ? restoreDatabaseLines(missionNumber, rawSecrets)
+      : [];
+  if (logins === null || database === null) return null;
   return [
     'This job has two parts. They pay for both or for neither.',
     '',
     'Someone got in through the machine on the edge of their network.',
     'Close the way they came in and leave the rest as it is. Their auditors look at it next.',
     '',
-    `From there they went on to the ${role.noun}. Something on it answers on port ${port}, and nobody there put it there.`,
-    'Find what runs it, stop it, and get it off the machine.',
+    ...lines,
     '',
     ...logins,
+    ...database,
     'Leave both machines running. If either no longer boots, there is no money.',
     'Write to this address with your wallet address once both are done.',
     'Both done or no money. No wallet, no money.',

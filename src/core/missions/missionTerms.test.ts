@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { CLIENT_HANDLES, clientByHandle, missionTerms, type MissionTerms } from './missionTerms.js';
 import {
   chainFinal,
+  incidentFinal,
   missionKind,
   missionShape,
   missionTopology,
   type ChainFinal,
+  type IncidentFinal,
   type MissionKind,
 } from './missionShape.js';
 import { missionAction, missionSetting, type RecordSetting } from './missionRecords.js';
@@ -1326,21 +1328,39 @@ describe('missionTerms', () => {
 
   describe('an incident-response job', () => {
     const INCIDENT_NUMBERS = widerJobsOf('incident');
+    const endingIn = (final: IncidentFinal): readonly number[] =>
+      INCIDENT_NUMBERS.filter((missionNumber) => incidentFinal(missionNumber) === final);
 
-    it('is offered as shutting an intruder out and cleaning up the internal machine it names', () => {
-      const machineOf = (missionNumber: number): string =>
-        missionTerms(missionNumber).kind.replace(
-          /^shut out an intruder and clean up an internal /,
-          '',
+    it.each([
+      ['cleanup', 'clean up', cleanupJob],
+      ['lockout', 'lock down', lockoutJob],
+    ] as const)(
+      'is offered on a %s ending as shutting an intruder out and the internal machine it names, to %s',
+      (final, work, jobOf) => {
+        const numbers = endingIn(final);
+
+        expect(numbers.length).toBeGreaterThan(100);
+        for (const missionNumber of numbers) {
+          expect(missionTerms(missionNumber).kind, `contract ${missionNumber}`).toBe(
+            `shut out an intruder and ${work} an internal ${jobOf(missionNumber).role.noun}`,
+          );
+        }
+        expect(new Set(numbers.map((number) => jobOf(number).role.noun))).toEqual(
+          new Set(SABOTAGE_MACHINES),
         );
+      },
+    );
 
-      expect(INCIDENT_NUMBERS.length).toBeGreaterThan(400);
-      for (const missionNumber of INCIDENT_NUMBERS) {
+    it("is offered as shutting an intruder out and restoring its setting's internal record, when one was changed", () => {
+      const restoring = endingIn('restore');
+
+      for (const missionNumber of restoring) {
+        const { noun } = SETTING_NAMES[missionSetting(missionNumber)];
         expect(missionTerms(missionNumber).kind, `contract ${missionNumber}`).toBe(
-          `shut out an intruder and clean up an internal ${cleanupJob(missionNumber).role.noun}`,
+          `shut out an intruder and restore an internal ${noun} record`,
         );
       }
-      expect(new Set(INCIDENT_NUMBERS.map(machineOf))).toEqual(new Set(SABOTAGE_MACHINES));
+      expect(new Set(restoring.map(missionSetting))).toEqual(new Set(Object.keys(SETTING_NAMES)));
     });
 
     // Two machines and two jobs' work on them: the most a white-hat contract asks.
@@ -1351,12 +1371,22 @@ describe('missionTerms', () => {
       expect([Math.min(...pays), Math.max(...pays)]).toEqual([2400, 4200]);
     });
 
-    it('names the customer after its stem and a trade a key job is drawn from', () => {
+    it('names the customer after its stem and what its setting is when a record was changed', () => {
+      for (const missionNumber of endingIn('restore')) {
+        const { stem } = missionTopology(missionNumber);
+        const { institution } = SETTING_NAMES[missionSetting(missionNumber)];
+        expect(missionTerms(missionNumber).targetCompany, `contract ${missionNumber}`).toBe(
+          `${capitalised(stem)} ${institution}`,
+        );
+      }
+    });
+
+    it('names the customer after its stem and a trade a key job is drawn from, unless a record was changed', () => {
       const keyJobTrades = new Set(
         KEY_NUMBERS.map((missionNumber) => missionTerms(missionNumber).targetCompany.split(' ')[1]),
       );
 
-      for (const missionNumber of INCIDENT_NUMBERS) {
+      for (const missionNumber of [...endingIn('cleanup'), ...endingIn('lockout')]) {
         const { stem } = missionTopology(missionNumber);
         const [company, trade, ...rest] = missionTerms(missionNumber).targetCompany.split(' ');
         expect(company).toBe(capitalised(stem));
@@ -1365,17 +1395,22 @@ describe('missionTerms', () => {
       }
     });
 
-    it('draws every client, and pitches from four reasons of its own', () => {
+    it('draws every client, and pitches each ending from four reasons of its own', () => {
       const otherPitches = new Set(
         SAMPLE_NUMBERS.filter((missionNumber) => missionKind(missionNumber) !== 'incident').map(
           (missionNumber) => missionTerms(missionNumber).pitch,
         ),
       );
+      const pitchesOf = (numbers: readonly number[]): ReadonlySet<string> =>
+        new Set(numbers.map((missionNumber) => missionTerms(missionNumber).pitch));
       const terms = INCIDENT_NUMBERS.map(missionTerms);
-      const pitches = new Set(terms.map(({ pitch }) => pitch));
+      const pitches = pitchesOf(INCIDENT_NUMBERS);
 
       expect(new Set(terms.map(({ client }) => client.handle))).toEqual(new Set(CLIENT_HANDLES));
-      expect(pitches.size).toBe(4);
+      for (const final of ['cleanup', 'lockout', 'restore'] as const) {
+        expect(pitchesOf(endingIn(final)).size, final).toBe(4);
+      }
+      expect(pitches.size).toBe(12);
       for (const pitch of pitches) {
         expect(pitch).toMatch(/^[A-Z].{20,}\.$/);
         expect(otherPitches.has(pitch), pitch).toBe(false);

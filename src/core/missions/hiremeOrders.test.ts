@@ -25,9 +25,11 @@ import { closeDoorJob } from './closeDoorJob.js';
 import { firmwarePackageOf } from '../packages/packageVersions.js';
 import {
   chainFinal,
+  incidentFinal,
   missionShape,
   patchHole,
   type ChainFinal,
+  type IncidentFinal,
   type MissionShape,
 } from './missionShape.js';
 import { parseDpkgVersions, readDpkgStatus } from '../packages/dpkgStatus.js';
@@ -1565,10 +1567,78 @@ describe('showReport on an infiltrate job', () => {
 
 describe('showReport on an incident-response job', () => {
   const SECRET = 'operator-test-secret';
-  const JOB = Array.from({ length: 8000 }, (_unused, index) => index * 256 + 2).find(
-    (candidate) => missionShape(candidate).kind === 'incident',
-  )!;
+  const jobEndingIn = (final: IncidentFinal, storage: MissionShape['storage'] = null): number =>
+    Array.from({ length: 8000 }, (_unused, index) => index * 256 + 2).find((candidate) => {
+      const shape = missionShape(candidate);
+      return (
+        shape.kind === 'incident' &&
+        incidentFinal(candidate) === final &&
+        shape.storage === storage &&
+        // A report prints a database login only for the records' own, never for a decoy's.
+        (storage !== 'file' || shape.keyBox.decoys.includes('mysql'))
+      );
+    })!;
+  const JOB = jobEndingIn('cleanup');
+  const LOCKOUT = jobEndingIn('lockout');
+  const IN_DATABASE = jobEndingIn('restore', 'database');
+  const IN_FILES = jobEndingIn('restore', 'file');
   const POSTED_AT = Date.UTC(2026, 10, 20, 14, 30, 0);
+
+  const reportOf = (missionNumber: number): readonly string[] =>
+    showReport(missionNumber, SECRET, DEPLOYMENT_SECRETS, POSTED_AT).split('\n');
+
+  /** The report past the login on the machine inside. */
+  const pastInsideLogin = (missionNumber: number): readonly string[] => {
+    const lines = reportOf(missionNumber);
+    const targetAt = lines.findIndex((line) => line.startsWith('  Target box: '));
+    const login = `    Login:    root / ${plaintextFor(missionShape(missionNumber).keyBox.rootHash)}`;
+    return lines.slice(lines.indexOf(login, targetAt) + 1);
+  };
+
+  it('prints the account they added, among the accounts inside, when one was', () => {
+    const { role, account } = lockoutJob(LOCKOUT);
+    const names = accountsIn(buildMissionKeyBoxFs(LOCKOUT)).map(({ username }) =>
+      username === account ? `${username} (intruder)` : username,
+    );
+
+    expect(reportOf(LOCKOUT)).toContain(`  Kind:     incident, lockout, ${role.noun}`);
+    expect(pastInsideLogin(LOCKOUT)).toEqual([`  Accounts: ${names.join(', ')}`]);
+  });
+
+  it.each([
+    ['a database', IN_DATABASE],
+    ['files', IN_FILES],
+  ] as const)(
+    'prints the change to undo and the backup when a record kept in %s was changed',
+    (_kept, missionNumber) => {
+      const { stem, storage, keyBox } = missionShape(missionNumber);
+      const { target } = missionRecords(missionNumber);
+      if (target.action !== 'change') throw new Error('a record to restore is always a change');
+      const account = databaseIn(buildMissionKeyBoxFs(missionNumber))?.credentials.find(
+        ({ userType }) => userType === 'user',
+      );
+      const added = rowsAddedSince(missionNumber);
+      const names = Object.values(target.namedBy).join(', ');
+
+      expect(reportOf(missionNumber)).toContain(
+        `  Kind:     incident, restore, ${missionSetting(missionNumber)}`,
+      );
+      expect(pastInsideLogin(missionNumber)).toEqual([
+        ...(storage === 'database'
+          ? [
+              `    Database: ${account!.username} / ${plaintextFor(keyBox.database!.accountHash)}`,
+              `  Storage:  database, table ${target.table}`,
+              '  Records:  /var/lib/mysql/data.json',
+            ]
+          : [`  Storage:  file, /srv/${stem}/records/${target.table}.csv`]),
+        `  Restore:  ${names}: ${target.column} ${target.to} -> ${target.from}`,
+        storage === 'database'
+          ? `  Backup:   /var/backups/${stem}-records.sql`
+          : `  Backup:   /var/backups/records/${target.table}.csv`,
+        `  Added since: ${added} ${added === 1 ? 'row' : 'rows'}`,
+      ]);
+    },
+  );
 
   it('prints the report line by line: the ending, how they got in and when, what the edge holds, both logins and what was left inside', () => {
     const { stem, keyBox, frontBox, forwards } = missionShape(JOB);

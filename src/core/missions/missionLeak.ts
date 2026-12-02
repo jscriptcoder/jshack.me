@@ -343,8 +343,8 @@ const holdsFile = (ref: MissionBoxRef): boolean => {
   return ref.role === 'key' && (kind === 'file' || kind === 'infiltrate' || kind === 'destroy');
 };
 
-/** Whether the box is a cleanup job's target, or an incident-response job's, which holds what the
- *  intruder left. */
+/** Whether the box is a cleanup job's target, or an incident-response job's where an implant was
+ *  left, which holds what the intruder left. */
 const holdsImplant = (ref: MissionBoxRef): boolean =>
   ref.role === 'key' && keyBoxKind(ref.missionNumber) === 'cleanup';
 
@@ -361,17 +361,17 @@ const keepsKeyInDatabase = (ref: MissionBoxRef): boolean =>
   holdsKey(ref) && missionShape(ref.missionNumber).storage === 'database';
 
 /** Whether the box holds the records a tamper job asks to have changed, a wipe job, or a chain
- *  job ending as one, asks to have emptied, or a restore job asks to have put back: its records
- *  box. */
+ *  job ending as one, asks to have emptied, or a restore job, or an incident-response job ending
+ *  as one, asks to have put back: its records box. */
 const holdsRecords = (ref: MissionBoxRef): boolean => {
   const kind = keyBoxKind(ref.missionNumber);
   return ref.role === 'key' && (kind === 'tamper' || kind === 'wipe' || kind === 'restore');
 };
 
-/** Whether the box is a restore job's target, which holds the backup the records are put back
- *  from. */
+/** Whether the box is a restore job's target, or an incident-response job's where a record was
+ *  changed, which holds the backup the records are put back from. */
 const holdsBackup = (ref: MissionBoxRef): boolean =>
-  ref.role === 'key' && missionKind(ref.missionNumber) === 'restore';
+  ref.role === 'key' && keyBoxKind(ref.missionNumber) === 'restore';
 
 /** Whether the box is in a forensics job's scope, which holds the intruder's trail. */
 const holdsTrail = (ref: MissionBoxRef): boolean => missionKind(ref.missionNumber) === 'forensics';

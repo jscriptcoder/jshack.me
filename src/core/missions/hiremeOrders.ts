@@ -16,6 +16,7 @@
 
 import {
   chainFinal,
+  incidentFinal,
   incidentHoles,
   keyBoxKind,
   missionKind,
@@ -156,8 +157,9 @@ const databaseLoginLines = (
   rawSecrets: string | undefined,
   indent: string,
 ): readonly string[] => {
-  const { kind, storage, keyBox } = missionShape(missionNumber);
-  if (kind !== 'restore' || storage !== 'database' || keyBox.database === null) return [];
+  const { storage, keyBox } = missionShape(missionNumber);
+  if (keyBoxKind(missionNumber) !== 'restore') return [];
+  if (storage !== 'database' || keyBox.database === null) return [];
   const account = databaseIn(buildMissionKeyBoxFs(missionNumber))?.credentials.find(
     ({ userType }) => userType === 'user',
   );
@@ -251,7 +253,13 @@ const kindLine = (missionNumber: number, kind: MissionKind): readonly string[] =
   }
   if (kind === 'cleanup') return [`  Kind:     cleanup, ${cleanupJob(missionNumber).role.noun}`];
   if (kind === 'incident') {
-    return [`  Kind:     incident, cleanup, ${cleanupJob(missionNumber).role.noun}`];
+    const final = incidentFinal(missionNumber);
+    const damaged = {
+      cleanup: cleanupJob(missionNumber).role.noun,
+      lockout: lockoutJob(missionNumber).role.noun,
+      restore: missionSetting(missionNumber),
+    }[final];
+    return [`  Kind:     incident, ${final}, ${damaged}`];
   }
   if (kind === 'lockout') return [`  Kind:     lockout, ${lockoutJob(missionNumber).role.noun}`];
   if (kind === 'patch') {
@@ -476,7 +484,8 @@ export const showReport = (
     shape.kind === 'closedoor';
   const slotName = isTarget ? 'target' : 'key box';
   const reached = frontBox === null ? slotName : 'front box';
-  // A chain job's target holds what its last step's kind would, and the report says so alike.
+  // A chain or incident-response job's target holds what the kind it borrows would, and the report
+  // says so alike.
   const keyLines = jobLines(missionNumber, keyBoxKind(missionNumber), secret, postedAt);
   const boxes =
     frontBox === null

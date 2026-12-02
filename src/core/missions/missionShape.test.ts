@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MISSION_ROUTE_DAY,
   chainFinal,
+  incidentFinal,
   missionKind,
   missionShape,
   missionTopology,
@@ -1375,13 +1376,22 @@ describe('an incident-response contract', () => {
     return shape.frontBox;
   };
 
-  it('always puts a front box before its target, keeping nothing in storage', () => {
+  const inDatabase = incidentShapes.filter(({ storage }) => storage === 'database');
+
+  it('always puts a front box before its target, which keeps records only when one was changed', () => {
     expect(incidentShapes.length).toBeGreaterThan(80);
+    expect(new Set(incidentShapes.map(({ storage }) => storage))).toEqual(
+      new Set([null, 'database', 'file']),
+    );
     for (const shape of incidentShapes) {
       const label = `contract ${shape.missionNumber}`;
       expect(shape.frontBox, label).not.toBeNull();
       expect(missionTopology(shape.missionNumber).frontBoxOctet, label).toBe(edgeOf(shape).octet);
-      expect(shape.storage, label).toBeNull();
+      expect(shape.storage, label).toBe(
+        incidentFinal(shape.missionNumber) === 'restore'
+          ? recordsStorage(shape.missionNumber)
+          : null,
+      );
     }
   });
 
@@ -1446,15 +1456,30 @@ describe('an incident-response contract', () => {
     expect(decoyCounts).toEqual(new Set([0, 1]));
   });
 
-  it('runs nothing on the target but sshd and decoys, every release safe', () => {
+  it('runs nothing on the target but sshd, decoys and the database the records are in, every release safe', () => {
     for (const shape of incidentShapes) {
       const label = `target of ${shape.missionNumber}`;
-      expect(realServices(shape.keyBox), label).toEqual([]);
-      expect([2, 3], label).toContain(shape.keyBox.decoys.length);
+      expect(
+        realServices(shape.keyBox).map(({ program }) => program),
+        label,
+      ).toEqual(shape.storage === 'database' ? ['mysqld'] : []);
+      expect([2, 3], label).toContain(shape.keyBox.services.length);
       for (const severity of pinnedSeverities(shape.keyBox.versions)) {
         expect(['low', 'medium'], label).toContain(severity);
       }
     }
+  });
+
+  it("gives the records' database an application account the client hands over, its root shut, and no second database beside it", () => {
+    for (const { missionNumber, keyBox } of inDatabase) {
+      const label = `target of ${missionNumber}`;
+      expect(WHITE_HAT_HASHES, label).toContain(keyBox.database?.accountHash);
+      expect(SHUT_HASHES, label).toContain(keyBox.database?.rootHash);
+      expect(keyBox.decoys, label).not.toContain('mysql');
+    }
+    const words = inDatabase.map(({ keyBox }) => keyBox.database?.accountHash);
+    expect(new Set(words).size).toBeGreaterThan(5);
+    expect(inDatabase.some(({ keyBox }, index) => words[index] !== keyBox.rootHash)).toBe(true);
   });
 });
 
@@ -1493,6 +1518,19 @@ describe('a restore-the-record contract', () => {
     expect(
       new Set(inDatabase.map(({ keyBox }) => keyBox.database?.accountHash)).size,
     ).toBeGreaterThan(10);
+  });
+
+  // Digested before an incident-response job could keep records in a database, which draws its
+  // logins apart.
+  it('keeps every login it had, the database among them', () => {
+    const logins = inDatabase.map(({ keyBox, frontBox, gatewayAdminHash }) => [
+      keyBox.rootHash,
+      keyBox.database,
+      gatewayAdminHash,
+      frontBox?.rootHash ?? null,
+    ]);
+
+    expect(md5(JSON.stringify(logins))).toBe('3df0bc80c8c27d05955ba65c2d059345');
   });
 
   it("keeps no database on a target keeping its records in files, but a decoy's", () => {

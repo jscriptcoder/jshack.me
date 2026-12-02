@@ -365,12 +365,24 @@ export type ChainFinal = (typeof CHAIN_FINALS)[number];
 export const chainFinal = (missionNumber: number): ChainFinal =>
   createPrng(`mission-chain-final-${missionNumber}`).pick(CHAIN_FINALS);
 
-/** What the box in a contract's key-box slot is for: the contract's own kind, or on a chain job
- *  the kind its last step borrows, whose file or records the box holds as that kind's would, and
- *  on an incident-response job a cleanup job's, whose implant the box holds. */
+/** What an incident-response job's intruder did to the machine inside, each equally likely: a
+ *  cleanup job's implant left, a lock-them-out job's account added, or a restore job's record
+ *  changed. Each is the kind whose box, briefing and check the job borrows. */
+const INCIDENT_FINALS = ['cleanup', 'lockout', 'restore'] as const satisfies readonly MissionKind[];
+
+export type IncidentFinal = (typeof INCIDENT_FINALS)[number];
+
+/** What was done to an incident-response job's machine inside, on a stream of its own, so drawing
+ *  it moved no such job's edge machine, way in, pay or client. */
+export const incidentFinal = (missionNumber: number): IncidentFinal =>
+  createPrng(`mission-incident-final-${missionNumber}`).pick(INCIDENT_FINALS);
+
+/** What the box in a contract's key-box slot is for: the contract's own kind, or on a chain or
+ *  incident-response job the kind it borrows, whose files, accounts or records the box holds as
+ *  that kind's would. */
 export const keyBoxKind = (missionNumber: number): Exclude<MissionKind, 'chain' | 'incident'> => {
   const kind = missionKind(missionNumber);
-  if (kind === 'incident') return 'cleanup';
+  if (kind === 'incident') return incidentFinal(missionNumber);
   return kind === 'chain' ? chainFinal(missionNumber) : kind;
 };
 
@@ -1015,7 +1027,7 @@ const handedOverForwards = (holes: readonly MissionService[]): readonly PortPair
   ...holes.map(({ port }) => ({ publicPort: port, internalPort: port })),
 ];
 
-/** A restore target keeping its records in a database: the database on a safe release, its
+/** A target keeping the records to restore in a database: the database on a safe release, its
  *  application account one of the white-hat words, so the briefing can hand it over with root's,
  *  and its root shut, as every mission database's is. */
 const withRecordsDatabase = (box: BareBox, prng: Prng): BareBox => {
@@ -1032,13 +1044,14 @@ const withRecordsDatabase = (box: BareBox, prng: Prng): BareBox => {
  *  network: the client lets the contractor in, so no box is broken into. Every box's root is one of the white-hat words the
  *  briefing hands over, which no other door holds, and every box runs nothing but sshd, on safe
  *  releases, besides its decoys; a patch-it target runs its hole beside them, which a single
- *  hop's gateway forwards too, and a restore target keeping its records in a database runs the
+ *  hop's gateway forwards too, and a target keeping the records to restore in a database runs the
  *  database, its application account handed over as root is and no decoy database beside it, and an
  *  incident-response job's front box runs both its holes, which the gateway forwards too. The gateway forwards the public `:2222` onto the sshd of the box the first login is for:
  *  the target, or on two hops the front box, from which the target is reached on its own `:22`.
  *  The logins are drawn on a stream of each kind's own, the target's first (on a lock-them-out
  *  job, the word that leaked), and the front box's base on its own as every two-hop contract's
- *  is. */
+ *  is. An incident-response job's database draws its logins on a third, so what was done inside
+ *  moves no login on the edge. */
 const handedOverShape = ({
   kind,
   missionNumber,
@@ -1069,12 +1082,14 @@ const handedOverShape = ({
   });
   const handedOverTarget = handedOver(keyBoxOctet, keyBoxBase);
   const hole = kind === 'patch' ? patchHole(missionNumber) : null;
-  const storage = kind === 'restore' ? recordsStorage(missionNumber) : null;
+  const storage = keyBoxKind(missionNumber) === 'restore' ? recordsStorage(missionNumber) : null;
+  const databasePrng =
+    kind === 'incident' ? createPrng(`mission-incident-database-${missionNumber}`) : loginPrng;
   const target =
     hole !== null
       ? withHoles(handedOverTarget, [hole], loginPrng)
       : storage === 'database'
-        ? withRecordsDatabase(handedOverTarget, loginPrng)
+        ? withRecordsDatabase(handedOverTarget, databasePrng)
         : handedOverTarget;
   const common = {
     missionNumber,

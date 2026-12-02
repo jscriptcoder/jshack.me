@@ -1,13 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { cleanupFiles } from './cleanupPlant.js';
+import { recordsBackupFiles, recordsRestored } from './missionRecords.js';
+import { missionTerms } from './missionTerms.js';
 import { incidentBreakIn, incidentWayIn, type WayIn } from './incidentTrail.js';
 import { missionFilePaths, missionFiles, missionFilesForBox } from './missionLeak.js';
-import { MISSION_ROUTE_DAY, missionKind, missionShape } from './missionShape.js';
-import { cleanupJob } from './targetRoles.js';
+import {
+  MISSION_ROUTE_DAY,
+  incidentFinal,
+  missionKind,
+  missionShape,
+  recordsStorage,
+  type IncidentFinal,
+} from './missionShape.js';
+import { cleanupJob, lockoutJob } from './targetRoles.js';
 import { isMissionNumber, missionEssid } from './missionNetwork.js';
 import { generateHomeLan, type LanHost } from '../generation/generateHomeLan.js';
 import { machineIdForLanHost } from '../generation/lanTopology.js';
 import { buildMissionKeyBoxFs } from '../generation/missionKeyBoxFs.js';
+import { md5 } from '../generation/md5.js';
+import { DATADIR_PATH } from '../mysql/datadir.js';
+import { materializeMachineFs } from '../network/materializeMachineFs.js';
 import { accountsIn } from '../sessions/passwdAccount.js';
 import { networkAt } from '../generation/world.js';
 import { isBoardAddress, isMissionAddress, isPublicIp } from '../generation/ip.js';
@@ -62,22 +74,104 @@ const boxAt = (missionNumber: number, octet: number) => {
   return { essid, machine_id: machineIdForLanHost(hostAt(missionNumber, octet), essid) };
 };
 
+/** The jobs whose damage inside is the kind `final`'s. */
+const endingIn = (final: IncidentFinal): readonly number[] =>
+  INCIDENT_NUMBERS.filter((missionNumber) => incidentFinal(missionNumber) === final);
+
+describe('what was done inside on an incident-response job', () => {
+  it('is an implant left, an account added or a record changed, each about a third of the time', () => {
+    expect(INCIDENT_NUMBERS.length).toBeGreaterThan(600);
+    for (const final of ['cleanup', 'lockout', 'restore'] as const) {
+      const share = endingIn(final).length / INCIDENT_NUMBERS.length;
+      expect(share, final).toBeGreaterThan(0.25);
+      expect(share, final).toBeLessThan(0.4);
+    }
+  });
+
+  // Digested before any contract drew one, when every incident-response job left an implant.
+  it('moves no edge machine, inside login, way in, client or pay, whichever it is', () => {
+    const beside = SAMPLE.map((missionNumber) => {
+      const { stem, keyBox, frontBox, forwards, gatewayAdminHash, gatewayVersions } =
+        missionShape(missionNumber);
+      const { client, pay } = missionTerms(missionNumber);
+      return [
+        { stem, frontBox, forwards, gatewayAdminHash, gatewayVersions },
+        { octet: keyBox.octet, rootHash: keyBox.rootHash },
+        { client, pay, wayIn: incidentWayIn(missionNumber, SECRET) },
+        laidOnEdge(missionNumber),
+      ];
+    });
+
+    expect(md5(JSON.stringify(beside))).toBe('652259944b016d26f511994923cca0d4');
+  });
+});
+
 describe('the machine inside on an incident-response job', () => {
-  it('is named for the machine the job is on, and the edge machine as any', () => {
+  it('is named for the machine the job is on, or as a records box is, and the edge machine as any', () => {
     expect(SAMPLE.length).toBe(60);
+    const suffixOf = (missionNumber: number): string =>
+      ({
+        cleanup: cleanupJob(missionNumber).role.suffix,
+        lockout: lockoutJob(missionNumber).role.suffix,
+        restore: 'files',
+      })[incidentFinal(missionNumber)];
     for (const missionNumber of SAMPLE) {
       const { stem, keyBox, frontBox } = missionShape(missionNumber);
       const label = `contract ${missionNumber}`;
 
       expect(hostnameAt(missionNumber, keyBox.octet), label).toBe(
-        `${stem}-${cleanupJob(missionNumber).role.suffix}`,
+        `${stem}-${suffixOf(missionNumber)}`,
       );
       expect(hostnameAt(missionNumber, frontBox?.octet ?? 0), label).toBe(`${stem}-web`);
     }
   });
 
-  it('runs its service under an account of its own, as a cleanup target does', () => {
-    for (const missionNumber of SAMPLE) {
+  it('holds the account they added where a lock-them-out target does, and no laid file', () => {
+    for (const missionNumber of endingIn('lockout').slice(0, 30)) {
+      const label = `contract ${missionNumber}`;
+      const { role, account, place } = lockoutJob(missionNumber);
+      const names = accountsIn(buildMissionKeyBoxFs(missionNumber)).map(({ username }) => username);
+
+      expect(names.indexOf(account), label).toBe(place);
+      expect(names, label).toContain(role.serviceAccount);
+      expect(missionFiles(target(missionNumber), ENV), label).toEqual([]);
+    }
+  });
+
+  it('holds the records with one changed, and the backup beside them, on either storage', () => {
+    const restoring = endingIn('restore').slice(0, 30);
+
+    expect(new Set(restoring.map(recordsStorage))).toEqual(new Set(['database', 'file']));
+    for (const missionNumber of restoring) {
+      const label = `contract ${missionNumber}`;
+      const laid = missionFiles(target(missionNumber), ENV);
+      const paths = laid.map(({ path }) => path);
+      const box = materializeMachineFs(
+        buildMissionKeyBoxFs(missionNumber),
+        laid.map(({ path, content, perms }) => ({
+          path,
+          content,
+          owner: 'root',
+          permissions: perms,
+          node_type: null,
+          updated_at: '2026-11-20T12:00:00Z',
+          writer_key: 'the server',
+        })),
+      );
+
+      expect(recordsRestored(missionNumber, box), label).toBe('stillChanged');
+      expect(paths, label).toEqual(
+        expect.arrayContaining(recordsBackupFiles(missionNumber).map(({ path }) => path)),
+      );
+      expect(paths.includes(DATADIR_PATH), label).toBe(
+        recordsStorage(missionNumber) === 'database',
+      );
+      expect(missionFilePaths(target(missionNumber), SECRET), label).toEqual(paths);
+    }
+  });
+
+  it('runs its service under an account of its own when an implant was left, as a cleanup target does', () => {
+    for (const missionNumber of endingIn('cleanup').slice(0, 30)) {
       const names = accountsIn(buildMissionKeyBoxFs(missionNumber)).map(({ username }) => username);
 
       expect(names, `contract ${missionNumber}`).toContain(
@@ -87,7 +181,7 @@ describe('the machine inside on an incident-response job', () => {
   });
 
   it('holds what the intruder left, exactly as a cleanup target does, and nothing else', async () => {
-    for (const missionNumber of SAMPLE) {
+    for (const missionNumber of endingIn('cleanup').slice(0, 30)) {
       const label = `contract ${missionNumber}`;
       const left = cleanupFiles(missionNumber, SECRET);
 
@@ -99,7 +193,7 @@ describe('the machine inside on an incident-response job', () => {
   });
 
   it('is laid without reading when the offer was posted', async () => {
-    const [missionNumber = 0] = SAMPLE;
+    const [missionNumber = 0] = endingIn('cleanup');
     const reads: number[] = [];
 
     const laid = await missionFilesForBox(

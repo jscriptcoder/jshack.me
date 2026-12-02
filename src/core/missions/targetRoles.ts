@@ -462,8 +462,9 @@ export const keyBoxSuffix = (missionNumber: number): string => {
   if (kind === 'sabotage') return sabotageRole(missionNumber).suffix;
   if (kind === 'backdoor') return backdoorJob(missionNumber).role.suffix;
   if (kind === 'credential') return credentialRole(missionNumber).suffix;
-  if (keyBoxKind(missionNumber) === 'cleanup') return cleanupJob(missionNumber).role.suffix;
-  if (kind === 'lockout') return lockoutJob(missionNumber).role.suffix;
+  const boxKind = keyBoxKind(missionNumber);
+  if (boxKind === 'cleanup') return cleanupJob(missionNumber).role.suffix;
+  if (boxKind === 'lockout') return lockoutJob(missionNumber).role.suffix;
   if (kind === 'patch') return patchJob(missionNumber).role.suffix;
   if (kind === 'forensics') return forensicsJob(missionNumber).role.suffix;
   if (kind === 'chain') {

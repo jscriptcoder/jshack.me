@@ -6,10 +6,12 @@ import { missionTerms, type MissionClient, type MissionTerms } from './missionTe
 import {
   MISSION_ROUTE_DAY,
   chainFinal,
+  incidentFinal,
   missionKind,
   missionShape,
   patchHole,
   recordsStorage,
+  type IncidentFinal,
 } from './missionShape.js';
 import { missionFiles } from './missionLeak.js';
 import { missionAction, missionRecords, rowsAddedSince } from './missionRecords.js';
@@ -20,6 +22,7 @@ import {
   missionPlantContent,
 } from './missionFileItem.js';
 import { runStatement } from '../mysql/statements.js';
+import type { MysqlRow } from '../mysql/types.js';
 import { DATADIR_PATH, databaseIn } from '../mysql/datadir.js';
 import { buildMissionFrontBoxFs, buildMissionKeyBoxFs } from '../generation/missionKeyBoxFs.js';
 import { DATADIR_FILE, PASSWD_FILE, ROOT_FILE, file, withFiles } from '../generation/baseFs.js';
@@ -4194,6 +4197,7 @@ describe('a mail on an incident-response job', () => {
     ALL_HOST_NUMBERS.find(
       (missionNumber) =>
         missionKind(missionNumber) === 'incident' &&
+        incidentFinal(missionNumber) === 'cleanup' &&
         incidentWayIn(missionNumber, SECRET) === wayIn,
     )!;
   const PASSWORD_JOB = jobCameInBy('password');
@@ -4502,6 +4506,106 @@ describe('a mail on an incident-response job', () => {
     expect(stopped.completes).toEqual([]);
     expect(stopped.replies).toEqual([fromIncidentClient(REDIS_JOB, STILL_ON_THE_MACHINE)]);
   });
+
+  /** The first job ending in `final` whose intruder came in through nginx. */
+  const jobEndingIn = (
+    final: IncidentFinal,
+    wanted: (missionNumber: number) => boolean = () => true,
+  ): number =>
+    ALL_HOST_NUMBERS.find(
+      (missionNumber) =>
+        missionKind(missionNumber) === 'incident' &&
+        incidentFinal(missionNumber) === final &&
+        incidentWayIn(missionNumber, SECRET) === 'nginx' &&
+        wanted(missionNumber),
+    )!;
+
+  /** Mail on a job whose edge is right, its inside standing as `target`: what the client said, or
+   *  null when it paid. */
+  const saidOfInside = async (
+    missionNumber: number,
+    target: TargetBoxRead,
+  ): Promise<string | null> => {
+    const { completes, replies } = await mailOnIncidentJob(missionNumber, {
+      front: edgeAfter(missionNumber, FIXES.nginx),
+      target,
+    });
+    expect(completes.length + replies.length).toBe(1);
+    return completes.length === 1 ? null : replies[0]!.body.split('\n')[0]!;
+  };
+
+  it('says what a lock-them-out client says while they can still get in, and pays once they cannot', async () => {
+    const missionNumber = jobEndingIn('lockout');
+    const { role, account } = lockoutJob(missionNumber);
+    const box = buildMissionKeyBoxFs(missionNumber);
+    const laidRows = withAccountHash(box, '', '').trimEnd().split('\n');
+    const withRows = (rows: readonly string[]): TargetBoxRead => ({
+      kind: 'up',
+      fs: withFiles(box, [[PASSWD_PATH, file(`${rows.join('\n')}\n`, PASSWD_FILE)]]),
+    });
+    const newRoot = laidRows.map((row) => row.replace(/^root:[^:]*:/, `root:${NEW_WORD}:`));
+    const lockedOut = newRoot.filter((row) => !row.startsWith(`${account}:`));
+    const stillGetsIn = `Whoever has that password can still get into their ${role.noun}. Still open, no money.`;
+
+    expect(await saidOfInside(missionNumber, withRows(laidRows))).toBe(stillGetsIn);
+    expect(await saidOfInside(missionNumber, withRows(newRoot))).toBe(stillGetsIn);
+    expect(
+      await saidOfInside(
+        missionNumber,
+        withRows(lockedOut.filter((row) => !row.startsWith('guest:'))),
+      ),
+    ).toBe(
+      "That's not all you changed. One of their own accounts no longer works as it did. No money.",
+    );
+    expect(await saidOfInside(missionNumber, withRows(lockedOut))).toBeNull();
+  });
+
+  it.each(['database', 'file'] as const)(
+    'says what a restore client says of records kept in a %s until the one value is back, and pays once it is',
+    async (storage) => {
+      const missionNumber = jobEndingIn(
+        'restore',
+        (candidate) => recordsStorage(candidate) === storage && rowsAddedSince(candidate) > 0,
+      );
+      const { tables, target } = missionRecords(missionNumber);
+      if (target.action !== 'change') throw new Error('a record to restore is always a change');
+      const laid = withFiles(
+        buildMissionKeyBoxFs(missionNumber),
+        missionFiles(
+          { missionNumber, role: 'key' },
+          { keySecret: SECRET, rawSecrets: undefined },
+        ).map(({ path, content, perms }) => [path, file(content, perms)] as const),
+      );
+      const { columns, rows } = tables[0]!.table;
+      /** The box with its target table holding `now`, however it keeps it. */
+      const holding = (now: readonly MysqlRow[]): TargetBoxRead => {
+        if (storage === 'file') {
+          const names = columns.map(({ name }) => name);
+          const csv = [names, ...now.map((row) => names.map((name) => row[name]))];
+          const path = `/srv/${missionShape(missionNumber).stem}/records/${target.table}.csv`;
+          const content = csv.map((line) => `${line.join(',')}\n`).join('');
+          return { kind: 'up', fs: withFiles(laid, [[path, file(content, ROOT_FILE)]]) };
+        }
+        const database = databaseIn(laid)!;
+        const held = {
+          ...database,
+          tables: { ...database.tables, [target.table]: { columns, rows: now } },
+        };
+        return {
+          kind: 'up',
+          fs: withFiles(laid, [[DATADIR_PATH, file(JSON.stringify(held), DATADIR_FILE)]]),
+        };
+      };
+
+      expect(await saidOfInside(missionNumber, { kind: 'up', fs: laid })).toBe(
+        'Their records still hold the change. Not restored, no money.',
+      );
+      expect(await saidOfInside(missionNumber, holding(rows.slice(0, -1)))).toBe(
+        "That's not all you changed. Other records on their machine no longer read as they did. No money.",
+      );
+      expect(await saidOfInside(missionNumber, holding(rows))).toBeNull();
+    },
+  );
 
   it('answers with the way in before the rest of the edge, and the edge before the inside', async () => {
     const both = await mailOnIncidentJob(NGINX_JOB, {
