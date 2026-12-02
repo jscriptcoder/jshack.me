@@ -135,10 +135,11 @@ const TWO_HOP_SHARE = 1 / 3;
  *  it, the password of its root, a file on it destroyed, a table of its records wiped, or a
  *  listener left on the front box and the box behind it taken down, a file on it destroyed or a
  *  table of its records wiped; or, for the client's customer, an intruder's implant cleaned off
- *  it, a way in someone forwarded onto it shut, or an intruder holding its root password locked
- *  out. A tamper, sabotage, backdoor, infiltrate, credential, destroy, wipe, cleanup or
- *  lock-them-out job is proved by the box itself when the contractor mails in, a chain job by
- *  both its boxes, a portforward or close-the-door job by the gateway, a file job by the file the
+ *  it, a way in someone forwarded onto it shut, an intruder holding its root password locked
+ *  out, or the way an intruder came in through the front box closed and what they left on the
+ *  box behind it cleaned off. A tamper, sabotage, backdoor, infiltrate, credential, destroy, wipe, cleanup or
+ *  lock-them-out job is proved by the box itself when the contractor mails in, a chain or
+ *  incident-response job by both its boxes, a portforward or close-the-door job by the gateway, a file job by the file the
  *  mail carries. */
 export type MissionKind =
   | 'key'
@@ -157,9 +158,10 @@ export type MissionKind =
   | 'lockout'
   | 'patch'
   | 'restore'
-  | 'forensics';
+  | 'forensics'
+  | 'incident';
 
-/** Where the one draw on a contract's kind changes, in 12252240ths. Each kind takes a seventeenth.
+/** Where the one draw on a contract's kind changes, in 12252240ths. Each kind takes an eighteenth.
  *  Every newer kind was carved from the edges of the ones before it, so a contract is the kind it was
  *  or has become the newer one, and none turned from one older kind into another: file jobs fill
  *  the gaps tamper, sabotage and key left as they shrank from thirds to quarters, backdoor jobs
@@ -177,8 +179,10 @@ export type MissionKind =
  *  of the thirteen gave up the same way as they shrank to fourteenths, patch-it jobs the
  *  two-hundred-and-tenth each of the fourteen gave up the same way as they shrank to fifteenths,
  *  restore-the-record jobs the two-hundred-and-fortieth each of the fifteen gave up the same
- *  way as they shrank to sixteenths, and forensics jobs the two-hundred-and-seventy-second each
- *  of the sixteen gave up the same way as they shrank to seventeenths. 27720ths do not split into
+ *  way as they shrank to sixteenths, forensics jobs the two-hundred-and-seventy-second each
+ *  of the sixteen gave up the same way as they shrank to seventeenths, and incident-response jobs
+ *  the three-hundred-and-sixth each of the seventeen gave up the same way as they shrank to
+ *  eighteenths. 27720ths do not split into
  *  thirteenths, so the draw went to thirteen times as many, those do not split into sixteenths,
  *  so it went to twice that, and those do not split into seventeenths, so it went to seventeen
  *  times that. Lock-them-out's piece at the top of the draw ties its largest and is the higher,
@@ -186,12 +190,15 @@ export type MissionKind =
  *  Portforward's largest piece was the top of the draw when lock-them-out jobs took it, so a draw
  *  past the last cut, what is left of the top hundred-and-eighty-second, is a lock-them-out job. */
 const KIND_CUTS: readonly (readonly [below: number, kind: MissionKind])[] = [
-  [720720, 'tamper'],
-  [765765, 'forensics'],
+  [680680, 'tamper'],
+  [720720, 'incident'],
+  [725725, 'forensics'],
+  [765765, 'incident'],
   [771771, 'restore'],
   [816816, 'forensics'],
   [824109, 'patch'],
-  [875160, 'restore'],
+  [835120, 'restore'],
+  [875160, 'incident'],
   [884136, 'lockout'],
   [897435, 'patch'],
   [942480, 'forensics'],
@@ -200,7 +207,8 @@ const KIND_CUTS: readonly (readonly [below: number, kind: MissionKind])[] = [
   [1021020, 'restore'],
   [1035300, 'cleanup'],
   [1055496, 'closedoor'],
-  [1113840, 'patch'],
+  [1073800, 'patch'],
+  [1113840, 'incident'],
   [1132404, 'chain'],
   [1157904, 'cleanup'],
   [1180179, 'lockout'],
@@ -219,7 +227,8 @@ const KIND_CUTS: readonly (readonly [below: number, kind: MissionKind])[] = [
   [1750320, 'forensics'],
   [1760486, 'portforward'],
   [1804550, 'chain'],
-  [1871870, 'lockout'],
+  [1831830, 'lockout'],
+  [1871870, 'incident'],
   [1930656, 'destroy'],
   [1983696, 'chain'],
   [2042040, 'patch'],
@@ -234,11 +243,14 @@ const KIND_CUTS: readonly (readonly [below: number, kind: MissionKind])[] = [
   [2720289, 'cleanup'],
   [2771340, 'restore'],
   [2844270, 'portforward'],
-  [2984520, 'credential'],
-  [3063060, 'closedoor'],
+  [2944480, 'credential'],
+  [2984520, 'incident'],
+  [3023020, 'closedoor'],
+  [3063060, 'incident'],
   [3402555, 'file'],
   [3447600, 'forensics'],
-  [3558984, 'chain'],
+  [3518944, 'chain'],
+  [3558984, 'incident'],
   [3627800, 'wipe'],
   [3695120, 'lockout'],
   [3772470, 'destroy'],
@@ -247,13 +259,15 @@ const KIND_CUTS: readonly (readonly [below: number, kind: MissionKind])[] = [
   [3971715, 'credential'],
   [4016760, 'forensics'],
   [4084080, 'lockout'],
-  [4804800, 'sabotage'],
+  [4764760, 'sabotage'],
+  [4804800, 'incident'],
   [4849845, 'forensics'],
   [4900896, 'restore'],
   [4959240, 'patch'],
   [5026560, 'lockout'],
   [5105100, 'closedoor'],
-  [5197920, 'cleanup'],
+  [5157880, 'cleanup'],
+  [5197920, 'incident'],
   [5309304, 'chain'],
   [5387096, 'wipe'],
   [5445440, 'patch'],
@@ -269,13 +283,15 @@ const KIND_CUTS: readonly (readonly [below: number, kind: MissionKind])[] = [
   [6364358, 'patch'],
   [6467208, 'destroy'],
   [6534528, 'lockout'],
-  [6747215, 'backdoor'],
+  [6707175, 'backdoor'],
+  [6747215, 'incident'],
   [6798266, 'restore'],
   [6865586, 'lockout'],
   [6976970, 'chain'],
   [7088796, 'destroy'],
   [7147140, 'patch'],
-  [7528365, 'file'],
+  [7488325, 'file'],
+  [7528365, 'incident'],
   [7579416, 'restore'],
   [7637760, 'patch'],
   [7705080, 'lockout'],
@@ -294,8 +310,10 @@ const KIND_CUTS: readonly (readonly [below: number, kind: MissionKind])[] = [
   [8881684, 'patch'],
   [8960224, 'closedoor'],
   [9053044, 'cleanup'],
-  [9189180, 'wipe'],
-  [9909900, 'key'],
+  [9149140, 'wipe'],
+  [9189180, 'incident'],
+  [9869860, 'key'],
+  [9909900, 'incident'],
   [9954945, 'forensics'],
   [10005996, 'restore'],
   [10064340, 'patch'],
@@ -307,24 +325,28 @@ const KIND_CUTS: readonly (readonly [below: number, kind: MissionKind])[] = [
   [10669659, 'destroy'],
   [10720710, 'restore'],
   [10769330, 'credential'],
-  [10894455, 'destroy'],
+  [10854415, 'destroy'],
+  [10894455, 'incident'],
   [10939500, 'forensics'],
   [11101629, 'portforward'],
   [11152680, 'restore'],
   [11231220, 'closedoor'],
-  [11417217, 'infiltrate'],
+  [11377177, 'infiltrate'],
+  [11417217, 'incident'],
   [11468268, 'restore'],
   [11546808, 'closedoor'],
   [11639628, 'cleanup'],
   [11843832, 'backdoor'],
   [11960520, 'infiltrate'],
-  [12126576, 'portforward'],
+  [12086536, 'portforward'],
+  [12126576, 'incident'],
   [12184920, 'patch'],
 ];
 
 /** Whether a contract asks for a key, a changed record, a machine taken down, a file brought
  *  back, a listener left, a file slipped in, a port opened onto a machine, a root login, a file
- *  destroyed, a table wiped, or a listener left and a machine taken down. Drawn on a stream of its own, so a contract that keeps its kind
+ *  destroyed, a table wiped, a listener left and a machine taken down, or one of the white-hat
+ *  kinds' work. Drawn on a stream of its own, so a contract that keeps its kind
  *  keeps its network and its terms to the byte. */
 export const missionKind = (missionNumber: number): MissionKind => {
   const draw = createPrng(`mission-kind-${missionNumber}`).next() * 12252240;
@@ -344,9 +366,11 @@ export const chainFinal = (missionNumber: number): ChainFinal =>
   createPrng(`mission-chain-final-${missionNumber}`).pick(CHAIN_FINALS);
 
 /** What the box in a contract's key-box slot is for: the contract's own kind, or on a chain job
- *  the kind its last step borrows, whose file or records the box holds as that kind's would. */
-export const keyBoxKind = (missionNumber: number): Exclude<MissionKind, 'chain'> => {
+ *  the kind its last step borrows, whose file or records the box holds as that kind's would, and
+ *  on an incident-response job a cleanup job's, whose implant the box holds. */
+export const keyBoxKind = (missionNumber: number): Exclude<MissionKind, 'chain' | 'incident'> => {
   const kind = missionKind(missionNumber);
+  if (kind === 'incident') return 'cleanup';
   return kind === 'chain' ? chainFinal(missionNumber) : kind;
 };
 
@@ -528,10 +552,16 @@ export const patchHole = (missionNumber: number): MissionService => {
   const candidate = createPrng(`mission-patch-hole-${missionNumber}`).pick(
     PATCH_HOLE_CANDIDATES,
   );
-  const version = criticalRouteVersion(candidate.package);
-  if (version === undefined) throw new Error(`no critical release for ${candidate.package}`);
-  return { ...candidate, version };
+  return onCriticalRelease(candidate);
 };
+
+/** The services an incident-response job's edge box runs on a release whose hole lands a root
+ *  shell, every edge box both: which one the intruder came through, if either, is for the logs to
+ *  say. Only these two services' holes land one. */
+const INCIDENT_HOLE_CANDIDATES: readonly RouteCandidate[] = [WEB_SERVER, CACHE_SERVER];
+
+export const incidentHoles = (): readonly MissionService[] =>
+  INCIDENT_HOLE_CANDIDATES.map(onCriticalRelease);
 
 /** The daemon a portforward job's target runs for the service the client wants reached, or none
  *  for ssh, whose sshd runs on every box. */
@@ -595,6 +625,14 @@ const criticalRouteVersion = (key: string): string | undefined => {
     (release) => release.severity === 'critical' && release.publishedAt <= MISSION_ROUTE_DAY,
   );
   return critical[critical.length - 1]?.version;
+};
+
+/** `candidate` on that release. Throws when it has none: a build-time invariant, caught by the
+ *  shape test. */
+const onCriticalRelease = (candidate: RouteCandidate): MissionService => {
+  const version = criticalRouteVersion(candidate.package);
+  if (version === undefined) throw new Error(`no critical release for ${candidate.package}`);
+  return { ...candidate, version };
 };
 
 /** The vendors with a firmware release, published by the cutoff, whose hole is `critical` or
@@ -806,11 +844,12 @@ const drawTopology = (
   const keyBoxOctet = shapePrng.nextInt(2, 254);
   // On a stream of its own, so a contract that stays single-hop keeps its network to the byte. A
   // portforward or close-the-door job is never two-hop: the router is the job, and the target sits
-  // right behind it. A chain job always is: its first step is on the front box and its last on the
-  // machine behind.
+  // right behind it. A chain or incident-response job always is: its first step is on the front box
+  // and its last on the machine behind.
   const kind = missionKind(missionNumber);
   const twoHop =
     kind === 'chain' ||
+    kind === 'incident' ||
     (createPrng(`mission-template-${missionNumber}`).next() < TWO_HOP_SHARE &&
       kind !== 'portforward' &&
       kind !== 'closedoor');
@@ -863,17 +902,16 @@ const pointedAt = (forwards: readonly PortPair[], boxOctet: number): readonly Mi
  *  router falls half the time to a crackable admin (`hydra`) and half the time, its admin shut,
  *  to a firmware release whose hole lands a root shell (`msfconsole`), on a vendor that has one.
  *  The machine and the router's way in are each drawn on a stream of their own. */
-/** The stores a box running `service` keeps behind words nobody finds: a database's accounts, a
+/** The stores a box running `services` keeps behind words nobody finds: a database's accounts, a
  *  cache's lock, or none. */
 const shutStores = (
-  service: string,
+  services: readonly string[],
   prng: Prng,
 ): Pick<BareBox, 'database' | 'storeHash'> => ({
-  database:
-    service === 'mysql'
-      ? { accountHash: prng.pick(SHUT_HASHES), rootHash: prng.pick(SHUT_HASHES) }
-      : null,
-  storeHash: service === 'redis' ? prng.pick(SHUT_HASHES) : null,
+  database: services.includes('mysql')
+    ? { accountHash: prng.pick(SHUT_HASHES), rootHash: prng.pick(SHUT_HASHES) }
+    : null,
+  storeHash: services.includes('redis') ? prng.pick(SHUT_HASHES) : null,
 });
 
 /** A machine a client wants reached from outside, or shut off from it, which nobody roots: no
@@ -893,7 +931,7 @@ const sealedTarget = ({
   const running =
     daemon === null ? [] : [{ ...daemon, version: safeVersionOf(daemon.package, prng) }];
   const rootHash = prng.pick(SHUT_HASHES);
-  const { database, storeHash } = shutStores(service, prng);
+  const { database, storeHash } = shutStores([service], prng);
   return {
     octet,
     route: null,
@@ -955,14 +993,27 @@ const portforwardShape = ({
   };
 };
 
-/** A handed-over target running `hole`, the one service on a release that lets anyone in as root,
- *  its stores shut as a sealed target's are. */
-const withHole = (box: BareBox, hole: MissionService, prng: Prng): BareBox => ({
+/** A handed-over box running `holes`, the services on a release that lets anyone in as root, its
+ *  stores shut as a sealed target's are. */
+const withHoles = (box: BareBox, holes: readonly MissionService[], prng: Prng): BareBox => ({
   ...box,
-  ...shutStores(hole.service, prng),
-  services: [hole],
-  versions: { ...box.versions, [hole.package]: hole.version },
+  ...shutStores(
+    holes.map(({ service }) => service),
+    prng,
+  ),
+  services: holes,
+  versions: {
+    ...box.versions,
+    ...Object.fromEntries(holes.map((hole) => [hole.package, hole.version])),
+  },
 });
+
+/** The forwards of the box the gateway forwards onto, given the holes it runs: each answers from
+ *  outside, as a scan finds it. */
+const handedOverForwards = (holes: readonly MissionService[]): readonly PortPair[] => [
+  SSH_FORWARD,
+  ...holes.map(({ port }) => ({ publicPort: port, internalPort: port })),
+];
 
 /** A restore target keeping its records in a database: the database on a safe release, its
  *  application account one of the white-hat words, so the briefing can hand it over with root's,
@@ -977,12 +1028,13 @@ const withRecordsDatabase = (box: BareBox, prng: Prng): BareBox => {
   };
 };
 
-/** A cleanup, lock-them-out, patch-it, restore-the-record or forensics job's network: the client
- *  lets the contractor in, so no box is broken into. Every box's root is one of the white-hat words the
+/** A cleanup, lock-them-out, patch-it, restore-the-record, forensics or incident-response job's
+ *  network: the client lets the contractor in, so no box is broken into. Every box's root is one of the white-hat words the
  *  briefing hands over, which no other door holds, and every box runs nothing but sshd, on safe
  *  releases, besides its decoys; a patch-it target runs its hole beside them, which a single
  *  hop's gateway forwards too, and a restore target keeping its records in a database runs the
- *  database, its application account handed over as root is and no decoy database beside it. The gateway forwards the public `:2222` onto the sshd of the box the first login is for:
+ *  database, its application account handed over as root is and no decoy database beside it, and an
+ *  incident-response job's front box runs both its holes, which the gateway forwards too. The gateway forwards the public `:2222` onto the sshd of the box the first login is for:
  *  the target, or on two hops the front box, from which the target is reached on its own `:22`.
  *  The logins are drawn on a stream of each kind's own, the target's first (on a lock-them-out
  *  job, the word that leaked), and the front box's base on its own as every two-hop contract's
@@ -1002,7 +1054,7 @@ const handedOverShape = ({
   readonly keyBoxBase: Readonly<Record<string, string>>;
   readonly gatewayVersions: Readonly<Record<string, string>>;
   readonly frontDraw: { readonly prng: Prng; readonly octet: number } | null;
-  readonly kind: 'cleanup' | 'lockout' | 'patch' | 'restore' | 'forensics';
+  readonly kind: 'cleanup' | 'lockout' | 'patch' | 'restore' | 'forensics' | 'incident';
 }): MissionShape => {
   const loginPrng = createPrng(`mission-${kind}-login-${missionNumber}`);
   const handedOver = (octet: number, versions: Readonly<Record<string, string>>): BareBox => ({
@@ -1020,13 +1072,10 @@ const handedOverShape = ({
   const storage = kind === 'restore' ? recordsStorage(missionNumber) : null;
   const target =
     hole !== null
-      ? withHole(handedOverTarget, hole, loginPrng)
+      ? withHoles(handedOverTarget, [hole], loginPrng)
       : storage === 'database'
         ? withRecordsDatabase(handedOverTarget, loginPrng)
         : handedOverTarget;
-  // A patch-it target's hole answers from outside on a single hop, as a scan finds it.
-  const entryForwards =
-    hole === null ? [SSH_FORWARD] : [SSH_FORWARD, { publicPort: hole.port, internalPort: hole.port }];
   const common = {
     missionNumber,
     kind,
@@ -1040,7 +1089,7 @@ const handedOverShape = ({
   if (frontDraw === null) {
     const entry = withDecoys(
       target,
-      entryForwards,
+      handedOverForwards(hole === null ? [] : [hole]),
       missionNumber,
       storage === 'database' ? 'mysql' : null,
     );
@@ -1051,8 +1100,13 @@ const handedOverShape = ({
       forwards: pointedAt(entry.forwards, keyBoxOctet),
     };
   }
-  const front = handedOver(frontDraw.octet, safeBaseVersions(frontDraw.prng));
-  const entry = withDecoys(front, [SSH_FORWARD], missionNumber);
+  const edgeHoles = kind === 'incident' ? incidentHoles() : [];
+  const front = withHoles(
+    handedOver(frontDraw.octet, safeBaseVersions(frontDraw.prng)),
+    edgeHoles,
+    loginPrng,
+  );
+  const entry = withDecoys(front, handedOverForwards(edgeHoles), missionNumber);
   return {
     ...common,
     keyBox: withInsideDecoys(target, missionNumber),
@@ -1137,7 +1191,8 @@ export const missionShape = (missionNumber: number): MissionShape => {
     kind === 'lockout' ||
     kind === 'patch' ||
     kind === 'restore' ||
-    kind === 'forensics'
+    kind === 'forensics' ||
+    kind === 'incident'
   ) {
     return handedOverShape({
       kind,

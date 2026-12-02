@@ -102,7 +102,7 @@ import { usernamePool } from './pools/usernames.js';
 import { missionEssid } from '../missions/missionNetwork.js';
 import { cleanupJob, lockoutJob } from '../missions/targetRoles.js';
 import {
-  missionKind,
+  keyBoxKind,
   missionShape,
   type MissionBox,
   type MissionDatabase,
@@ -471,11 +471,11 @@ const buildMissionBoxFs = (
   return withPackageManifest(tree, { versions: box.versions });
 };
 
-/** The accounts a contract's target holds beyond the three every box has: a cleanup target's
- *  service account, which its intruder's listener runs under, and a lock-them-out target's, beside
- *  the account its intruder added. */
+/** The accounts a contract's target holds beyond the three every box has: the service account of
+ *  a cleanup target, or of an incident-response job's, which its intruder's listener runs under,
+ *  and a lock-them-out target's, beside the account its intruder added. */
 const extraAccountsOf = (missionNumber: number): ExtraAccounts => {
-  const kind = missionKind(missionNumber);
+  const kind = keyBoxKind(missionNumber);
   if (kind === 'cleanup') {
     return { serviceAccount: cleanupJob(missionNumber).role.serviceAccount, added: null };
   }

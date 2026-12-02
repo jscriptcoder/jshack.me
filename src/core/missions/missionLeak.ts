@@ -73,6 +73,7 @@ import { laidRecords, recordsBackupFiles, recordsFiles } from './missionRecords.
 import { missionFileContent, missionFilePath } from './missionFileItem.js';
 import { cleanupFilePaths, cleanupFiles } from './cleanupPlant.js';
 import { forensicsFilePaths, forensicsFiles } from './forensicsTrail.js';
+import { INCIDENT_FILE_PATHS, incidentFiles, isIncidentEdge } from './incidentTrail.js';
 
 /** A file the server lays onto a key box before its journal replays. */
 export type MissionFile = {
@@ -342,9 +343,10 @@ const holdsFile = (ref: MissionBoxRef): boolean => {
   return ref.role === 'key' && (kind === 'file' || kind === 'infiltrate' || kind === 'destroy');
 };
 
-/** Whether the box is a cleanup job's target, which holds what the intruder left. */
+/** Whether the box is a cleanup job's target, or an incident-response job's, which holds what the
+ *  intruder left. */
 const holdsImplant = (ref: MissionBoxRef): boolean =>
-  ref.role === 'key' && missionKind(ref.missionNumber) === 'cleanup';
+  ref.role === 'key' && keyBoxKind(ref.missionNumber) === 'cleanup';
 
 /** A file job's file, as the server lays it: root-only, like the key. */
 const fileJobFile = (missionNumber: number, secret: string): MissionFile => ({
@@ -374,10 +376,12 @@ const holdsBackup = (ref: MissionBoxRef): boolean =>
 /** Whether the box is in a forensics job's scope, which holds the intruder's trail. */
 const holdsTrail = (ref: MissionBoxRef): boolean => missionKind(ref.missionNumber) === 'forensics';
 
-/** When the offer was posted, which a forensics job's trail is dated from; no other box needs
- *  it. */
+/** Whether the box is laid from when its offer was posted: it holds an intruder's trail. */
+const isDatedFromPosting = (ref: MissionBoxRef): boolean => holdsTrail(ref) || isIncidentEdge(ref);
+
+/** When the offer was posted, which an intruder's trail is dated from; no other box needs it. */
 const requirePostedAt = (postedAt: number | undefined): number => {
-  if (postedAt === undefined) throw new Error('a forensics job is laid from when it was posted');
+  if (postedAt === undefined) throw new Error('a trail is laid from when its offer was posted');
   return postedAt;
 };
 
@@ -472,6 +476,13 @@ export const missionFiles = (
     ...(holdsTrail(ref)
       ? forensicsFiles(ref, requireMissionSecret(env.keySecret), requirePostedAt(postedAt))
       : []),
+    ...(isIncidentEdge(ref)
+      ? incidentFiles(
+          ref.missionNumber,
+          requireMissionSecret(env.keySecret),
+          requirePostedAt(postedAt),
+        )
+      : []),
   ];
 };
 
@@ -481,8 +492,8 @@ export type ReadPostedAt = (
 ) => Promise<{ readonly data: number | null; readonly error: unknown }>;
 
 /** The files for the box a door has reached: none unless it is a contract's key or front box,
- *  and an error when a secret that box needs is unset, which the door answers 500. A forensics
- *  job's trail is dated from when its offer was posted, so only its boxes read the row, and a
+ *  and an error when a secret that box needs is unset, which the door answers 500. An intruder's
+ *  trail is dated from when its offer was posted, so only a box holding one reads the row, and a
  *  failed read is the door's error. */
 export const missionFilesForBox = async (
   box: { readonly essid: string; readonly machine_id: string },
@@ -498,7 +509,7 @@ export const missionFilesForBox = async (
   const reached = missionBoxAt(box.essid, box.machine_id);
   if (reached === null) return { data: [], error: null };
   const secrets = { keySecret: env.keySecret, rawSecrets: env.rawSecrets };
-  if (!holdsTrail(reached)) return laidOrMissing(() => missionFiles(reached, secrets));
+  if (!isDatedFromPosting(reached)) return laidOrMissing(() => missionFiles(reached, secrets));
   if (env.keySecret === undefined || env.keySecret === '') {
     return { data: null, error: 'mission_secret_missing' };
   }
@@ -536,5 +547,6 @@ export const missionFilePaths = (ref: MissionBoxRef, keySecret?: string): readon
     ...(holdsRecordsInFile(ref) ? recordsFiles(ref.missionNumber).map(({ path }) => path) : []),
     ...(holdsBackup(ref) ? recordsBackupFiles(ref.missionNumber).map(({ path }) => path) : []),
     ...(holdsTrail(ref) ? forensicsFilePaths(ref, keySecret) : []),
+    ...(isIncidentEdge(ref) ? INCIDENT_FILE_PATHS : []),
   ];
 };

@@ -17,28 +17,30 @@
  * working code.
  */
 
-import { asGameTime } from '../types.js';
-import type { Prng } from '../generation/prng.js';
-import { generateHomeLan } from '../generation/generateHomeLan.js';
 import { ROOT_FILE } from '../generation/baseFs.js';
-import {
-  AUTH_LOG_PERMISSIONS,
-  formatRootSessionLine,
-  formatSshdAuthLine,
-} from '../logging/authLog.js';
 import { missionTopology, type MissionBoxRef } from './missionShape.js';
 import { missionEssid } from './missionNetwork.js';
 import { lanSubnetPrefix } from '../network/lanAddress.js';
-import { outsideHostOf, streamUnder } from './secretDraws.js';
+import { streamUnder } from './secretDraws.js';
+import {
+  DAY_MS,
+  MINUTE_MS,
+  ROTATED_AUTH_LOG,
+  SECOND_MS,
+  authLogFile,
+  breakInBefore,
+  failuresFrom,
+  hostnamesOn,
+  knocksFrom,
+  moreAddresses,
+  sessionFrom,
+  someDays,
+  stamp,
+  startOfDay,
+  workdayStay,
+  type LogEvent,
+} from './intruderLogs.js';
 import type { MissionFile } from './missionLeak.js';
-
-/** Where the trail lies: the live log's last rotation. */
-export const ROTATED_AUTH_LOG = '/var/log/auth.log.1';
-
-const SECOND_MS = 1_000;
-const MINUTE_MS = 60 * SECOND_MS;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
 
 /** The names an intruder goes by: none a client's handle, a username or a service account. */
 const HANDLES: readonly string[] = [
@@ -77,9 +79,6 @@ type CardTemplate = {
   readonly namesDropHost: boolean;
   readonly contentOf: (handle: string, dropHost: string, breakIn: number) => string;
 };
-
-/** A moment as an intruder's own tools stamp it. */
-const stamp = (time: number): string => new Date(time).toISOString().slice(0, 19).replace('T', ' ');
 
 const textOf = (lines: readonly string[]): string => `${lines.join('\n')}\n`;
 
@@ -202,16 +201,6 @@ type Cast = {
   readonly staffHomes: readonly string[];
 };
 
-/** `count` more outside addresses, none already among `taken`. */
-const moreAddresses = (prng: Prng, taken: readonly string[], count: number): readonly string[] =>
-  Array.from({ length: count }).reduce<readonly string[]>((drawn) => {
-    const next = (): string => {
-      const candidate = outsideHostOf(prng);
-      return [...taken, ...drawn].includes(candidate) ? next() : candidate;
-    };
-    return [...drawn, next()];
-  }, []);
-
 const castOf = (missionNumber: number, secret: string): Cast => {
   const prng = streamUnder(secret, `forensics-intruder-${missionNumber}`);
   const handle = prng.pick(HANDLES);
@@ -244,60 +233,6 @@ export const forensicsIntruder = (missionNumber: number, secret: string): Forens
   };
 };
 
-/** One line of a log before it is written: when, and what. */
-type LogEvent = {
-  readonly time: number;
-  readonly message: (hostname: string) => string;
-};
-
-const login =
-  (accepted: boolean, fromIp: string, time: number, pid: number) =>
-  (hostname: string): string =>
-    formatSshdAuthLine({
-      outcome: accepted ? 'success' : 'failure',
-      user: 'root',
-      fromIp,
-      hostname,
-      time: asGameTime(time),
-      pid,
-    });
-
-const session =
-  (phase: 'opened' | 'closed', time: number, pid: number) =>
-  (hostname: string): string =>
-    formatRootSessionLine({ time: asGameTime(time), hostname, service: 'sshd', pid, phase });
-
-const pidOf = (prng: Prng): number => prng.nextInt(1_000, 32_000);
-
-/** A root login that got in from `fromIp` at `time`, held open until `closedAt`. */
-const sessionFrom = (
-  prng: Prng,
-  fromIp: string,
-  time: number,
-  closedAt: number,
-): readonly LogEvent[] => {
-  const pid = pidOf(prng);
-  return [
-    { time, message: login(true, fromIp, time, pid) },
-    { time, message: session('opened', time, pid) },
-    { time: closedAt, message: session('closed', closedAt, pid) },
-  ];
-};
-
-/** `count` failed root logins from `fromIp`, the last a few seconds before `before`. */
-const failuresFrom = (
-  prng: Prng,
-  fromIp: string,
-  before: number,
-  count: number,
-): readonly LogEvent[] =>
-  Array.from({ length: count })
-    .reduce<readonly number[]>(
-      (times) => [(times[0] ?? before) - prng.nextInt(4, 20) * SECOND_MS, ...times],
-      [],
-    )
-    .map((time) => ({ time, message: login(false, fromIp, time, pidOf(prng)) }));
-
 /** The two logs: the machine the internet reaches, and on two hops the target behind it. */
 type Trail = {
   /** When the intruder got in on the machine the internet reaches. */
@@ -305,17 +240,6 @@ type Trail = {
   readonly edge: readonly LogEvent[];
   readonly inside: readonly LogEvent[] | null;
 };
-
-const startOfDay = (time: number): number => time - (time % DAY_MS);
-
-/** `count` of the `days` days, each once, in no order. */
-const someDays = (prng: Prng, days: number, count: number): readonly number[] =>
-  Array.from({ length: count }).reduce<readonly number[]>((chosen) => {
-    const left = Array.from({ length: days }, (_unused, index) => index).filter(
-      (day) => !chosen.includes(day),
-    );
-    return [...chosen, prng.pick(left)];
-  }, []);
 
 const trailOf = (
   missionNumber: number,
@@ -326,13 +250,11 @@ const trailOf = (
   const { origin, scanners, staffHomes } = castOf(missionNumber, secret);
   const prng = streamUnder(secret, `forensics-trail-${missionNumber}`);
   const postedDay = startOfDay(postedAt);
-  const night = postedAt - postedDay >= 5 * HOUR_MS ? postedDay : postedDay - DAY_MS;
   const spanDays = prng.nextInt(3, 5);
   const start = postedDay - spanDays * DAY_MS;
 
-  // The intruder: failed tries, then in as root between 01:00 and 04:00, out within the hour,
-  // so every line stays before an offer posted as early as 05:00.
-  const breakIn = night + HOUR_MS + prng.nextInt(0, 3 * 3_600 - 1) * SECOND_MS;
+  // The intruder: failed tries, then in as root, out within the hour.
+  const breakIn = breakInBefore(prng, postedAt);
   const edgeClosed = breakIn + prng.nextInt(15, 40) * MINUTE_MS;
   const intruderEdge = [
     ...failuresFrom(prng, origin, breakIn, prng.nextInt(1, 3)),
@@ -358,9 +280,7 @@ const trailOf = (
   // and on two hops on to the target a few minutes later.
   const staff = someDays(prng, spanDays, Math.min(prng.nextInt(2, 4), spanDays)).map((day) => {
     const home = prng.pick(staffHomes);
-    const loggedIn =
-      start + day * DAY_MS + 9 * HOUR_MS + prng.nextInt(0, 8 * 3_600 - 1) * SECOND_MS;
-    const closed = loggedIn + prng.nextInt(10, 60) * MINUTE_MS;
+    const { loggedIn, closed } = workdayStay(prng, start + day * DAY_MS);
     const hopped = loggedIn + prng.nextInt(1, 5) * MINUTE_MS;
     return {
       edge: sessionFrom(prng, home, loggedIn, closed),
@@ -371,13 +291,7 @@ const trailOf = (
     };
   });
 
-  // Scanners: a few failed root logins each at any hour, never in, the earliest of four tries
-  // still after the log's first second.
-  const span = (postedAt - start) / SECOND_MS - 60;
-  const knocks = scanners.flatMap((address) => {
-    const lastTry = start + prng.nextInt(120, span) * SECOND_MS;
-    return failuresFrom(prng, address, lastTry, prng.nextInt(1, 4));
-  });
+  const knocks = knocksFrom(prng, scanners, { start, postedAt });
 
   return {
     breakIn,
@@ -388,16 +302,6 @@ const trailOf = (
         : [...intruderInside, ...staff.flatMap(({ inside }) => inside)],
   };
 };
-
-/** The log as written: every line in time order, under the machine's own name. */
-const logFile = (events: readonly LogEvent[], hostname: string): MissionFile => ({
-  path: ROTATED_AUTH_LOG,
-  content: [...events]
-    .sort((first, second) => first.time - second.time)
-    .map(({ message }) => `${message(hostname)}\n`)
-    .join(''),
-  perms: AUTH_LOG_PERMISSIONS,
-});
 
 /** The contract's trail, the edge machine's inside address on two hops the one the intruder
  *  and the staff hop on from. */
@@ -415,17 +319,6 @@ const trailFor = (missionNumber: number, secret: string, postedAt: number): Trai
 export const forensicsBreakIn = (missionNumber: number, secret: string, postedAt: number): string =>
   `${stamp(trailFor(missionNumber, secret, postedAt).breakIn)} UTC`;
 
-/** The name of the box at each octet of the contract's LAN. */
-const lanOf = (missionNumber: number) => {
-  const lan = generateHomeLan(missionEssid(missionNumber));
-  const hostnameAt = (octet: number): string => {
-    const host = lan.hosts.find(({ ip }) => ip === `${lan.subnet}.${octet}`);
-    if (host === undefined) throw new Error(`no box at .${octet} on contract ${missionNumber}`);
-    return host.hostname;
-  };
-  return { hostnameAt };
-};
-
 /** What the server lays on a forensics job's box, given the secret and when the offer was
  *  posted: the rotated log on each box in scope, and the calling card on the target. */
 export const forensicsFiles = (
@@ -435,14 +328,14 @@ export const forensicsFiles = (
 ): readonly MissionFile[] => {
   const { missionNumber, role } = ref;
   const { keyBoxOctet, frontBoxOctet } = missionTopology(missionNumber);
-  const { hostnameAt } = lanOf(missionNumber);
+  const hostnameAt = hostnamesOn(missionNumber);
   const trail = trailFor(missionNumber, secret, postedAt);
   if (role === 'front') {
-    return frontBoxOctet === null ? [] : [logFile(trail.edge, hostnameAt(frontBoxOctet))];
+    return frontBoxOctet === null ? [] : [authLogFile(trail.edge, hostnameAt(frontBoxOctet))];
   }
   const { handle, card, dropHost } = castOf(missionNumber, secret);
   return [
-    logFile(trail.inside ?? trail.edge, hostnameAt(keyBoxOctet)),
+    authLogFile(trail.inside ?? trail.edge, hostnameAt(keyBoxOctet)),
     {
       path: card.pathOf(handle),
       content: card.contentOf(handle, dropHost, trail.breakIn),

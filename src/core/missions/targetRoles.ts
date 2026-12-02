@@ -10,7 +10,7 @@
  */
 
 import { createPrng } from '../generation/prng.js';
-import { chainFinal, missionKind } from './missionShape.js';
+import { chainFinal, keyBoxKind, missionKind } from './missionShape.js';
 import { portforwardJob } from './portforwardJob.js';
 import { closeDoorJob } from './closeDoorJob.js';
 import { KEY_BOX_SUFFIX } from './pools.js';
@@ -455,14 +455,14 @@ export const chainJob = (missionNumber: number): ChainJob => {
 
 /** The suffix on the hostname of the box in a contract's key-box slot: the box holding the key,
  *  the file or the records, or on a sabotage, backdoor, credential, cleanup, lock-them-out,
- *  patch-it, portforward or close-the-door job, or a chain
+ *  patch-it, forensics, incident-response, portforward or close-the-door job, or a chain
  *  job whose last step takes it down, the machine the job is about, named for what it is. */
 export const keyBoxSuffix = (missionNumber: number): string => {
   const kind = missionKind(missionNumber);
   if (kind === 'sabotage') return sabotageRole(missionNumber).suffix;
   if (kind === 'backdoor') return backdoorJob(missionNumber).role.suffix;
   if (kind === 'credential') return credentialRole(missionNumber).suffix;
-  if (kind === 'cleanup') return cleanupJob(missionNumber).role.suffix;
+  if (keyBoxKind(missionNumber) === 'cleanup') return cleanupJob(missionNumber).role.suffix;
   if (kind === 'lockout') return lockoutJob(missionNumber).role.suffix;
   if (kind === 'patch') return patchJob(missionNumber).role.suffix;
   if (kind === 'forensics') return forensicsJob(missionNumber).role.suffix;

@@ -16,6 +16,7 @@
 
 import {
   chainFinal,
+  incidentHoles,
   keyBoxKind,
   missionKind,
   missionShape,
@@ -23,6 +24,7 @@ import {
   type MissionBox,
   type MissionBoxRef,
   type MissionKind,
+  type MissionService,
 } from './missionShape.js';
 import { FRONT_BOX_SUFFIX, GATEWAY_SUFFIX } from './pools.js';
 import {
@@ -42,10 +44,12 @@ import { closeDoorJob } from './closeDoorJob.js';
 import { firmwarePackageOf } from '../packages/packageVersions.js';
 import { EMAILIT_DOMAIN } from '../generation/fixedSites.js';
 import { missionKeyFilePath, missionLeakPath, missionLeakWord } from './missionLeak.js';
-import { buildMissionKeyBoxFs } from '../generation/missionKeyBoxFs.js';
+import { buildMissionFrontBoxFs, buildMissionKeyBoxFs } from '../generation/missionKeyBoxFs.js';
+import type { Directory } from '../filesystem/types.js';
 import { accountsIn } from '../sessions/passwdAccount.js';
 import { cleanupPlant } from './cleanupPlant.js';
 import { forensicsBreakIn, forensicsIntruder } from './forensicsTrail.js';
+import { incidentBreakIn, incidentWayIn } from './incidentTrail.js';
 import { whiteHatWord } from './whiteHatLogin.js';
 import { missionKey, missionPassphrase } from './missionSecret.js';
 import { missionAddressForNumber, missionEssid } from './missionNetwork.js';
@@ -131,7 +135,7 @@ const handedOverLine = (hash: string, rawSecrets: string | undefined, indent: st
   `${indent}Login:    root / ${whiteHatWord(hash, rawSecrets) ?? '(JSHACK_SECRETS is not set)'}`;
 
 /** Whether a contract's client hands over root on every box it covers: a cleanup, lock-them-out,
- *  patch-it, restore-the-record or forensics job's. */
+ *  patch-it, restore-the-record, forensics or incident-response job's. */
 const handsOverRoot = (missionNumber: number): boolean => {
   const kind = missionKind(missionNumber);
   return (
@@ -139,7 +143,8 @@ const handsOverRoot = (missionNumber: number): boolean => {
     kind === 'lockout' ||
     kind === 'patch' ||
     kind === 'restore' ||
-    kind === 'forensics'
+    kind === 'forensics' ||
+    kind === 'incident'
   );
 };
 
@@ -245,6 +250,9 @@ const kindLine = (missionNumber: number, kind: MissionKind): readonly string[] =
     return [`  Kind:     chain, ${final}, ${asked}`, `  Listener: :${port} on the front box`];
   }
   if (kind === 'cleanup') return [`  Kind:     cleanup, ${cleanupJob(missionNumber).role.noun}`];
+  if (kind === 'incident') {
+    return [`  Kind:     incident, cleanup, ${cleanupJob(missionNumber).role.noun}`];
+  }
   if (kind === 'lockout') return [`  Kind:     lockout, ${lockoutJob(missionNumber).role.noun}`];
   if (kind === 'patch') {
     const hole = patchHole(missionNumber);
@@ -308,6 +316,38 @@ const restoreLines = (missionNumber: number): readonly string[] => {
   ];
 };
 
+/** A box's packages as its manifest lists them, at `indent`, the holed ones tagged. */
+const packageLines = (
+  fs: Directory,
+  holes: readonly MissionService[],
+  indent: string,
+): readonly string[] => [
+  `${indent}Packages:`,
+  ...[...parseDpkgVersions(readDpkgStatus(fs))].map(
+    ([pkg, version]) =>
+      `${indent}  ${pkg} ${version}${holes.some((hole) => hole.package === pkg) ? ' (hole)' : ''}`,
+  ),
+];
+
+/** What an incident-response job's edge machine adds to the report: how the intruder came in and
+ *  when, and the accounts and packages a contractor must leave as they are but for the one. */
+const incidentEdgeLines = (
+  missionNumber: number,
+  secret: string,
+  postedAt: number | null,
+): readonly string[] => {
+  if (missionKind(missionNumber) !== 'incident') return [];
+  const fs = buildMissionFrontBoxFs(missionNumber);
+  const names = accountsIn(fs).map(({ username }) => username);
+  return [
+    `    Way in:   ${incidentWayIn(missionNumber, secret)}`,
+    // The logs are dated from when the offer was posted, so a number no board holds has none.
+    `    Break-in: ${postedAt === null ? '(not posted)' : incidentBreakIn(missionNumber, secret, postedAt)}`,
+    `    Accounts: ${names.join(', ')}`,
+    ...packageLines(fs, incidentHoles(), '    '),
+  ];
+};
+
 /** What the report says of the job in the key-box slot: a key job's storage, key path and key,
  *  a tamper job's records and the one change it asks, where a wipe job keeps the table it asks
  *  emptied, a file or destroy job's file and its size
@@ -318,7 +358,7 @@ const restoreLines = (missionNumber: number): readonly string[] => {
  *  is reported as its last step's kind. */
 const jobLines = (
   missionNumber: number,
-  kind: Exclude<MissionKind, 'chain'>,
+  kind: ReturnType<typeof keyBoxKind>,
   secret: string,
   postedAt: number | null,
 ): readonly string[] => {
@@ -355,14 +395,7 @@ const jobLines = (
   if (kind === 'patch') {
     // The target's packages as its manifest lists them, so the report shows the release a
     // contractor must move beside the ones they must leave.
-    const hole = patchHole(missionNumber);
-    const rows = parseDpkgVersions(readDpkgStatus(buildMissionKeyBoxFs(missionNumber)));
-    return [
-      '  Packages:',
-      ...[...rows].map(
-        ([pkg, version]) => `    ${pkg} ${version}${pkg === hole.package ? ' (hole)' : ''}`,
-      ),
-    ];
+    return packageLines(buildMissionKeyBoxFs(missionNumber), [patchHole(missionNumber)], '  ');
   }
   if (kind === 'cleanup') {
     const { implant, decoys } = cleanupPlant(missionNumber, secret);
@@ -439,6 +472,7 @@ export const showReport = (
     shape.kind === 'patch' ||
     shape.kind === 'restore' ||
     shape.kind === 'forensics' ||
+    shape.kind === 'incident' ||
     shape.kind === 'closedoor';
   const slotName = isTarget ? 'target' : 'key box';
   const reached = frontBox === null ? slotName : 'front box';
@@ -458,6 +492,7 @@ export const showReport = (
           `    Route:    ${routeOf(missionNumber, frontBox)}`,
           ...serviceLines(frontBox, decoyPorts, '    '),
           ...loginLines(missionNumber, frontBox, rawSecrets, '    '),
+          ...incidentEdgeLines(missionNumber, secret, postedAt),
           ...leakLines({ missionNumber, role: 'front' }, rawSecrets, '    '),
           isTarget
             ? `  Target box: ${shape.stem}-${keyBoxSuffix(missionNumber)}`

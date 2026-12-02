@@ -19,7 +19,8 @@
 //   show <address>                Prints the contract's template, route, forward, services,
 //                                 key path and key. The key is derived from MISSION_KEY_SECRET,
 //                                 so only an operator with the deployment secret can run it. A
-//                                 forensics job's break-in is dated from the row's posted_at.
+//                                 forensics or incident-response job's break-in is dated from
+//                                 the row's posted_at.
 //
 // Usage (local):
 //   npx dotenv -e .env.development.local -- npx tsx scripts/hireme.ts accept alice
