@@ -1,6 +1,6 @@
 # Plan: White-hat jobs
 
-**Status:** Grilled 2026-11-22 (the shared rules and cleanup). **Cleanup shipped** at v0.479.0 (PR #801, merged 2026-11-22) and closed out with a browser run the same day; as-built: "Cleanup jobs" in `docs/missions-architecture.md`. **Close the door shipped** at v0.480.0 (PR #802, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Close-the-door jobs" in `docs/missions-architecture.md`. **Lock them out shipped** at v0.481.0 (PR #803, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Lock-them-out jobs" in `docs/missions-architecture.md`. **Patch it shipped** at v0.482.0 (PR #804, merged 2026-11-24) and closed out with a browser run the same day; as-built: "Patch-it jobs" in `docs/missions-architecture.md`. **Restore the record shipped** at v0.483.0 (PR #805, merged 2026-11-25) and closed out with a browser run the same day; as-built: "Restore-the-record jobs" in `docs/missions-architecture.md`. **Forensics shipped** at v0.484.0 (PR #806, merged 2026-11-26) and closed out with two browser runs the same day; as-built: "Forensics jobs" in `docs/missions-architecture.md`. **Incident response, the last white-hat kind, was grilled 2026-12-02** (decisions 74-88); its slice plan comes next. This plan is retired once the last white-hat kind closes out.
+**Status:** Grilled 2026-11-22 (the shared rules and cleanup). **Cleanup shipped** at v0.479.0 (PR #801, merged 2026-11-22) and closed out with a browser run the same day; as-built: "Cleanup jobs" in `docs/missions-architecture.md`. **Close the door shipped** at v0.480.0 (PR #802, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Close-the-door jobs" in `docs/missions-architecture.md`. **Lock them out shipped** at v0.481.0 (PR #803, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Lock-them-out jobs" in `docs/missions-architecture.md`. **Patch it shipped** at v0.482.0 (PR #804, merged 2026-11-24) and closed out with a browser run the same day; as-built: "Patch-it jobs" in `docs/missions-architecture.md`. **Restore the record shipped** at v0.483.0 (PR #805, merged 2026-11-25) and closed out with a browser run the same day; as-built: "Restore-the-record jobs" in `docs/missions-architecture.md`. **Forensics shipped** at v0.484.0 (PR #806, merged 2026-11-26) and closed out with two browser runs the same day; as-built: "Forensics jobs" in `docs/missions-architecture.md`. **Incident response, the last white-hat kind, was grilled 2026-12-02** (decisions 74-88) and planned the same day, its slice plan to be confirmed. This plan is retired once the last white-hat kind closes out.
 
 Every contract kind v2 ships is black-hat: the contractor breaks into the target's network and
 does something to it. Legacy also had defender contracts (`malware`, `forensics`, `db_fix`,
@@ -1911,3 +1911,200 @@ through the edge-address miss to the payout; a "Forensics jobs" section in
 5. **`outsideHostOf` and `streamUnder` move to a module of their own (2026-11-25),** imported by
    cleanup and forensics, with cleanup's streams and draw order unchanged, so no cleanup contract
    moves.
+
+## Slice plan: Incident response jobs
+
+**Delivery:** two independent PRs against `main`, the second started after the first merges.
+Slice 1: `feat/white-hat-incident`, v0.485.0. Slice 2: `feat/white-hat-incident-endings`, v0.486.0.
+
+### Goal
+
+A contractor accepts an incident response job on their hireme.io board, logs in to the customer's
+edge machine with the login the briefing hands over, reads from its rotated logs how an intruder
+got in, closes that way and nothing else, undoes what the intruder did on the machine inside, and
+is paid when they mail the client their wallet.
+
+### Facts these slices rest on (measured 2026-12-02)
+
+- **The draw.** `KIND_CUTS` holds 134 cuts in 12,252,240ths, seventeen kinds of 720,720 each, the
+  fallback past the last cut lockout. An eighteenth is 680,680, so each kind gives up 40,040 at the
+  top of its largest piece, the lowest on a tie: tamper 680,680–720,720, forensics 725,725–765,765,
+  restore 835,120–875,160, patch 1,073,800–1,113,840, lockout 1,831,830–1,871,870, credential
+  2,944,480–2,984,520, closedoor 3,023,020–3,063,060, chain 3,518,944–3,558,984, sabotage
+  4,764,760–4,804,800, cleanup 5,157,880–5,197,920, backdoor 6,707,175–6,747,215, file
+  7,488,325–7,528,365, wipe 9,149,140–9,189,180, key 9,869,860–9,909,900, destroy
+  10,854,415–10,894,455, infiltrate 11,377,177–11,417,217, portforward 12,086,536–12,126,576. Every
+  piece is large enough.
+- **The holes.** By the route day `nginx` has one critical release, 1.28.7, and `redis` one, 7.2.5.
+- **The edge box.** `handedOverShape` builds the front box with a white-hat root and no services;
+  `withHole` sets one hole on a box and replaces its services, so two holes need it widened.
+  `withDecoys` never draws a decoy whose public port is already forwarded, and `FORWARD_COUNTS` is
+  3 or 4, so `:2222`, `:80` and `:6379` leave room for at most one decoy.
+- **Who asks the kind.** A borrowed ending has to be read through `keyBoxKind`. Asking
+  `missionKind` for cleanup, lockout or restore today: `holdsImplant` and `holdsBackup`
+  (`missionLeak.ts`), `missionAction` and `laidRecords` (`missionRecords.ts`), `extraAccountsOf`
+  (`missionKeyBoxFs.ts`), `keyBoxSuffix` (`targetRoles.ts`), the storage draw in
+  `handedOverShape`, and `hiremeOrders.ts`.
+- **The trail.** `forensicsTrail.ts` holds the line, session and log-file builders and the
+  posting-night rule, all private. `holdsTrail` is what makes a door read `posted_at`.
+- **`redis.log.1`** exists on world boxes (`logHistory.ts`), with `REDIS_LOG_PERMISSIONS`.
+- **A stopped service does not fail a patch-it job.** Its as-built section says it does and its plan
+  asked for it, but `patchMiss` reads only the manifest, and no test stops the service. So the
+  running-service half of decision 79 is new code (settled item 2).
+- **The bundle** ceiling is 313,175 B with about 98 B of headroom.
+
+### Slice 1: an eighteenth kind, incident response, paid once the way in is closed and the implant inside is gone
+
+**Value:** the two-step defender job, at the top white-hat pay. Its challenge is reading which of
+three ways in was used and closing only that one.
+**Path:** board offer → accept → briefing mail with both root logins → `ssh` to the edge → `cat` or
+`grep` of `auth.log.1` and `redis.log.1` → `passwd root` or `apt upgrade <package>` → `ssh` inside →
+find and remove the implant, `kill` its listener → `mail` the client → `answerClientMail` → pay.
+**Class:** behavior change. **Required skills:** `tdd`, `testing`, `functional`, `refactoring`;
+`mutation-testing` at PR readiness.
+
+**What it builds:**
+
+- **The kind.** `incident` joins `MissionKind` with the seventeen pieces above. No number turns
+  from one older kind into another. Always two-hop, as a chain job is (`drawTopology`).
+- **The inside box** is built as a cleanup target (`keyBoxKind` answers `cleanup`), by cleanup's own
+  streams for that number.
+- **The edge box:** root from `WHITE_HAT_HASHES` on `mission-incident-login-<n>` after the target's;
+  `nginx` and `redis` each on its critical release, the redis lock shut; every other package safe;
+  forwards `:2222`, `:80`, `:6379` and at most one decoy.
+- **The way in** (`core/missions/incidentTrail.ts`, server only, under `MISSION_KEY_SECRET`):
+  `password`, `nginx` or `redis`, an even draw, with the intruder's address, the scanners' and the
+  staff's, all distinct and held by no network.
+- **What the server lays** on the edge, given the secret and `posted_at`, every line before the
+  posting and in time order:
+  - `/var/log/auth.log.1`: scanners' failed root logins; staff's daytime root logins with their
+    sessions; a failed exploit attempt on `nginx`; and the break-in when it was the password (an
+    accepted root login at the first try, with its session) or `nginx` (the exploit line and its
+    CVE);
+  - `/var/log/redis.log.1`: failed logins, a failed exploit attempt, and the break-in when it was
+    `redis`.
+
+  `missionFilePaths` lists both for the write gate.
+- **The terms:** `<Client> — shut out an intruder and clean up an internal <machine> — §<pay>`,
+  2,400–4,200 to the nearest 50, four pitches.
+- **The briefing.** Draft:
+
+  ```text
+  Our customer is Corva Holdings. Their network is at 195.105.40.165.
+  This job has two parts. They pay for both or for neither.
+
+  Someone got in through the machine on the edge of their network.
+  Close the way they came in and leave the rest as it is. Their auditors look at it next.
+
+  From there they went on to the billing server. Something on it answers on port 1337, and nobody
+  there put it there. Find what runs it, stop it, and get it off the machine.
+
+  They have given you root on the machine on the edge of their network:
+    ssh root@195.105.40.165 -p 2222
+    password: <word>
+  The billing server is inside their network, at 192.168.70.138. From the edge machine:
+    ssh root@192.168.70.138
+    password: <word>
+  Leave both machines running. If either no longer boots, there is no money.
+  Write to this address with your wallet address once both are done.
+  Both done or no money. No wallet, no money.
+  ```
+
+- **The client's check** (`checkIncident`): reads both machines on every mail and answers with the
+  first row of decision 86 that fits. The edge's own accounts and packages are compared with what
+  the server laid.
+- **`hireme.ts show`** prints decision 88's report.
+
+**Acceptance criteria** (to confirm with the owner):
+
+- [ ] An eighteenth of numbers are incident jobs, all two-hop; every other number keeps its kind,
+      shape, terms and LAN exactly (a sweep against `main` outside the new share).
+- [ ] An incident offer reads as above, pays 2,400–4,200 to the nearest 50 and carries one of its
+      four pitches.
+- [ ] Every edge box is laid with both holes and the same files, whatever the way in; nothing in
+      the bundle yields the way in, and over 600 numbers each of the three is drawn between a
+      quarter and two fifths of the time.
+- [ ] Read as a player would, the edge's two logs show exactly one way an outsider got root: one
+      successful exploit line, or one first-try root login at night from an address seen once.
+      Failed exploit attempts stand on both services on every job, and every line is before the
+      posting and in time order.
+- [ ] Both logs survive the contractor's own login, which lands in `auth.log`.
+- [ ] The briefing gives both logins and the symptom, and never a way in, log, path or tool.
+- [ ] On a password job: `passwd root` closes it; patching a hole leaves it open.
+- [ ] On a hole job: moving that package forward closes it; a downgrade, a missing row or the
+      service stopped leaves it open; so does patching the other hole or changing root's password.
+- [ ] With the way in closed, the other hole patched, root's password changed, an account added or
+      changed, or any other package moved is the collateral miss; put back, it pays. A bare
+      `apt upgrade` is the collateral miss. A package installed since is free.
+- [ ] With the edge right, a listener or an implant still inside gets cleanup's own miss.
+- [ ] Both done pays once with a wallet, completes unpaid without one, and is closed after; either
+      task may be done first, and anyone's work counts.
+- [ ] Either machine bricked gets the boot-rule reply on every later mail.
+- [ ] With `MISSION_KEY_SECRET` unset, the edge's and the target's doors answer 500; with
+      `JSHACK_SECRETS` lacking the white-hat list, accepting fails whole.
+- [ ] `show` prints the report.
+
+**RED:** unit tests through the public surfaces: the kind sweep; `missionShape` and the two box
+builders for an incident number; `missionFiles` for each way in, read as a player would;
+`missionFilesForBox` reading `posted_at` for the edge box alone; `answerClientMail` for every
+criterion above; the terms, briefing and `show` text.
+**GREEN:** the minimum per row. **REFACTOR:** the line, session and log-file builders move out of
+`forensicsTrail.ts` with forensics' draws unmoved; patch it's package comparison and lock them
+out's accounts comparison shared rather than copied.
+**Wire-check:** `scripts/testMissionIncident.ts`, one job per way in, each taken on a day apt can
+move its package: accept; both logs readable and dated before `posted_at`; a wrong fix's reply; the
+right fix; the collateral miss and its way back; the inside miss; paid and minted once, then
+closed; no wallet; a non-root write to either log refused; each machine bricked. Every other
+mission, hireme and wallet wire-check stays green, but `testMissions.ts` (23/25, as on `main`).
+**Pre-PR:** wire-checks before mutation; mutation on the changed lines; `npm run typecheck`,
+`npm run lint`, the full unit suite, `npm run build` (the bundle ceiling will need raising).
+
+### Slice 2: the two other endings, lock them out and restore the record
+
+**Value:** the damage inside varies, so a second incident job is not the first one again.
+**Path:** as slice 1, the inside half being the lockout job's or the restore job's.
+**Class:** behavior change. **Required skills:** as slice 1.
+
+**What it builds:** `incidentFinal` (`mission-incident-final-<n>`, an even draw of `cleanup`,
+`lockout`, `restore`), answered by `keyBoxKind`; the seven `missionKind` reads above moved onto it;
+the inside box, its plant and its check borrowed whole; the board lines of decision 85; four
+pitches per new ending; each ending's lines in the briefing (restore's with the database login on
+database storage); `show` printing what the ending's kind prints.
+
+**Acceptance criteria** (to confirm with the owner):
+
+- [ ] Over 600 incident numbers each ending is drawn between a quarter and two fifths of the time;
+      no other kind's number moves, and no incident job's edge box, way in or pay moves.
+- [ ] A lockout ending's inside box holds the leaked word and the added account, and its miss and
+      collateral miss are the lockout job's.
+- [ ] A restore ending's inside box holds the changed record and its backup on either storage, its
+      briefing hands over the database login on database storage, and its misses are the restore
+      job's.
+- [ ] Each ending pays once both tasks are done.
+- [ ] Cleanup, lockout and restore jobs of their own are unchanged to the byte.
+
+**RED / GREEN / REFACTOR / Pre-PR:** as slice 1, plus a byte sweep of the three borrowed kinds.
+**Wire-check:** `testMissionIncident.ts` gains one job per ending, restore on both storages.
+**Close-out:** browser runs on a fresh player covering the three ways in and the three endings in
+three jobs, one of them through a wrong fix; an "Incident response jobs" section in
+`missions-architecture.md`; a `project-status.md` entry; this plan retired, its kinds all shipped;
+a valleynews story if the owner asks.
+
+### Risks
+
+- **The harsh rule.** A contractor who patches both holes is refused until one is put back
+  (decision 80, kept by the owner).
+- **Anyone can walk in.** Both holes are open to every player who finds the address, so a rival
+  can undo or spoil the edge. Their own lines land in the live logs and never in the laid trail.
+- **A wait on apt.** A hole job whose package's newest release is waiting for its fix cannot be
+  patched for up to two days.
+- **Accepted contracts move.** An eighteenth of numbers change kind at slice 1, and two thirds of
+  incident jobs change ending at slice 2. Only test accounts and a bot play on prod.
+
+### Settled while planning (to confirm with the owner)
+
+1. **Two slices, as the chain job shipped.** The cleanup ending first, the other two after, so the
+   first PR proves the whole job.
+2. **Patch it gets its missing check first, in a small fix of its own.** A stopped service should
+   leave a patch-it job open, as its docs say; the fix writes the check this kind then shares.
+3. **`nginx`'s break-in is written to `auth.log.1`,** where the game writes every web exploit.
