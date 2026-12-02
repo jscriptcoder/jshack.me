@@ -494,7 +494,7 @@ describe('missionFilesForBox', () => {
 
     it('refuses to lay the trail without when the offer was posted', () => {
       expect(() => missionFiles(keyOf(FORENSICS_NUMBER), HOLDING_BOTH)).toThrow(
-        'a forensics job is laid from when it was posted',
+        'a trail is laid from when its offer was posted',
       );
     });
   });

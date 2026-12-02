@@ -201,6 +201,16 @@ const forensicsNumber = (twoHop: boolean): number => {
 const FORENSICS_SINGLE_HOP = forensicsNumber(false);
 const FORENSICS_TWO_HOP = forensicsNumber(true);
 
+/** The first incident-response contract from 70,000 up. */
+const incidentNumber = (): number => {
+  for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
+    if (isMissionNumber(candidate) && missionKind(candidate) === 'incident') return candidate;
+  }
+  throw new Error('no incident-response contract');
+};
+
+const INCIDENT = incidentNumber();
+
 /** The application account a restore target's database answers to, as the box generates it. */
 const restoreAccountOf = (missionNumber: number): string =>
   databaseIn(buildMissionKeyBoxFs(missionNumber))?.credentials.find(
@@ -1989,6 +1999,83 @@ describe('accepting an offer', () => {
     // without it.
     it('answers nothing, asking the store nothing, when the mission secret is unset', async () => {
       const { store, accepts } = offeredForensics();
+
+      expect(await acceptWithoutSecret('offer=aaa', store)).toBeNull();
+      expect(accepts).toEqual([]);
+    });
+  });
+
+  describe('on an incident-response job', () => {
+    const offeredIncident = () => boardStore({ offers: [{ number: INCIDENT, ref: 'aaa' }] });
+
+    it('writes a briefing with both parts, and hands over root on both machines', async () => {
+      const { store, accepts } = offeredIncident();
+      const terms = missionTerms(INCIDENT);
+      const { role, port } = cleanupJob(INCIDENT);
+      const { keyBox, frontBox } = missionShape(INCIDENT);
+      const address = missionAddressForNumber(INCIDENT);
+      const inside = `${lanSubnetPrefix(missionEssid(INCIDENT))}.${keyBox.octet}`;
+
+      await accept('offer=aaa', store);
+
+      expect(accepts[0]!.briefing).toEqual({
+        sender: `${terms.client.handle}@emailit.io`,
+        subject: `Contract: ${terms.targetCompany}`,
+        body: [
+          terms.pitch,
+          '',
+          `Our customer is ${terms.targetCompany}. Their network is at ${address}.`,
+          '',
+          'This job has two parts. They pay for both or for neither.',
+          '',
+          'Someone got in through the machine on the edge of their network.',
+          'Close the way they came in and leave the rest as it is. Their auditors look at it next.',
+          '',
+          `From there they went on to the ${role.noun}. Something on it answers on port ${port}, and nobody there put it there.`,
+          'Find what runs it, stop it, and get it off the machine.',
+          '',
+          'They have given you root on the machine on the edge of their network:',
+          '',
+          `  ssh root@${address} -p 2222`,
+          `  password: ${plaintextFor(frontBox!.rootHash)}`,
+          '',
+          `The ${role.noun} is inside their network, at ${inside}. From the edge machine:`,
+          '',
+          `  ssh root@${inside}`,
+          `  password: ${plaintextFor(keyBox.rootHash)}`,
+          '',
+          'Leave both machines running. If either no longer boots, there is no money.',
+          'Write to this address with your wallet address once both are done.',
+          'Both done or no money. No wallet, no money.',
+          '',
+          `-- ${terms.client.company}`,
+          '',
+        ].join('\n'),
+      });
+    });
+
+    // Reading how they got in off the logs is the job, and so is finding what they left.
+    it('names no way in, log, path or tool', async () => {
+      const { store, accepts } = offeredIncident();
+
+      await accept('offer=aaa', store);
+
+      expect(accepts[0]!.briefing.body).not.toMatch(
+        /leak|hole|nginx|redis|web server|cache|apt|patch|passwd|\/var|\blog\b|auth\.log|implant|cron/i,
+      );
+    });
+
+    it('answers nothing, asking the store nothing, when the password pools are unset', async () => {
+      const { store, accepts } = offeredIncident();
+
+      expect(await acceptWithoutPools('offer=aaa', store)).toBeNull();
+      expect(accepts).toEqual([]);
+    });
+
+    // The logs and the implant are laid from the mission secret, so the job cannot be worked
+    // without it.
+    it('answers nothing, asking the store nothing, when the mission secret is unset', async () => {
+      const { store, accepts } = offeredIncident();
 
       expect(await acceptWithoutSecret('offer=aaa', store)).toBeNull();
       expect(accepts).toEqual([]);

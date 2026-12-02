@@ -158,23 +158,24 @@ describe('missionTerms', () => {
     // took a tenth, again when chain jobs took an eleventh, again when cleanup jobs took a twelfth,
     // again when close-the-door jobs took a thirteenth, again when lock-them-out jobs took a
     // fourteenth, again when patch-it jobs took a fifteenth, again when restore-the-record jobs
-    // took a sixteenth, and again when forensics jobs took a seventeenth, each time over the key
-    // jobs left, whose terms the earlier digest's own fixture held unchanged.
+    // took a sixteenth, again when forensics jobs took a seventeenth, and again when
+    // incident-response jobs took an eighteenth, each time over the key jobs left, whose terms the
+    // earlier digest's own fixture held unchanged.
     expect(md5(JSON.stringify(SINGLE_HOP_NUMBERS.map(missionTerms).map(withoutJob)))).toBe(
-      'd44cfd3e7055f79de7909296f78ab8ed',
+      '2749a2df6ca3e01e360b9bb368eee996',
     );
   });
 
-  // Retaken over the key jobs left when forensics jobs took a seventeenth of the numbers.
+  // Retaken over the key jobs left when incident-response jobs took an eighteenth of the numbers.
   it('keeps the client, target, pitch and key of a two-hop key job as they were', () => {
     const beside = TWO_HOP_NUMBERS.map(missionTerms)
       .map(withoutJob)
       .map(({ kind: _kind, pay: _pay, ...rest }) => rest);
 
-    expect(md5(JSON.stringify(beside))).toBe('e8dbbcfc81add5df407e13c123bd8b1a');
+    expect(md5(JSON.stringify(beside))).toBe('3c89615e93ff130860322b42e969de9b');
   });
 
-  it('marks each contract a key, tamper, sabotage, file, backdoor, infiltrate, portforward, credential, destroy, wipe, chain, cleanup, close-the-door, lock-them-out, patch-it, restore-the-record or forensics job, as its shape does', () => {
+  it('marks each contract a key, tamper, sabotage, file, backdoor, infiltrate, portforward, credential, destroy, wipe, chain, cleanup, close-the-door, lock-them-out, patch-it, restore-the-record, forensics or incident-response job, as its shape does', () => {
     for (const missionNumber of SAMPLE_NUMBERS) {
       expect(missionTerms(missionNumber).job).toBe(missionShape(missionNumber).kind);
     }
@@ -333,8 +334,8 @@ describe('missionTerms', () => {
         pay,
       }));
 
-      // Retaken over the sabotage jobs left when forensics jobs took a seventeenth.
-      expect(md5(JSON.stringify(kept))).toBe('90874d530be6dd3e914f7f57d60289d1');
+      // Retaken over the sabotage jobs left when incident-response jobs took an eighteenth.
+      expect(md5(JSON.stringify(kept))).toBe('cc21b2b16b6a7e948e0c2a954e77dbcd');
     });
 
     // The work is a key job's, finding the way in and rooting the box, so the pay is too.
@@ -1319,6 +1320,67 @@ describe('missionTerms', () => {
         expect(otherPitches.has(pitch), pitch).toBe(false);
         // What the board shows: a whole sentence, never a blank line.
         expect(pitch, pitch).toMatch(/^[A-Z].{20,}\.$/);
+      }
+    });
+  });
+
+  describe('an incident-response job', () => {
+    const INCIDENT_NUMBERS = widerJobsOf('incident');
+
+    it('is offered as shutting an intruder out and cleaning up the internal machine it names', () => {
+      const machineOf = (missionNumber: number): string =>
+        missionTerms(missionNumber).kind.replace(
+          /^shut out an intruder and clean up an internal /,
+          '',
+        );
+
+      expect(INCIDENT_NUMBERS.length).toBeGreaterThan(400);
+      for (const missionNumber of INCIDENT_NUMBERS) {
+        expect(missionTerms(missionNumber).kind, `contract ${missionNumber}`).toBe(
+          `shut out an intruder and clean up an internal ${cleanupJob(missionNumber).role.noun}`,
+        );
+      }
+      expect(new Set(INCIDENT_NUMBERS.map(machineOf))).toEqual(new Set(SABOTAGE_MACHINES));
+    });
+
+    // Two machines and two jobs' work on them: the most a white-hat contract asks.
+    it('pays the most of any white-hat job: 2,400 to 4,200 JSC, in steps of 50', () => {
+      const pays = INCIDENT_NUMBERS.map((missionNumber) => missionTerms(missionNumber).pay);
+
+      for (const pay of pays) expect(pay % 50).toBe(0);
+      expect([Math.min(...pays), Math.max(...pays)]).toEqual([2400, 4200]);
+    });
+
+    it('names the customer after its stem and a trade a key job is drawn from', () => {
+      const keyJobTrades = new Set(
+        KEY_NUMBERS.map((missionNumber) => missionTerms(missionNumber).targetCompany.split(' ')[1]),
+      );
+
+      for (const missionNumber of INCIDENT_NUMBERS) {
+        const { stem } = missionTopology(missionNumber);
+        const [company, trade, ...rest] = missionTerms(missionNumber).targetCompany.split(' ');
+        expect(company).toBe(capitalised(stem));
+        expect(keyJobTrades.has(trade ?? ''), `contract ${missionNumber}`).toBe(true);
+        expect(rest).toEqual([]);
+      }
+    });
+
+    it('draws every client, and pitches from four reasons of its own', () => {
+      const otherPitches = new Set(
+        SAMPLE_NUMBERS.filter((missionNumber) => missionKind(missionNumber) !== 'incident').map(
+          (missionNumber) => missionTerms(missionNumber).pitch,
+        ),
+      );
+      const terms = INCIDENT_NUMBERS.map(missionTerms);
+      const pitches = new Set(terms.map(({ pitch }) => pitch));
+
+      expect(new Set(terms.map(({ client }) => client.handle))).toEqual(new Set(CLIENT_HANDLES));
+      expect(pitches.size).toBe(4);
+      for (const pitch of pitches) {
+        expect(pitch).toMatch(/^[A-Z].{20,}\.$/);
+        expect(otherPitches.has(pitch), pitch).toBe(false);
+        // Which way they came in is for the logs to say.
+        expect(pitch).not.toMatch(/password|web|cache|nginx|redis|patch|log/i);
       }
     });
   });

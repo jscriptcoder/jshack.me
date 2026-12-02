@@ -284,7 +284,14 @@ const jobLines = (
   terms: Exclude<
     MissionTerms,
     {
-      readonly job: 'cleanup' | 'closedoor' | 'lockout' | 'patch' | 'restore' | 'forensics';
+      readonly job:
+        | 'cleanup'
+        | 'closedoor'
+        | 'lockout'
+        | 'patch'
+        | 'restore'
+        | 'forensics'
+        | 'incident';
     }
   >,
   inside: boolean,
@@ -622,6 +629,36 @@ const forensicsLines = (
   ];
 };
 
+/** An incident-response job's briefing past its opening: that someone came in through the edge
+ *  machine, the symptom of what they left on the machine inside, a cleanup job's, and both logins,
+ *  or null when the words cannot be given. Reading how they came in off the logs is the job, so it
+ *  names no way in, log, path or tool. */
+const incidentLines = (
+  missionNumber: number,
+  rawSecrets: string | undefined,
+): readonly string[] | null => {
+  const { role, port } = cleanupJob(missionNumber);
+  const logins = handedOverLoginLines(missionNumber, rawSecrets, {
+    noun: role.noun,
+    leaked: false,
+  });
+  if (logins === null) return null;
+  return [
+    'This job has two parts. They pay for both or for neither.',
+    '',
+    'Someone got in through the machine on the edge of their network.',
+    'Close the way they came in and leave the rest as it is. Their auditors look at it next.',
+    '',
+    `From there they went on to the ${role.noun}. Something on it answers on port ${port}, and nobody there put it there.`,
+    'Find what runs it, stop it, and get it off the machine.',
+    '',
+    ...logins,
+    'Leave both machines running. If either no longer boots, there is no money.',
+    'Write to this address with your wallet address once both are done.',
+    'Both done or no money. No wallet, no money.',
+  ];
+};
+
 /** A close-the-door job's briefing past its opening: the machine someone made reachable from
  *  outside, never the port or the forward, then the router's login, or null when the word cannot
  *  be given. Which forward reaches the machine is the job, so it names no port, file or tool. */
@@ -646,7 +683,7 @@ const closeDoorLines = (
 
 /** A white-hat job's briefing past its opening, or null when it cannot be written. */
 const whiteHatLines = (
-  job: 'cleanup' | 'closedoor' | 'lockout' | 'patch' | 'restore' | 'forensics',
+  job: 'cleanup' | 'closedoor' | 'lockout' | 'patch' | 'restore' | 'forensics' | 'incident',
   missionNumber: number,
   missionSecret: string | undefined,
   rawSecrets: string | undefined,
@@ -655,8 +692,9 @@ const whiteHatLines = (
   if (job === 'lockout') return lockoutLines(missionNumber, rawSecrets);
   if (job === 'patch') return patchLines(missionNumber, rawSecrets);
   if (job === 'restore') return restoreLines(missionNumber, rawSecrets);
-  // A cleanup or forensics job's target files are laid from the mission secret.
+  // A cleanup, forensics or incident-response job's files are laid from the mission secret.
   if (missionSecret === undefined) return null;
+  if (job === 'incident') return incidentLines(missionNumber, rawSecrets);
   return job === 'forensics'
     ? forensicsLines(missionNumber, rawSecrets)
     : cleanupLines(missionNumber, rawSecrets);
@@ -664,8 +702,9 @@ const whiteHatLines = (
 
 /** The client's briefing, or null when it cannot be written: an infiltrate job's carries the
  *  client's file, drawn from the mission secret, and without the secret there is no file; a
- *  white-hat job's hands over words only the deployment's pools hold, and a cleanup or forensics
- *  job's target files are laid from the mission secret, so without them there is no job to hand over. */
+ *  white-hat job's hands over words only the deployment's pools hold, and a cleanup, forensics or
+ *  incident-response job's files are laid from the mission secret, so without them there is no job to
+ *  hand over. */
 const briefingOf = (
   missionNumber: number,
   missionSecret: string | undefined,
@@ -678,7 +717,8 @@ const briefingOf = (
     terms.job === 'lockout' ||
     terms.job === 'patch' ||
     terms.job === 'restore' ||
-    terms.job === 'forensics'
+    terms.job === 'forensics' ||
+    terms.job === 'incident'
   ) {
     const lines = whiteHatLines(terms.job, missionNumber, missionSecret, rawSecrets);
     if (lines === null) return null;

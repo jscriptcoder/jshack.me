@@ -326,6 +326,7 @@ const main = async () => {
     patch: 'Still open, no money.',
     restore: 'Not restored, no money.',
     forensics: 'Wrong, no money.',
+    incident: 'Both done or no money.',
   } as const;
   const offered = inState(turnedRows, 'offered');
   const taken = offered[1]!;

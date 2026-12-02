@@ -50,6 +50,7 @@ import { packageTimeline } from '../cve/packageTimeline.js';
 import { readOpenPorts } from '../services/pidfile.js';
 import { cleanupFiles, cleanupPlant } from './cleanupPlant.js';
 import { forensicsIntruder } from './forensicsTrail.js';
+import { incidentWayIn, type WayIn } from './incidentTrail.js';
 import { portforwardJob } from './portforwardJob.js';
 import { closeDoorJob } from './closeDoorJob.js';
 import { missionEssid } from './missionNetwork.js';
@@ -4185,5 +4186,369 @@ describe('a mail on a forensics job', () => {
       expect(completes).toEqual([]);
       expect(replies).toEqual([]);
     });
+  });
+});
+
+describe('a mail on an incident-response job', () => {
+  const jobCameInBy = (wayIn: WayIn): number =>
+    ALL_HOST_NUMBERS.find(
+      (missionNumber) =>
+        missionKind(missionNumber) === 'incident' &&
+        incidentWayIn(missionNumber, SECRET) === wayIn,
+    )!;
+  const PASSWORD_JOB = jobCameInBy('password');
+  const NGINX_JOB = jobCameInBy('nginx');
+  const REDIS_JOB = jobCameInBy('redis');
+  /** A day both holes' fixes have long shipped by, for the upgrades the tests make. */
+  const LATER_DAY = MISSION_ROUTE_DAY + 30;
+
+  /** The two files of the edge machine the job is about, as text. */
+  type Edge = { readonly passwd: string; readonly manifest: string };
+  type Step = (edge: Edge) => Edge;
+
+  const laidEdge = (missionNumber: number): Edge => {
+    const fs = buildMissionFrontBoxFs(missionNumber);
+    return { passwd: withAccountHash(fs, '', ''), manifest: readDpkgStatus(fs) };
+  };
+
+  /** The edge machine up, after `steps`, each a change to it, applied in order. */
+  const edgeAfter = (missionNumber: number, ...steps: readonly Step[]): TargetBoxRead => {
+    const { passwd, manifest } = steps.reduce((edge, step) => step(edge), laidEdge(missionNumber));
+    return {
+      kind: 'up',
+      fs: withFiles(buildMissionFrontBoxFs(missionNumber), [
+        [PASSWD_PATH, file(passwd, PASSWD_FILE)],
+        [DPKG_STATUS_PATH, file(manifest, DPKG_STATUS_PERMISSIONS)],
+      ]),
+    };
+  };
+
+  const onManifest =
+    (change: (manifest: string) => string): Step =>
+    (edge) => ({ ...edge, manifest: change(edge.manifest) });
+  const onPasswd =
+    (change: (rows: readonly string[]) => readonly string[]): Step =>
+    (edge) => ({ ...edge, passwd: `${change(edge.passwd.trimEnd().split('\n')).join('\n')}\n` });
+
+  /** `apt upgrade <package>` on the day the tests play. */
+  const upgraded = (pkg: string): Step =>
+    onManifest((manifest) => planUpgrade(manifest, LATER_DAY, pkg).manifest);
+  /** A bare `apt upgrade`: every package a fix has shipped for. */
+  const upgradedAll = onManifest((manifest) => planUpgrade(manifest, LATER_DAY).manifest);
+  const pinned = (pkg: string, version: string): Step =>
+    onManifest((manifest) => withPackageVersion(manifest, pkg, version));
+  const uninstalled = (pkg: string): Step =>
+    onManifest((manifest) =>
+      formatDpkgStatus(
+        [...parseDpkgStatus(manifest).values()].filter((entry) => entry.pkg !== pkg),
+      ),
+    );
+  const installed = (pkg: string, version: string): Step =>
+    onManifest((manifest) =>
+      formatDpkgStatus([...parseDpkgStatus(manifest).values(), buildEntry(pkg, version)]),
+    );
+  const onRow = (name: string, change: (row: string) => string): Step =>
+    onPasswd((rows) => rows.map((row) => (row.startsWith(`${name}:`) ? change(row) : row)));
+  /** `passwd root`, or the field set by hand. */
+  const rootHash = (hash: string): Step =>
+    onRow('root', (row) => row.replace(/^root:[^:]*:/, `root:${hash}:`));
+  const rowAdded = (row: string): Step => onPasswd((rows) => [...rows, row]);
+  const rowsWithout = (name: string): Step =>
+    onPasswd((rows) => rows.filter((row) => !row.startsWith(`${name}:`)));
+
+  const NEW_WORD = md5('a word nobody has');
+  const LAID_VERSIONS = { nginx: '1.28.7', redis: '7.2.5' } as const;
+
+  /** The way in closed, as each job asks, and nothing else touched. */
+  const FIXES: Readonly<Record<WayIn, Step>> = {
+    password: rootHash(NEW_WORD),
+    nginx: upgraded('nginx'),
+    redis: upgraded('redis'),
+  };
+
+  /** The machine inside as the server lays it, less the paths `removed`. */
+  const inside = (missionNumber: number, removed: readonly string[] = []): TargetBoxRead => ({
+    kind: 'up',
+    fs: withFiles(
+      buildMissionKeyBoxFs(missionNumber),
+      cleanupFiles(missionNumber, SECRET)
+        .filter(({ path }) => !removed.includes(path))
+        .map(({ path, content, perms }) => [path, file(content, perms)] as const),
+    ),
+  });
+
+  const implantPath = (missionNumber: number) => cleanupPlant(missionNumber, SECRET).implant.path;
+  const pidfilePath = (missionNumber: number) =>
+    listenerPidfilePath(cleanupJob(missionNumber).port);
+
+  /** The damage inside undone: the listener killed and the implant removed. */
+  const cleaned = (missionNumber: number): TargetBoxRead =>
+    inside(missionNumber, [implantPath(missionNumber), pidfilePath(missionNumber)]);
+
+  const fromIncidentClient = (missionNumber: number, line: string): ContractMail => {
+    const terms = missionTerms(missionNumber);
+    return {
+      sender: `${terms.client.handle}@emailit.io`,
+      subject: `Contract: ${terms.targetCompany}`,
+      body: signed(line, terms.client.company),
+    };
+  };
+
+  const STILL_OPEN = 'They can still get in the way they did. Still open, no money.';
+  const NOT_ALL_CHANGED = "That's not all you changed on the edge machine. No money.";
+  const TOOK_IT_DOWN = 'You took our machine down. No money.';
+  const STILL_ON_THE_MACHINE =
+    'It has stopped, but it is still on the machine. Still there, no money.';
+
+  /** A mail on the job numbered so, both machines standing as given: by default the edge as laid
+   *  and the inside clean. */
+  const mailOnIncidentJob = async (
+    missionNumber: number,
+    {
+      front = edgeAfter(missionNumber),
+      target = cleaned(missionNumber),
+      body = `sorted\n${WALLET}\n`,
+      state = 'accepted',
+    }: {
+      readonly front?: TargetBoxRead;
+      readonly target?: TargetBoxRead;
+      readonly body?: string;
+      readonly state?: Job['state'];
+    } = {},
+  ) => {
+    const { store, completes, replies } = clientStore({ jobs: [{ number: missionNumber, state }] });
+    const reads: string[] = [];
+    const answer = await mailTo(store, {
+      to: missionTerms(missionNumber).client,
+      body,
+      readTargetBox: async (asked) => {
+        reads.push(`target ${asked}`);
+        return target;
+      },
+      readFrontBox: async (asked) => {
+        reads.push(`edge ${asked}`);
+        return front;
+      },
+    });
+    return { answer, completes, replies, reads };
+  };
+
+  /** Mail on the job with its edge after `steps`, and what the client said: null when it paid. */
+  const saidAbout = async (
+    missionNumber: number,
+    ...steps: readonly Step[]
+  ): Promise<string | null> => {
+    const { answer, completes, replies } = await mailOnIncidentJob(missionNumber, {
+      front: edgeAfter(missionNumber, ...steps),
+    });
+    expect(answer).toBe('replied');
+    expect(completes.length + replies.length).toBe(1);
+    return completes.length === 1 ? null : replies[0]!.body.split('\n')[0]!;
+  };
+
+  it.each(['password', 'nginx', 'redis'] as const)(
+    'reads both machines, and pays once the %s way in is closed and the damage inside undone',
+    async (wayIn) => {
+      const missionNumber = jobCameInBy(wayIn);
+      const { pay } = missionTerms(missionNumber);
+      const { answer, completes, replies, reads } = await mailOnIncidentJob(missionNumber, {
+        front: edgeAfter(missionNumber, FIXES[wayIn]),
+      });
+
+      expect(answer).toBe('replied');
+      expect([...reads].sort()).toEqual([`edge ${missionNumber}`, `target ${missionNumber}`]);
+      expect(completes).toEqual([
+        {
+          number: missionNumber,
+          wallet: WALLET,
+          pay,
+          reply: fromIncidentClient(
+            missionNumber,
+            `They're out, and it's put right. §${pay.toLocaleString('en-US')} sent to ${WALLET}. Thank you for the help.`,
+          ),
+        },
+      ]);
+      expect(replies).toEqual([]);
+    },
+  );
+
+  it('completes and pays nothing when the mail names no wallet', async () => {
+    const { completes } = await mailOnIncidentJob(NGINX_JOB, {
+      front: edgeAfter(NGINX_JOB, FIXES.nginx),
+      body: 'sorted\n',
+    });
+
+    expect(completes.map(({ wallet, reply }) => [wallet, reply])).toEqual([
+      [
+        null,
+        fromIncidentClient(
+          NGINX_JOB,
+          "They're out, and it's put right. You sent no wallet, so there is nothing to pay. No wallet, no money.",
+        ),
+      ],
+    ]);
+  });
+
+  // One reply for every way it is still open, so a mail never says which way it was.
+  it.each([
+    ['nothing has been touched', []],
+    ["root's password is set to the same word again", [rootHash('SAME')]],
+    ["root's password is emptied", [rootHash('')]],
+    ['a hole is patched instead', [upgraded('nginx')]],
+    ['both holes are patched instead', [upgraded('nginx'), upgraded('redis')]],
+  ] as const)('on a password job, says it is still open when %s', async (_case, steps) => {
+    const laidRoot = missionShape(PASSWORD_JOB).frontBox!.rootHash;
+    const onThisBox = steps.map((step) => (edge: Edge): Edge => {
+      const { passwd, manifest } = step(edge);
+      return { passwd: passwd.replace('root:SAME:', `root:${laidRoot}:`), manifest };
+    });
+
+    expect(await saidAbout(PASSWORD_JOB, ...onThisBox)).toBe(STILL_OPEN);
+  });
+
+  it.each([
+    [NGINX_JOB, 'nginx', 'redis'],
+    [REDIS_JOB, 'redis', 'nginx'],
+  ] as const)(
+    'on job %i, says it is still open until %s itself has moved forward',
+    async (missionNumber, hole, other) => {
+      expect(await saidAbout(missionNumber)).toBe(STILL_OPEN);
+      expect(await saidAbout(missionNumber, upgraded(other))).toBe(STILL_OPEN);
+      expect(await saidAbout(missionNumber, rootHash(NEW_WORD))).toBe(STILL_OPEN);
+      expect(await saidAbout(missionNumber, pinned(hole, '0.0.1'))).toBe(STILL_OPEN);
+      expect(await saidAbout(missionNumber, pinned(hole, `${LAID_VERSIONS[hole]}.1`))).toBe(
+        STILL_OPEN,
+      );
+      expect(await saidAbout(missionNumber, uninstalled(hole))).toBe(STILL_OPEN);
+      expect(await saidAbout(missionNumber, pinned(hole, '99.0.0'))).toBeNull();
+    },
+  );
+
+  // Their auditors look at it next, so only the way in may change.
+  it.each([
+    ['a hole is patched beside it', [upgraded('redis')]],
+    ['everything is upgraded', [upgradedAll]],
+    ['a package is downgraded', [pinned('nginx', '0.0.1')]],
+    ['a package is removed', [uninstalled('nginx')]],
+    ['an account is added', [rowAdded('helper:x:1005:1005:helper:/home/helper:/bin/bash')]],
+    ['an account is added twice over', [rowAdded('guest:x:1001:1001:guest:/home/guest:/bin/bash')]],
+    ['an account is removed', [rowsWithout('guest')]],
+    ["root's shell is changed", [onRow('root', (row) => row.replace(/:[^:]*$/, ':/bin/false'))]],
+    [
+      'another account is given a word',
+      [onRow('guest', (row) => row.replace(/^guest:[^:]*:/, `guest:${NEW_WORD}:`))],
+    ],
+    ['an account row gains a field', [onRow('guest', (row) => `${row}:more`)]],
+  ] as const)('on a password job, says not all was left as it was when %s', async (_case, steps) => {
+    expect(await saidAbout(PASSWORD_JOB, FIXES.password, ...steps)).toBe(NOT_ALL_CHANGED);
+  });
+
+  it.each([
+    [NGINX_JOB, 'nginx', 'redis'],
+    [REDIS_JOB, 'redis', 'nginx'],
+  ] as const)(
+    'on job %i, whose hole was in %s, says not all was left as it was when anything else moved',
+    async (missionNumber, hole, other) => {
+      const fixed = FIXES[hole];
+
+      expect(await saidAbout(missionNumber, fixed, upgraded(other))).toBe(NOT_ALL_CHANGED);
+      expect(await saidAbout(missionNumber, fixed, rootHash(NEW_WORD))).toBe(NOT_ALL_CHANGED);
+      expect(await saidAbout(missionNumber, fixed, rootHash(''))).toBe(NOT_ALL_CHANGED);
+      expect(await saidAbout(missionNumber, upgradedAll)).toBe(NOT_ALL_CHANGED);
+      expect(await saidAbout(missionNumber, fixed, rowAdded('helper:x:0:0::/:/bin/bash'))).toBe(
+        NOT_ALL_CHANGED,
+      );
+    },
+  );
+
+  it('pays once what was changed by mistake is put back', async () => {
+    const laidRoot = missionShape(NGINX_JOB).frontBox!.rootHash;
+
+    expect(
+      await saidAbout(
+        NGINX_JOB,
+        FIXES.nginx,
+        upgraded('redis'),
+        rootHash(NEW_WORD),
+        pinned('redis', LAID_VERSIONS.redis),
+        rootHash(laidRoot),
+      ),
+    ).toBeNull();
+  });
+
+  it('pays with a package installed since, and with the rows of the accounts in another order', async () => {
+    expect(await saidAbout(REDIS_JOB, FIXES.redis, installed('nmap', '7.95.0'))).toBeNull();
+    expect(
+      await saidAbout(PASSWORD_JOB, FIXES.password, onPasswd((rows) => [...rows].reverse())),
+    ).toBeNull();
+  });
+
+  it('says what a cleanup client says while the damage inside stands, once the edge is right', async () => {
+    const front = edgeAfter(REDIS_JOB, FIXES.redis);
+    const { port } = cleanupJob(REDIS_JOB);
+    const untouched = await mailOnIncidentJob(REDIS_JOB, { front, target: inside(REDIS_JOB) });
+    const stopped = await mailOnIncidentJob(REDIS_JOB, {
+      front,
+      target: inside(REDIS_JOB, [pidfilePath(REDIS_JOB)]),
+    });
+
+    expect(untouched.completes).toEqual([]);
+    expect(untouched.replies).toEqual([
+      fromIncidentClient(
+        REDIS_JOB,
+        `Something still answers on port ${port}. Still there, no money.`,
+      ),
+    ]);
+    expect(stopped.completes).toEqual([]);
+    expect(stopped.replies).toEqual([fromIncidentClient(REDIS_JOB, STILL_ON_THE_MACHINE)]);
+  });
+
+  it('answers with the way in before the rest of the edge, and the edge before the inside', async () => {
+    const both = await mailOnIncidentJob(NGINX_JOB, {
+      front: edgeAfter(NGINX_JOB, upgraded('redis')),
+      target: inside(NGINX_JOB),
+    });
+    const closed = await mailOnIncidentJob(NGINX_JOB, {
+      front: edgeAfter(NGINX_JOB, FIXES.nginx, upgraded('redis')),
+      target: inside(NGINX_JOB),
+    });
+
+    expect(both.replies).toEqual([fromIncidentClient(NGINX_JOB, STILL_OPEN)]);
+    expect(closed.replies).toEqual([fromIncidentClient(NGINX_JOB, NOT_ALL_CHANGED)]);
+  });
+
+  it.each([
+    ['edge', { front: { kind: 'absent' } }],
+    ['inside', { target: { kind: 'absent' }, front: edgeAfter(NGINX_JOB, FIXES.nginx) }],
+  ] as const)(
+    'tells a contractor who bricked the %s machine there is no money',
+    async (_which, boxes) => {
+      const { answer, completes, replies } = await mailOnIncidentJob(NGINX_JOB, boxes);
+
+      expect(answer).toBe('replied');
+      expect(completes).toEqual([]);
+      expect(replies).toEqual([fromIncidentClient(NGINX_JOB, TOOK_IT_DOWN)]);
+    },
+  );
+
+  it.each([
+    ['edge', { front: { kind: 'error' } }],
+    ['inside', { target: { kind: 'error' } }],
+  ] as const)('answers nothing when the %s machine could not be read', async (_which, boxes) => {
+    const { answer, completes, replies } = await mailOnIncidentJob(NGINX_JOB, boxes);
+
+    expect(answer).toBeNull();
+    expect(completes).toEqual([]);
+    expect(replies).toEqual([]);
+  });
+
+  it('says the job is closed once done, without reading either machine', async () => {
+    const { completes, replies, reads } = await mailOnIncidentJob(NGINX_JOB, {
+      state: 'completed',
+    });
+
+    expect(reads).toEqual([]);
+    expect(completes).toEqual([]);
+    expect(replies).toEqual([fromIncidentClient(NGINX_JOB, CLOSED_LINE)]);
   });
 });

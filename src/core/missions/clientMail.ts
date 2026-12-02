@@ -78,6 +78,15 @@
  * counts, and row order is nobody's business. A way still in answers before an account of theirs
  * spoiled, and neither reply says which.
  *
+ * An incident-response job is white-hat work on two machines, and asks for the way an intruder
+ * came in on the edge machine to be closed, nothing else on that machine changed, and what they
+ * left on the machine inside cleaned off. After the same boot rule the client reads the edge: the
+ * way in is closed once root takes neither its leaked word nor no word at all, or once the holed
+ * package has moved forward, whether or not its service runs. Then every account and package the
+ * edge was laid with must read as it did, the fix aside, with no account added. Then the machine
+ * inside is read as a cleanup job's. The first of these unfinished answers, and neither edge reply
+ * says which way in it was or what else changed.
+ *
  * A chain job asks for two steps and pays for both or neither: the client reads the front box and
  * then the target as they stand, and completes the job once a listener holds the port the briefing
  * named on the front box and the target shows the last step done, as a sabotage, destroy or wipe
@@ -103,11 +112,13 @@ import { missionFileContent, missionFilePath, missionPlantContent } from './miss
 import {
   MISSION_ROUTE_DAY,
   chainFinal,
+  incidentHoles,
   missionKind,
   missionShape,
   missionTopology,
   patchHole,
   type ChainFinal,
+  type MissionService,
 } from './missionShape.js';
 import { recordsLookRight, recordsRestored, recordsWiped } from './missionRecords.js';
 import {
@@ -122,11 +133,12 @@ import { parseDpkgVersions, readDpkgStatus } from '../packages/dpkgStatus.js';
 import { installedRelease } from '../cve/packageTimeline.js';
 import { cleanupPlant } from './cleanupPlant.js';
 import { forensicsIntruder } from './forensicsTrail.js';
+import { incidentWayIn } from './incidentTrail.js';
 import { portforwardJob } from './portforwardJob.js';
 import { closeDoorJob } from './closeDoorJob.js';
 import { md5 } from '../generation/md5.js';
 import { accountIn, passwdFields } from '../sessions/passwdAccount.js';
-import { buildMissionKeyBoxFs } from '../generation/missionKeyBoxFs.js';
+import { buildMissionFrontBoxFs, buildMissionKeyBoxFs } from '../generation/missionKeyBoxFs.js';
 import { missionEssid } from './missionNetwork.js';
 import { machineServing } from '../network/machineServing.js';
 import { parseForwardRules, readRulesV4 } from '../network/iptablesRules.js';
@@ -206,6 +218,7 @@ const LOCKED_OUT = "They're locked out.";
 const PATCHED = "It's patched.";
 const RESTORED = 'The records are back.';
 const FOUND_THEM = "That's them.";
+const PUT_RIGHT = "They're out, and it's put right.";
 const BOTH_DONE = 'Both done.';
 /** A white-hat client closes with thanks, not with the black-hat clients' sign-off. */
 const THANKS = 'Thank you for the help.';
@@ -253,6 +266,11 @@ const stillHoled = (noun: string): string =>
 /** Any other package the customer runs no longer on its version, or gone. Never which. */
 const notAllMoved = (noun: string): string =>
   `That's not all you moved. Something else on their ${noun} is no longer on the version they run. No money.`;
+/** The way an incident-response job's intruder came in, still open. Never which way: reading it
+ *  off the logs is the job. */
+const STILL_THEIR_WAY_IN = 'They can still get in the way they did. Still open, no money.';
+/** Anything else on the edge machine other than as laid. Never what. */
+const NOT_ALL_LEFT = "That's not all you changed on the edge machine. No money.";
 /** One reply for every miss: no password line, an empty or wrong password, or a target that no
  *  longer boots. */
 const loginRefused = (noun: string): string =>
@@ -348,6 +366,7 @@ type Decision =
   | { readonly kind: 'checkPatch'; readonly number: number }
   | { readonly kind: 'checkRestore'; readonly number: number }
   | { readonly kind: 'checkForensics'; readonly number: number }
+  | { readonly kind: 'checkIncident'; readonly number: number }
   | { readonly kind: 'reply'; readonly reply: ContractMail };
 
 /** How the client opens its reply to a job done: the key or the file it was sent, the records it
@@ -355,7 +374,8 @@ type Decision =
  *  in it found open, the login it found working, the company's file it found gone, the records
  *  it found emptied, both steps of a chain job found done, the intruder's implant found gone, the
  *  way in someone opened found shut, the intruder found locked out, the hole found patched, the
- *  changed record found put back, or the intruder named. */
+ *  changed record found put back, the intruder named, or an intruder found shut out and what they
+ *  did put right. */
 const RECEIVED: Readonly<Record<Exclude<Decision['kind'], 'reply'>, string>> = {
   complete: KEY_RECEIVED,
   completeFile: FILE_RECEIVED,
@@ -374,6 +394,7 @@ const RECEIVED: Readonly<Record<Exclude<Decision['kind'], 'reply'>, string>> = {
   checkPatch: PATCHED,
   checkRestore: RESTORED,
   checkForensics: FOUND_THEM,
+  checkIncident: PUT_RIGHT,
 };
 
 /** What the client says on a job the mail itself proves: when the mail carries no proof, when it
@@ -433,6 +454,7 @@ const decide = ({
   if (acceptedKind === 'patch') return { kind: 'checkPatch', number: accepted.number };
   if (acceptedKind === 'restore') return { kind: 'checkRestore', number: accepted.number };
   if (acceptedKind === 'forensics') return { kind: 'checkForensics', number: accepted.number };
+  if (acceptedKind === 'incident') return { kind: 'checkIncident', number: accepted.number };
   const said = MAILED_PROOF[acceptedKind];
   if ((acceptedKind === 'file' ? file : key) === null) return reply(accepted.number, said.none);
   if (proves(accepted.number)) return { kind: said.done, number: accepted.number };
@@ -483,6 +505,37 @@ const closeDoorMiss = (routerFs: Directory, missionNumber: number): string | nul
   return allKept ? null : NOT_ALL_CLOSED;
 };
 
+type PasswdRow = ReturnType<typeof passwdFields>[number];
+
+/** Whether any row stands under a name not among the `laid` rows, or twice under one. */
+const hasStrangeRow = (laid: readonly PasswdRow[], rows: readonly PasswdRow[]): boolean => {
+  const laidNames = new Set(laid.map(([name]) => name));
+  const names = rows.map(([name]) => name);
+  return names.some((name, index) => !laidNames.has(name) || names.indexOf(name) !== index);
+};
+
+/** Whether every one of the `laid` rows, matched by name, still reads as it did, in any order:
+ *  root's hash aside where it is free to change. */
+const rowsAsLaid = (
+  laid: readonly PasswdRow[],
+  rows: readonly PasswdRow[],
+  rootHash: 'free' | 'kept',
+): boolean =>
+  laid.every((laidRow) => {
+    const now = rows.find(([name]) => name === laidRow[0]);
+    if (now === undefined || now.length !== laidRow.length) return false;
+    return laidRow.every(
+      (field, index) =>
+        (rootHash === 'free' && laidRow[0] === 'root' && index === 1) || now[index] === field,
+    );
+  });
+
+/** Whether root can still be logged in to as `laidHash` says, or with no word at all. */
+const rootStillOpens = (rows: readonly PasswdRow[], laidHash: string): boolean => {
+  const rootHash = rows.find(([name]) => name === 'root')?.[1];
+  return rootHash === laidHash || rootHash === '';
+};
+
 /** What the client says of a lock-them-out target not yet locked: still open while root takes the
  *  word that leaked or no word at all, or while any row stands under a name the customer never
  *  had or a second row under one of theirs; then, the customer's own rows matched by name, any
@@ -493,46 +546,68 @@ const lockoutMiss = (missionNumber: number, fs: Directory): string | null => {
   const theirs = passwdFields(buildMissionKeyBoxFs(missionNumber)).filter(
     ([name]) => name !== account,
   );
-  const theirNames = new Set(theirs.map(([name]) => name));
   const rows = passwdFields(fs);
-  const names = rows.map(([name]) => name);
-  const strange = names.some(
-    (name, index) => !theirNames.has(name) || names.indexOf(name) !== index,
-  );
-  const rootHash = rows.find(([name]) => name === 'root')?.[1];
   const leakedHash = missionShape(missionNumber).keyBox.rootHash;
-  if (strange || rootHash === leakedHash || rootHash === '') return stillGetsIn(role.noun);
-  const asLaid = theirs.every((laid) => {
-    const now = rows.find(([name]) => name === laid[0]);
-    if (now === undefined || now.length !== laid.length) return false;
-    return laid.every((field, index) => (laid[0] === 'root' && index === 1) || now[index] === field);
-  });
-  return asLaid ? null : NOT_ALL_CHANGED;
+  if (hasStrangeRow(theirs, rows) || rootStillOpens(rows, leakedHash)) {
+    return stillGetsIn(role.noun);
+  }
+  return rowsAsLaid(theirs, rows, 'free') ? null : NOT_ALL_CHANGED;
 };
 
-/** What the client says of a patch-it target not yet right: still open while the holed package
- *  has no row or sits on its laid release or an earlier one, a version read as every reader of a
- *  box's exposure reads it (the newest release at or below it); then any other package the box was
- *  laid with gone or on another version. A package installed since is the customer's business.
- *  Null once patched, whoever did it.
+/** Whether the box still has `hole`: the package has no row, or sits on its laid release or an
+ *  earlier one, a version read as every reader of a box's exposure reads it (the newest release at
+ *  or below it).
  *
  *  Resolved on the route day: the hole's next release is on the timeline by then, so a later day
  *  gives every version the same answer, and the check needs no clock. */
+const stillHasHole = (hole: MissionService, fs: Directory): boolean => {
+  const now = parseDpkgVersions(readDpkgStatus(fs)).get(hole.package);
+  const releaseOf = (version: string) =>
+    installedRelease(hole.package, version, MISSION_ROUTE_DAY)?.index ?? -1;
+  return now === undefined || releaseOf(now) <= releaseOf(hole.version);
+};
+
+/** Whether every package `laid` on a box is still on its version, `moved` aside. A package
+ *  installed since is the customer's business. */
+const packagesAsLaid = (laid: Directory, fs: Directory, moved: string | null): boolean => {
+  const now = parseDpkgVersions(readDpkgStatus(fs));
+  return [...parseDpkgVersions(readDpkgStatus(laid))].every(
+    ([pkg, version]) => pkg === moved || now.get(pkg) === version,
+  );
+};
+
+/** What the client says of a patch-it target not yet right: still open while it has its hole; then
+ *  any other package the box was laid with gone or on another version. Null once patched, whoever
+ *  did it. */
 const patchMiss = (missionNumber: number, fs: Directory): string | null => {
   const { noun } = patchJob(missionNumber).role;
   const hole = patchHole(missionNumber);
-  const laid = parseDpkgVersions(readDpkgStatus(buildMissionKeyBoxFs(missionNumber)));
-  const now = parseDpkgVersions(readDpkgStatus(fs));
-  const holeNow = now.get(hole.package);
-  const releaseOf = (version: string) =>
-    installedRelease(hole.package, version, MISSION_ROUTE_DAY)?.index ?? -1;
-  if (holeNow === undefined || releaseOf(holeNow) <= releaseOf(hole.version)) {
-    return stillHoled(noun);
-  }
-  const othersAsLaid = [...laid].every(
-    ([pkg, version]) => pkg === hole.package || now.get(pkg) === version,
-  );
-  return othersAsLaid ? null : notAllMoved(noun);
+  if (stillHasHole(hole, fs)) return stillHoled(noun);
+  return packagesAsLaid(buildMissionKeyBoxFs(missionNumber), fs, hole.package)
+    ? null
+    : notAllMoved(noun);
+};
+
+/** What the client says of an incident-response job's edge machine not yet right: the way the
+ *  intruder came in still open, root's leaked word or the hole; then anything else on it other
+ *  than as laid, an account or a package, or an account added. Null once that way alone is closed,
+ *  whoever did it. */
+const edgeMiss = (missionNumber: number, fs: Directory, secret: string): string | null => {
+  const laid = buildMissionFrontBoxFs(missionNumber);
+  const laidRows = passwdFields(laid);
+  const rows = passwdFields(fs);
+  const wayIn = incidentWayIn(missionNumber, secret);
+  const hole = incidentHoles().find((candidate) => candidate.package === wayIn);
+  const open =
+    hole === undefined
+      ? rootStillOpens(rows, missionShape(missionNumber).frontBox?.rootHash ?? '')
+      : stillHasHole(hole, fs);
+  if (open) return STILL_THEIR_WAY_IN;
+  const asLaid =
+    !hasStrangeRow(laidRows, rows) &&
+    rowsAsLaid(laidRows, rows, hole === undefined ? 'free' : 'kept') &&
+    packagesAsLaid(laid, fs, hole?.package ?? null);
+  return asLaid ? null : NOT_ALL_LEFT;
 };
 
 /** Whether the box holds exactly `content` at the job's file path. */
@@ -618,8 +693,8 @@ export const answerClientMail = async ({
   readonly secret: string;
   readonly store: ClientMailStore;
   /** The box the tamper, sabotage, backdoor, infiltrate, credential, destroy, wipe, chain,
-   *  cleanup, lock-them-out, patch-it, restore or forensics job numbered so is about, as it
-   *  stands now. */
+   *  cleanup, lock-them-out, patch-it, restore, forensics or incident-response job numbered so
+   *  is about, as it stands now. */
   readonly readTargetBox: (missionNumber: number) => Promise<TargetBoxRead>;
   /** The router of the portforward job numbered so, as it stands now. */
   readonly readRouter: (missionNumber: number) => Promise<TargetBoxRead>;
@@ -783,6 +858,20 @@ export const answerClientMail = async ({
       return sendReply(store, login.handle, replyAbout(terms, NOT_THEM));
     }
   }
+  if (decision.kind === 'checkIncident') {
+    const front = await readFrontBox(decision.number);
+    if (front.kind === 'error') return null;
+    const box = await readTargetBox(decision.number);
+    if (box.kind === 'error') return null;
+    if (box.kind === 'absent' || front.kind === 'absent') {
+      return sendReply(store, login.handle, replyAbout(terms, TOOK_IT_DOWN));
+    }
+    // Both machines are read as they stand on every mail, so the two can be put right in either
+    // order, and anyone's work counts.
+    const miss =
+      edgeMiss(decision.number, front.fs, secret) ?? cleanupMiss(decision.number, box.fs, secret);
+    if (miss !== null) return sendReply(store, login.handle, replyAbout(terms, miss));
+  }
   if (decision.kind === 'checkClosed') {
     const router = await readRouter(decision.number);
     if (router.kind === 'error') return null;
@@ -800,7 +889,8 @@ export const answerClientMail = async ({
     terms.job === 'lockout' ||
     terms.job === 'patch' ||
     terms.job === 'restore' ||
-    terms.job === 'forensics'
+    terms.job === 'forensics' ||
+    terms.job === 'incident'
       ? THANKS
       : PLEASURE;
   const wallet = firstMatch(text, WALLET_SHAPE)?.toLowerCase() ?? null;

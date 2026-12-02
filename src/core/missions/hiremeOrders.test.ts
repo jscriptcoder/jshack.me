@@ -15,8 +15,10 @@ import {
   patchJob,
 } from './targetRoles.js';
 import { forensicsIntruder } from './forensicsTrail.js';
+import { incidentBreakIn, incidentWayIn } from './incidentTrail.js';
 import { cleanupPlant } from './cleanupPlant.js';
-import { buildMissionKeyBoxFs } from '../generation/missionKeyBoxFs.js';
+import { accountsIn } from '../sessions/passwdAccount.js';
+import { buildMissionFrontBoxFs, buildMissionKeyBoxFs } from '../generation/missionKeyBoxFs.js';
 import { databaseIn } from '../mysql/datadir.js';
 import { portforwardJob } from './portforwardJob.js';
 import { closeDoorJob } from './closeDoorJob.js';
@@ -1556,6 +1558,83 @@ describe('showReport on an infiltrate job', () => {
     expect(lines).toContain(`  Kind:     infiltrate, ${missionFileItem(TWO_HOP).noun}`);
     expect(lines).toContain(`  Target box: ${missionShape(TWO_HOP).stem}-files`);
     expect(lines.at(-1)).toBe(fileLine(TWO_HOP));
+    expect(report).not.toContain('Key');
+    expect(report).not.toContain('Storage:');
+  });
+});
+
+describe('showReport on an incident-response job', () => {
+  const SECRET = 'operator-test-secret';
+  const JOB = Array.from({ length: 8000 }, (_unused, index) => index * 256 + 2).find(
+    (candidate) => missionShape(candidate).kind === 'incident',
+  )!;
+  const POSTED_AT = Date.UTC(2026, 10, 20, 14, 30, 0);
+
+  it('prints the report line by line: the ending, how they got in and when, what the edge holds, both logins and what was left inside', () => {
+    const { stem, keyBox, frontBox, forwards } = missionShape(JOB);
+    const edge = frontBox!;
+    const terms = missionTerms(JOB);
+    const { role, port } = cleanupJob(JOB);
+    const { implant, decoys } = cleanupPlant(JOB, SECRET);
+    const edgeFs = buildMissionFrontBoxFs(JOB);
+
+    expect(showReport(JOB, SECRET, DEPLOYMENT_SECRETS, POSTED_AT)).toBe(
+      [
+        `Contract ${JOB} at ${missionAddressForNumber(JOB)} (essid ${missionEssid(JOB)})`,
+        `  Client:   ${terms.client.company} (${terms.client.handle}@emailit.io)`,
+        `  Target:   ${terms.targetCompany}, ${stem}-gw / ${stem}-web / ${stem}-${role.suffix}`,
+        `  Pay:      §${terms.pay.toLocaleString('en-US')}`,
+        '  Template: two-hop',
+        `  Kind:     incident, cleanup, ${role.noun}`,
+        ...forwards.map(
+          (forward, index) =>
+            `  Forward:  :${forward.publicPort} -> front box :${forward.internalPort}` +
+            (index >= 3 ? ' (decoy)' : ''),
+        ),
+        `  Front box: ${stem}-web`,
+        '    Route:    none (handed over)',
+        '    Services:',
+        ...edge.services.map(
+          (service, index) =>
+            `      ${service.service} (${service.package} ${service.version}) :${service.port}` +
+            (index >= 2 ? ' (decoy)' : ''),
+        ),
+        `    Login:    root / ${plaintextFor(edge.rootHash)}`,
+        `    Way in:   ${incidentWayIn(JOB, SECRET)}`,
+        `    Break-in: ${incidentBreakIn(JOB, SECRET, POSTED_AT)}`,
+        `    Accounts: ${accountsIn(edgeFs)
+          .map(({ username }) => username)
+          .join(', ')}`,
+        '    Packages:',
+        ...[...parseDpkgVersions(readDpkgStatus(edgeFs))].map(
+          ([pkg, version]) =>
+            `      ${pkg} ${version}${pkg === 'nginx' || pkg === 'redis' ? ' (hole)' : ''}`,
+        ),
+        `  Target box: ${stem}-${role.suffix}`,
+        '    Route:    none (handed over)',
+        '    Services:',
+        ...keyBox.services.map(
+          (service) =>
+            `      ${service.service} (${service.package} ${service.version}) :${service.port} (decoy)`,
+        ),
+        `    Login:    root / ${plaintextFor(keyBox.rootHash)}`,
+        `  Port:     ${port}`,
+        `  Implant:  ${implant.path}, ${implant.family}${implant.binary ? ', binary' : ''}`,
+        `  Decoys:   ${decoys.map(({ path }) => path).join(', ')}`,
+      ].join('\n'),
+    );
+  });
+
+  it('says a number no board holds has no break-in, its logs being dated from the posting', () => {
+    expect(showReport(JOB, SECRET, DEPLOYMENT_SECRETS).split('\n')).toContain(
+      '    Break-in: (not posted)',
+    );
+  });
+
+  it('says the login words cannot be read without the pools, and prints no key', () => {
+    const report = showReport(JOB, SECRET, undefined, POSTED_AT);
+
+    expect(report.split('\n')).toContain('    Login:    root / (JSHACK_SECRETS is not set)');
     expect(report).not.toContain('Key');
     expect(report).not.toContain('Storage:');
   });

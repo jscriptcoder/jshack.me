@@ -124,11 +124,12 @@ const HANDED_OVER_KINDS: readonly MissionKind[] = [
   'patch',
   'restore',
   'forensics',
+  'incident',
 ];
 
 /** The sample's contracts whose boxes each fall to a route: all but the portforward and
  *  close-the-door jobs, whose target nobody roots, and the cleanup, lock-them-out, patch-it,
- *  restore-the-record and forensics jobs, whose client hands over root. */
+ *  restore-the-record, forensics and incident-response jobs, whose client hands over root. */
 const SAMPLE_SHAPES: readonly MissionShape[] = ALL_SAMPLE_SHAPES.filter(
   ({ kind }) => kind !== 'portforward' && kind !== 'closedoor' && !HANDED_OVER_KINDS.includes(kind),
 );
@@ -193,7 +194,7 @@ describe('missionShape', () => {
     }
   });
 
-  it('makes about a seventeenth of the contracts each of key, tamper, sabotage, file, backdoor, infiltrate, portforward, credential, destroy, wipe, chain, cleanup, close-the-door, lock-them-out, patch-it, restore-the-record and forensics jobs', () => {
+  it('makes about an eighteenth of the contracts each of key, tamper, sabotage, file, backdoor, infiltrate, portforward, credential, destroy, wipe, chain, cleanup, close-the-door, lock-them-out, patch-it, restore-the-record, forensics and incident-response jobs', () => {
     const counts = ALL_SAMPLE_SHAPES.reduce<Record<string, number>>(
       (tally, { kind }) => ({ ...tally, [kind]: (tally[kind] ?? 0) + 1 }),
       {},
@@ -208,6 +209,7 @@ describe('missionShape', () => {
       'destroy',
       'file',
       'forensics',
+      'incident',
       'infiltrate',
       'key',
       'lockout',
@@ -220,43 +222,44 @@ describe('missionShape', () => {
     ]);
     for (const [kind, count] of Object.entries(counts)) {
       expect(count / ALL_SAMPLE_SHAPES.length, kind).toBeGreaterThan(0.04);
-      expect(count / ALL_SAMPLE_SHAPES.length, kind).toBeLessThan(0.095);
+      expect(count / ALL_SAMPLE_SHAPES.length, kind).toBeLessThan(0.09);
     }
   });
 
-  it('turns no contract from one older kind into another: each keeps its kind or becomes a forensics job', () => {
+  it('turns no contract from one older kind into another: each keeps its kind or becomes an incident-response job', () => {
     // For each older kind, the contract drawn just below the piece it gave up, which keeps its
     // kind, and the two drawn nearest the bottom and the top of that piece, which become
-    // forensics jobs. Each gave up the top of its largest piece, the lowest on a tie, so the top
-    // of the draw stays lock-them-out's.
+    // incident-response jobs. Each gave up the top of its largest piece, the lowest on a tie, so
+    // the top of the draw stays lock-them-out's.
     const drawnAtTheEdges = [
-      [209280, 'tamper', 217796, 296276],
-      [125625, 'restore', 187637, 178764],
-      [138281, 'patch', 172188, 382189],
-      [241295, 'lockout', 338298, 79015],
-      [15975, 'closedoor', 390402, 159029],
-      [155279, 'chain', 136680, 386618],
-      [395541, 'file', 55414, 102421],
-      [49479, 'cleanup', 42008, 85176],
-      [194969, 'credential', 78396, 387950],
-      [260093, 'sabotage', 153537, 207790],
-      [13745, 'portforward', 307501, 182231],
-      [308434, 'infiltrate', 231635, 11177],
-      [115728, 'wipe', 15855, 124259],
-      [81654, 'backdoor', 352557, 155978],
-      [208808, 'key', 12191, 270204],
-      [248565, 'destroy', 47792, 76265],
+      [251819, 'tamper', 22468, 209280],
+      [343465, 'forensics', 261758, 296276],
+      [152481, 'restore', 61566, 377259],
+      [178051, 'patch', 49878, 352162],
+      [78706, 'lockout', 100918, 342672],
+      [287078, 'credential', 214142, 222036],
+      [350742, 'closedoor', 98738, 178075],
+      [38295, 'chain', 395540, 53114],
+      [374205, 'sabotage', 22457, 260093],
+      [7118, 'cleanup', 302878, 91152],
+      [79034, 'backdoor', 322673, 6960],
+      [224418, 'file', 375913, 63198],
+      [32651, 'wipe', 148226, 62849],
+      [37756, 'key', 89231, 208808],
+      [324073, 'destroy', 221234, 248565],
+      [295573, 'infiltrate', 184851, 280075],
+      [345559, 'portforward', 23112, 177837],
     ] as const;
 
     for (const [kept, kind, ...taken] of drawnAtTheEdges) {
       expect(missionKind(kept), `contract ${kept}, a ${kind} job before`).toBe(kind);
       for (const missionNumber of taken) {
         expect(missionKind(missionNumber), `contract ${missionNumber}, a ${kind} job before`).toBe(
-          'forensics',
+          'incident',
         );
       }
     }
-    expect(missionKind(332843), 'the top of the draw').toBe('lockout');
+    expect(missionKind(318254), 'the top of the draw').toBe('lockout');
   });
 
   it('always puts a front box before a chain job target, keeping nothing in storage unless its last step wipes a table', () => {
@@ -518,7 +521,7 @@ describe('missionShape', () => {
     /** Two-hop key jobs across the routes and storages, and the digest of each key box as it
      *  stood before the contract had two hops, its forwards and decoys aside: its names, route,
      *  hashes and the doors it ran for its route and its storage. Contracts that later turned
-     *  sabotage, file, backdoor, infiltrate, portforward, credential, destroy, wipe, chain, cleanup, close-the-door, restore-the-record or forensics jobs were swapped for key jobs alike, digested on the generator before
+     *  sabotage, file, backdoor, infiltrate, portforward, credential, destroy, wipe, chain, cleanup, close-the-door, restore-the-record, forensics or incident-response jobs were swapped for key jobs alike, digested on the generator before
      *  that kind. */
     const KEY_BOX_BEFORE: readonly (readonly [number, string])[] = [
       [3123, '03a899a0dd25fdf05107be461c2533ec'], // ftp, file
@@ -528,7 +531,7 @@ describe('missionShape', () => {
       [8064, 'ecc1c1f4d60a0bb5de51a6e65cfa4cf3'], // msfconsole, gpg
       [4075, '4ce1ca7b12ada33872ff6d52d7ce8839'], // msfconsole, file
       [1049074, 'bfd8b75efdc9d35cae9ff1dc2f34617c'], // hydra, file
-      [929, '2d4a5dc6923e351565f77cd2d1dbb97b'], // hydra, gpg
+      [4622, '2085484e31a6c8c9e9c3fbd6504820e7'], // hydra, gpg
       [6068, '7a7bf4713e4f1e702e1e2beb440d952c'], // mysql, database
       [1095, '156fa82806abd4a4bbf12ab943fcd9e4'], // web, gpg
       [12269786, '02f63ddca1bc7ff62bb445e814beb98d'], // ftp, gpg
@@ -594,7 +597,7 @@ describe('missionShape', () => {
 
     /** Two-hop key jobs across the routes on each box, and the digest of everything but the key
      *  box, taken from the generator before the key box ran decoys of its own. Contracts that later turned
-     *  sabotage, file, backdoor, infiltrate, portforward, credential, destroy, wipe, chain, cleanup, close-the-door, restore-the-record or forensics jobs were swapped for key jobs alike, digested on the generator before
+     *  sabotage, file, backdoor, infiltrate, portforward, credential, destroy, wipe, chain, cleanup, close-the-door, restore-the-record, forensics or incident-response jobs were swapped for key jobs alike, digested on the generator before
      *  that kind. */
     const BESIDE_KEY_BOX_BEFORE: readonly (readonly [number, string])[] = [
       [3123, 'ffdeeae469845a328fc5eb6f048093c2'], // ftp, front msfconsole
@@ -604,7 +607,7 @@ describe('missionShape', () => {
       [8064, 'b6ac6f1b16c2d14a428475b0bf322b05'], // msfconsole, front web
       [4075, 'cb38daa91fadab5c6c7196780fd53521'], // msfconsole, front web
       [1049074, '01d872c7ef8470098ac4b8177f582430'], // hydra, front snmp
-      [929, '0bbb667b4152faaf0fc2594ad134cca4'], // hydra, front mysql
+      [4622, 'd26840b706a15c1bfac734d3275e6c14'], // hydra, front mysql
       [6068, '9411744ba409adb9772a7993742b9ee1'], // mysql, front msfconsole
       [1095, '9056602c14fca79c916e962c82f82c0d'], // web, front web
       [12269786, '7b5dd59c802097475555ac3286435859'], // ftp, front snmp
@@ -1360,6 +1363,97 @@ describe('a patch-it contract', () => {
   it('forwards nothing but :2222 and decoys onto the front box on two hops', () => {
     for (const shape of patchShapes.filter(({ frontBox }) => frontBox !== null)) {
       expect(realForwards(shape), `contract ${shape.missionNumber}`).toEqual([SSH]);
+    }
+  });
+});
+
+describe('an incident-response contract', () => {
+  const incidentShapes = ALL_SAMPLE_SHAPES.filter(({ kind }) => kind === 'incident');
+
+  const edgeOf = (shape: MissionShape): MissionBox => {
+    if (shape.frontBox === null) throw new Error(`contract ${shape.missionNumber} has no edge box`);
+    return shape.frontBox;
+  };
+
+  it('always puts a front box before its target, keeping nothing in storage', () => {
+    expect(incidentShapes.length).toBeGreaterThan(80);
+    for (const shape of incidentShapes) {
+      const label = `contract ${shape.missionNumber}`;
+      expect(shape.frontBox, label).not.toBeNull();
+      expect(missionTopology(shape.missionNumber).frontBoxOctet, label).toBe(edgeOf(shape).octet);
+      expect(shape.storage, label).toBeNull();
+    }
+  });
+
+  it('hands over the root of both boxes, each a word of its own draw, and no route', () => {
+    for (const shape of incidentShapes) {
+      for (const box of boxesOf(shape)) {
+        expect(box.route, `contract ${shape.missionNumber}`).toBeNull();
+        expect(WHITE_HAT_HASHES, `contract ${shape.missionNumber}`).toContain(box.rootHash);
+      }
+      expect(SHUT_HASHES, `contract ${shape.missionNumber}`).toContain(shape.gatewayAdminHash);
+    }
+    expect(incidentShapes.some((shape) => edgeOf(shape).rootHash !== shape.keyBox.rootHash)).toBe(
+      true,
+    );
+  });
+
+  it('runs a web server and a cache on every edge box, both on their critical release and the cache locked, and every other package on a safe one', () => {
+    for (const shape of incidentShapes) {
+      const label = `edge box of ${shape.missionNumber}`;
+      const edge = edgeOf(shape);
+      const holes = realServices(edge);
+
+      expect(
+        holes.map(({ package: pkg, program, port }) => [pkg, program, port]),
+        label,
+      ).toEqual([
+        ['nginx', 'nginx', 80],
+        ['redis', 'redis-server', 6379],
+      ]);
+      for (const { package: pkg, version } of holes) {
+        expect(version, label).toBe(HOLE_RELEASES[pkg]);
+        expect(edge.versions[pkg], label).toBe(version);
+        // Either hole gives the intruder the root shell they went on inside from.
+        const outcome = exploitOutcome(pkg, version, MISSION_ROUTE_DAY);
+        expect(outcome?.effect, label).toBe('shell_full');
+        expect(outcome?.tier, label).toBe('root');
+      }
+      expect(SHUT_HASHES, label).toContain(edge.storeHash);
+      const others = Object.fromEntries(
+        Object.entries(edge.versions).filter(([pkg]) => pkg !== 'nginx' && pkg !== 'redis'),
+      );
+      for (const severity of pinnedSeverities(others)) {
+        expect(['low', 'medium'], label).toContain(severity);
+      }
+    }
+  });
+
+  it('forwards :2222 and both services onto the edge box, and one decoy at most after them', () => {
+    const decoyCounts = new Set<number>();
+    for (const shape of incidentShapes) {
+      const label = `contract ${shape.missionNumber}`;
+      expect(realForwards(shape), label).toEqual([
+        SSH,
+        { publicPort: 80, internalPort: 80 },
+        { publicPort: 6379, internalPort: 6379 },
+      ]);
+      const publicPorts = shape.forwards.map(({ publicPort }) => publicPort);
+      expect(new Set(publicPorts).size, label).toBe(publicPorts.length);
+      for (const { boxOctet } of shape.forwards) expect(boxOctet, label).toBe(edgeOf(shape).octet);
+      decoyCounts.add(edgeOf(shape).decoys.length);
+    }
+    expect(decoyCounts).toEqual(new Set([0, 1]));
+  });
+
+  it('runs nothing on the target but sshd and decoys, every release safe', () => {
+    for (const shape of incidentShapes) {
+      const label = `target of ${shape.missionNumber}`;
+      expect(realServices(shape.keyBox), label).toEqual([]);
+      expect([2, 3], label).toContain(shape.keyBox.decoys.length);
+      for (const severity of pinnedSeverities(shape.keyBox.versions)) {
+        expect(['low', 'medium'], label).toContain(severity);
+      }
     }
   });
 });

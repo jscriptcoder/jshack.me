@@ -80,7 +80,8 @@ export type MissionTerms =
   | ({ readonly job: 'lockout' } & CommonTerms)
   | ({ readonly job: 'patch' } & CommonTerms)
   | ({ readonly job: 'restore' } & CommonTerms)
-  | ({ readonly job: 'forensics' } & CommonTerms);
+  | ({ readonly job: 'forensics' } & CommonTerms)
+  | ({ readonly job: 'incident' } & CommonTerms);
 
 const CLIENTS: readonly MissionClient[] = [
   { company: 'Copper Systems', handle: 'copper-ops' },
@@ -398,6 +399,15 @@ const CHAIN_PITCHES: Readonly<Record<ChainFinal, readonly string[]>> = {
   ],
 };
 
+/** Why a client, speaking for the customer, wants an intruder shut out and the damage undone: one
+ *  opens an incident-response job's briefing. Never naming how they came in. */
+const INCIDENT_PITCHES: readonly string[] = [
+  'Our customer had someone in their network overnight. They want that door shut and the mess inside cleared up.',
+  'Someone came in off the internet and went further than the edge. Our customer wants both ends put right.',
+  'Our customer was broken into, and their auditors are on the way. Two machines have to be right by then.',
+  'Whoever did this can come back the same way tomorrow. Our customer wants that stopped, and the damage undone.',
+];
+
 /** What white-hat work pays, in JSC: the client hands over the login, so there is no way in to
  *  find and the work itself is the job, at about three fifths of what breaking in pays. A machine
  *  behind a second box starts where a single-hop one tops out. */
@@ -405,6 +415,10 @@ const WHITE_HAT_PAY = {
   singleHop: { minPay: 300, maxPay: 1200 },
   twoHop: { minPay: 1200, maxPay: 2400 },
 } as const;
+
+/** What an incident-response job pays, in JSC: two white-hat jobs' work, one on each machine, so
+ *  it starts where the best of the others tops out. */
+const INCIDENT_PAY = { minPay: 2400, maxPay: 4200 } as const;
 
 /** What a chain job pays, in JSC: two boxes rooted and a step done on each, the most work any
  *  contract asks. */
@@ -541,6 +555,16 @@ export const missionTerms = (missionNumber: number): MissionTerms => {
       kind: `trace an intruder on ${singleHop ? 'a' : 'an internal'} ${noun}`,
       pitch: prng.pick(forensicsPitches),
       pay: payFrom(prng, WHITE_HAT_PAY[singleHop ? 'singleHop' : 'twoHop']),
+    };
+  }
+  if (missionKind(missionNumber) === 'incident') {
+    return {
+      job: 'incident',
+      client: prng.pick(CLIENTS),
+      targetCompany: `${capitalised(stem)} ${prng.pick(TARGET_TRADES)}`,
+      kind: `shut out an intruder and clean up an internal ${cleanupJob(missionNumber).role.noun}`,
+      pitch: prng.pick(INCIDENT_PITCHES),
+      pay: payFrom(prng, INCIDENT_PAY),
     };
   }
   if (missionKind(missionNumber) === 'closedoor') {
