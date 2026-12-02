@@ -2304,7 +2304,7 @@ database login the briefing hands over); `testMissionLockout.ts` (20: a job acce
     stopped, but it is still on the machine."; `/etc/cron.d/invoice-replica` removed, it paid §2,600,
     and a later mail was told the job is closed, the wallet still reading §7,800.
 
-  No defect.
+  No defect. Announced on valleynews.io `/dev` (story 31).
 
 ## What follows
 

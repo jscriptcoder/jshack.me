@@ -1967,7 +1967,7 @@ agreed order:
     over by a script: redis with a lock-them-out ending through a wrong fix and a collateral miss,
     nginx with a restore ending (its `apt` fix a day away, so the manifest was edited by hand), and
     a leaked password with a cleanup ending. §7,800 paid across the three, the last job then closed,
-    no defect. The white-hat plan is retired.
+    no defect. Announced on valleynews.io `/dev` (story 31). The white-hat plan is retired.
     **Pick up here (2026-12-02):** the owner's choice from `backlog.md`. `scripts/testMissions.ts`
     (23/25) still expects root-only files in full where v0.477.4 serves other users empty stubs, and
     the bundle ceiling needs raising by the next feature.
