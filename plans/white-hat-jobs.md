@@ -1,6 +1,6 @@
 # Plan: White-hat jobs
 
-**Status:** Grilled 2026-11-22 (the shared rules and cleanup). **Cleanup shipped** at v0.479.0 (PR #801, merged 2026-11-22) and closed out with a browser run the same day; as-built: "Cleanup jobs" in `docs/missions-architecture.md`. **Close the door shipped** at v0.480.0 (PR #802, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Close-the-door jobs" in `docs/missions-architecture.md`. **Lock them out shipped** at v0.481.0 (PR #803, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Lock-them-out jobs" in `docs/missions-architecture.md`. **Patch it shipped** at v0.482.0 (PR #804, merged 2026-11-24) and closed out with a browser run the same day; as-built: "Patch-it jobs" in `docs/missions-architecture.md`. **Restore the record shipped** at v0.483.0 (PR #805, merged 2026-11-25) and closed out with a browser run the same day; as-built: "Restore-the-record jobs" in `docs/missions-architecture.md`. **Forensics shipped** at v0.484.0 (PR #806, merged 2026-11-26) and closed out with two browser runs the same day; as-built: "Forensics jobs" in `docs/missions-architecture.md`. Next: incident response, the last white-hat kind, with its own grill on top of the shared decisions. This plan is retired once the last white-hat kind closes out.
+**Status:** Grilled 2026-11-22 (the shared rules and cleanup). **Cleanup shipped** at v0.479.0 (PR #801, merged 2026-11-22) and closed out with a browser run the same day; as-built: "Cleanup jobs" in `docs/missions-architecture.md`. **Close the door shipped** at v0.480.0 (PR #802, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Close-the-door jobs" in `docs/missions-architecture.md`. **Lock them out shipped** at v0.481.0 (PR #803, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Lock-them-out jobs" in `docs/missions-architecture.md`. **Patch it shipped** at v0.482.0 (PR #804, merged 2026-11-24) and closed out with a browser run the same day; as-built: "Patch-it jobs" in `docs/missions-architecture.md`. **Restore the record shipped** at v0.483.0 (PR #805, merged 2026-11-25) and closed out with a browser run the same day; as-built: "Restore-the-record jobs" in `docs/missions-architecture.md`. **Forensics shipped** at v0.484.0 (PR #806, merged 2026-11-26) and closed out with two browser runs the same day; as-built: "Forensics jobs" in `docs/missions-architecture.md`. **Incident response, the last white-hat kind, was grilled 2026-12-02** (decisions 74-88); its slice plan comes next. This plan is retired once the last white-hat kind closes out.
 
 Every contract kind v2 ships is black-hat: the contractor breaks into the target's network and
 does something to it. Legacy also had defender contracts (`malware`, `forensics`, `db_fix`,
@@ -592,6 +592,102 @@ first:
 73. **`hireme.ts show` (2026-11-25)** prints `Kind: forensics, <machine>`,
     `Intruder: <handle> from <origin>`, the card's path and its drop host if it names one, the
     break-in's time, and each box's login.
+
+### Incident response (grilled 2026-12-02)
+
+The chain job's mirror: someone came in through the customer's edge machine and did damage on the
+machine behind it, and the client pays to have that way in closed and the damage undone. Taken on
+the recommendations in bulk and confirmed by the owner as one set. Measured first:
+
+- An exploit writes a line naming the CVE in the log of the service it came through
+  (`formatExploit` per catalog row): nginx's in `auth.log`, redis's in `redis.log`. A password
+  login writes `Accepted password` in `auth.log`.
+- Of the four services a patch-it target can be holed on, only `nginx` and `redis` have a critical
+  release that lands a full shell; `mysql`'s reads a file and `vsftpd`'s lists a directory (the
+  patch-it measurements).
+- Lock them out, patch it, cleanup and restore already check each state this kind asks for
+  (`lockoutMiss`, `patchMiss`, `cleanupMiss`, `recordsRestored`).
+- `keyBoxKind` already lets a chain job's inside box be built as the kind its last step borrows.
+- A mission box forwards 3–4 public ports, so `:2222`, `:80` and `:6379` fit; no decoy is redis.
+
+74. **Two tasks, one on each machine (2026-12-02):** close the way in on the edge, undo the damage
+    inside. Both, in either order, anyone's work counting, as on a chain job. Rejected: closing the
+    way in alone, close to patch it or lock them out with a log to read first, at pay too high for
+    it; and closing it plus a mail naming the intruder, which is forensics again.
+
+75. **No report: fixing the right thing is the proof (2026-12-02).** Any mail to the client naming a
+    wallet makes it read the machines.
+
+76. **Three ways in, evenly drawn (2026-12-02):** root's password on the edge had leaked, a hole in
+    `nginx`, or a hole in `redis`. Only those two services' holes give the root shell the intruder
+    needed to go on inside. Rejected: a rogue forward on the router, a third machine with a login
+    of its own.
+
+77. **Every edge machine is laid the same, with both holes on it (2026-12-02),** `nginx` and `redis`
+    each on its newest `critical` release by the route day, forwarded beside `:2222`, and root's
+    handed-over word as the leaked one. A scan, the versions and `apt list -u` say nothing about
+    which was used; only the logs do. Rejected: laying only the hole that was used, which a scan
+    from home answers.
+
+78. **Which one is drawn under `MISSION_KEY_SECRET` (2026-12-02),** with every address and time, as
+    forensics' trail is, so the bundle never names it.
+
+79. **The fix (2026-12-02):** for the password, root's hash is neither the laid one nor empty; for a
+    hole, patch it's rule, the package on a later release than the one laid and its service still
+    running.
+
+80. **Nothing else on the edge may change (2026-12-02):** every row of `/etc/passwd` and every laid
+    package row reads as laid, the fix aside, and no account has been added. A package installed
+    since is free. So patching both holes, or changing root's password when a hole was the way in,
+    is the collateral miss; put back, it pays. The briefing gives the reason: "Close the way they
+    came in and leave the rest as it is. Their auditors look at it next." The owner was told that a
+    good responder would patch both, and kept the rule: without it nobody reads the logs.
+
+81. **The clues (2026-12-02)** lie on the edge machine alone, in `auth.log.1` and `redis.log.1`,
+    both on every job. A hole leaves the game's own exploit line, the CVE and `shell opened as
+    root`; a password leaves an accepted root login at the first try, at night, from an address
+    seen once. The noise: scanners' failed logins, failed exploit attempts on both services, and
+    staff logging in during the day. Dated over the days before the offer was posted, the break-in
+    at night, as forensics. Rejected: a log on the inside machine, which the job does not need.
+
+82. **The damage is one of three, evenly drawn (2026-12-02),** each a shipped kind's plant and
+    check on the inside box: cleanup (an implant and its listener), lock them out (a leaked root
+    password and an added account) or restore the record (one value changed, a backup beside it).
+    Its draw is on a stream of its own and ships in the bundle, as the briefing says it anyway.
+
+83. **The briefing describes the damage in that kind's words and never how they got in
+    (2026-12-02).** It hands over root on both machines, and on database storage the database
+    login.
+
+84. **Always two-hop, at 2,400–4,200 JSC (2026-12-02)** (decision 6), to the nearest 50.
+
+85. **The terms (2026-12-02):** `<Client> — shut out an intruder and clean up an internal <machine>
+    — §<pay>`, `… and lock down an internal <machine>`, `… and restore an internal <setting>
+    record`, posted as a middleman (decision 12). Twelve pitches, four per ending.
+
+86. **The replies, the first row that fits (2026-12-02):**
+
+    | The state                              | The reply                                                                       |
+    | -------------------------------------- | ------------------------------------------------------------------------------- |
+    | A machine in scope no longer boots     | "You took our machine down. No money."                                          |
+    | The way in is still open               | "They can still get in the way they did. Still open, no money."                 |
+    | Something else on the edge has changed | "That's not all you changed on the edge machine. No money."                     |
+    | The damage is not undone               | that kind's own miss                                                            |
+    | Both done, with a wallet               | "They're out, and it's put right. §<pay> sent to jsc…. Thank you for the help." |
+    | Both done, no wallet                   | the no-wallet form; completed, nothing minted                                   |
+
+    The second never says which way it was.
+
+87. **An eighteenth of the draw (2026-12-02).** 12,252,240 splits into 680,680 for each kind, so the
+    draw keeps its units; each of the seventeen older kinds gives up 40,040 at the top of its
+    largest piece, the lowest on a tie.
+
+88. **`hireme.ts show` (2026-12-02)** prints the ending, the way in, the break-in's time, the edge's
+    accounts and packages, each box's login, and what the ending's own kind prints.
+
+    Accepted: a player can try the three fixes and put the wrong ones back instead of reading the
+    logs, which is slower; a hole's fix can wait up to two days on `apt`, as on patch it; and the
+    logins keep working after the job (decision 7).
 
 ## Facts the plan rests on (measured 2026-11-22)
 
