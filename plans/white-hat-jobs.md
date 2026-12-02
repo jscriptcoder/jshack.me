@@ -1,6 +1,6 @@
 # Plan: White-hat jobs
 
-**Status:** Grilled 2026-11-22 (the shared rules and cleanup). **Cleanup shipped** at v0.479.0 (PR #801, merged 2026-11-22) and closed out with a browser run the same day; as-built: "Cleanup jobs" in `docs/missions-architecture.md`. **Close the door shipped** at v0.480.0 (PR #802, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Close-the-door jobs" in `docs/missions-architecture.md`. **Lock them out shipped** at v0.481.0 (PR #803, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Lock-them-out jobs" in `docs/missions-architecture.md`. **Patch it shipped** at v0.482.0 (PR #804, merged 2026-11-24) and closed out with a browser run the same day; as-built: "Patch-it jobs" in `docs/missions-architecture.md`. **Restore the record shipped** at v0.483.0 (PR #805, merged 2026-11-25) and closed out with a browser run the same day; as-built: "Restore-the-record jobs" in `docs/missions-architecture.md`. **Forensics shipped** at v0.484.0 (PR #806, merged 2026-11-26) and closed out with two browser runs the same day; as-built: "Forensics jobs" in `docs/missions-architecture.md`. **Incident response, the last white-hat kind, was grilled 2026-12-02** (decisions 74-88) and planned the same day, its slice plan to be confirmed. This plan is retired once the last white-hat kind closes out.
+**Status:** Grilled 2026-11-22 (the shared rules and cleanup). **Cleanup shipped** at v0.479.0 (PR #801, merged 2026-11-22) and closed out with a browser run the same day; as-built: "Cleanup jobs" in `docs/missions-architecture.md`. **Close the door shipped** at v0.480.0 (PR #802, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Close-the-door jobs" in `docs/missions-architecture.md`. **Lock them out shipped** at v0.481.0 (PR #803, merged 2026-11-23) and closed out with a browser run the same day; as-built: "Lock-them-out jobs" in `docs/missions-architecture.md`. **Patch it shipped** at v0.482.0 (PR #804, merged 2026-11-24) and closed out with a browser run the same day; as-built: "Patch-it jobs" in `docs/missions-architecture.md`. **Restore the record shipped** at v0.483.0 (PR #805, merged 2026-11-25) and closed out with a browser run the same day; as-built: "Restore-the-record jobs" in `docs/missions-architecture.md`. **Forensics shipped** at v0.484.0 (PR #806, merged 2026-11-26) and closed out with two browser runs the same day; as-built: "Forensics jobs" in `docs/missions-architecture.md`. **Incident response, the last white-hat kind, was grilled 2026-12-02** (decisions 74-88) and its slice plan confirmed the same day. This plan is retired once the last white-hat kind closes out.
 
 Every contract kind v2 ships is black-hat: the contractor breaks into the target's network and
 does something to it. Legacy also had defender contracts (`malware`, `forensics`, `db_fix`,
@@ -633,8 +633,9 @@ the recommendations in bulk and confirmed by the owner as one set. Measured firs
     forensics' trail is, so the bundle never names it.
 
 79. **The fix (2026-12-02):** for the password, root's hash is neither the laid one nor empty; for a
-    hole, patch it's rule, the package on a later release than the one laid and its service still
-    running.
+    hole, patch it's rule, the package on a later release than the one laid. The service need not be
+    running (revised by the owner the same day: the hole is gone either way, and decision 10 already
+    refused to require services running). Stopping it without moving it closes nothing.
 
 80. **Nothing else on the edge may change (2026-12-02):** every row of `/etc/passwd` and every laid
     package row reads as laid, the fix aside, and no account has been added. A package installed
@@ -1951,7 +1952,7 @@ is paid when they mail the client their wallet.
 - **What a stopped service does on a patch-it job** (run 2026-12-02; corrects this plan's first
   draft, which called it a bug). Stopped and not upgraded is still open, and a unit test covers it.
   Upgraded and then stopped pays, since `patchMiss` reads only the manifest. So the running-service
-  half of decision 79 asks more than patch it does, and is an open question (settled item 2).
+  half of decision 79 asked more than patch it does, and was dropped (settled item 2).
 - **The bundle** ceiling is 313,175 B with about 98 B of headroom.
 
 ### Slice 1: an eighteenth kind, incident response, paid once the way in is closed and the implant inside is gone
@@ -2016,7 +2017,7 @@ find and remove the implant, `kill` its listener → `mail` the client → `answ
   the server laid.
 - **`hireme.ts show`** prints decision 88's report.
 
-**Acceptance criteria** (to confirm with the owner):
+**Acceptance criteria** (confirmed by the owner, 2026-12-02):
 
 - [ ] An eighteenth of numbers are incident jobs, all two-hop; every other number keeps its kind,
       shape, terms and LAN exactly (a sweep against `main` outside the new share).
@@ -2032,8 +2033,9 @@ find and remove the implant, `kill` its listener → `mail` the client → `answ
 - [ ] Both logs survive the contractor's own login, which lands in `auth.log`.
 - [ ] The briefing gives both logins and the symptom, and never a way in, log, path or tool.
 - [ ] On a password job: `passwd root` closes it; patching a hole leaves it open.
-- [ ] On a hole job: moving that package forward closes it; a downgrade, a missing row or the
-      service stopped leaves it open; so does patching the other hole or changing root's password.
+- [ ] On a hole job: moving that package forward closes it, its service running or not; a
+      downgrade, a missing row or the service only stopped leaves it open; so does patching the
+      other hole or changing root's password.
 - [ ] With the way in closed, the other hole patched, root's password changed, an account added or
       changed, or any other package moved is the collateral miss; put back, it pays. A bare
       `apt upgrade` is the collateral miss. A package installed since is free.
@@ -2072,7 +2074,7 @@ the inside box, its plant and its check borrowed whole; the board lines of decis
 pitches per new ending; each ending's lines in the briefing (restore's with the database login on
 database storage); `show` printing what the ending's kind prints.
 
-**Acceptance criteria** (to confirm with the owner):
+**Acceptance criteria** (confirmed by the owner, 2026-12-02):
 
 - [ ] Over 600 incident numbers each ending is drawn between a quarter and two fifths of the time;
       no other kind's number moves, and no incident job's edge box, way in or pay moves.
@@ -2102,12 +2104,11 @@ a valleynews story if the owner asks.
 - **Accepted contracts move.** An eighteenth of numbers change kind at slice 1, and two thirds of
   incident jobs change ending at slice 2. Only test accounts and a bot play on prod.
 
-### Settled while planning (to confirm with the owner)
+### Settled while planning (confirmed by the owner, 2026-12-02)
 
 1. **Two slices, as the chain job shipped.** The cleanup ending first, the other two after, so the
    first PR proves the whole job.
-2. **Open: does an upgraded but stopped service pay?** The owner approved a patch-it fix here on the
-   mistaken claim that stopping the service alone paid. It does not, so no fix is made. Recommended:
-   drop "and its service still running" from decision 79, so both kinds pay on the upgrade alone, in
-   line with decision 10's refusal to require services running.
+2. **An upgraded but stopped service pays (confirmed by the owner, 2026-12-02),** on both kinds.
+   The owner had approved a patch-it fix here on the mistaken claim that stopping the service alone
+   paid. It does not, so no fix is made, and patch it is unchanged.
 3. **`nginx`'s break-in is written to `auth.log.1`,** where the game writes every web exploit.
