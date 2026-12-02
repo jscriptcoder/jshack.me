@@ -1944,10 +1944,11 @@ agreed order:
     **Pick up here (2026-11-26):** the last white-hat kind, incident response, which starts with
     its own grill on top of the shared decisions in `plans/white-hat-jobs.md`. Also open, all
     failing the same on `main`: `scripts/testMissions.ts` (23/25) still expects root-only files in
-    full where v0.477.4 serves other users empty stubs; `scripts/testMissionPatch.ts` (8/14) moves
-    nginx forward and reads the same release back (1.28.7 to 1.28.7), so the job never pays, not
-    yet diagnosed; and the world build-time budgets in `checkBudgets` fail on a loaded machine, so
-    re-measure them idle before trusting a FAIL.
+    full where v0.477.4 serves other users empty stubs; `scripts/testMissionPatch.ts` (8/14) moved
+    nginx forward and read the same release back (1.28.7 to 1.28.7), diagnosed and fixed
+    2026-12-02: nginx's newest release was waiting for its fix that day, so apt moved nothing, and
+    the script now takes only jobs apt can move today; and the world build-time budgets in
+    `checkBudgets` fail on a loaded machine, so re-measure them idle before trusting a FAIL.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan

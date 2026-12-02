@@ -332,13 +332,17 @@ have it moved off that release and nothing else moved. Measured first, at game d
   `vsftpd` (a directory listing). `openssh-server`, `snmp` and `apache2` have none. Every library
   has several `high` or `critical` releases, each a local root.
 - A release laid at day 111 or earlier has its fix out by day 113 at the latest (the patch delay
-  is 1–2 days), so the job can always be done. Today's newest release can itself be inside its
-  own window: `libssl`'s and `vsftpd`'s are, at day 134.
+  is 1–2 days). Today's newest release can itself be inside its own window: `libssl`'s and
+  `vsftpd`'s are, at day 134. **Corrected 2026-12-02:** this said "so the job can always be
+  done", which is wrong. `apt upgrade` only ever moves to the newest release, so while that one
+  waits for its fix, no older release of the package moves either. See "Patch-it jobs" in
+  `docs/missions-architecture.md`.
 - `apt upgrade <package>` moves one package; a bare `apt upgrade` moves every package a fix has
   shipped for.
 
 Decision 4's "only works inside the patch-delay window" does not apply: the laid release's fix
-has always shipped by the time a job is played.
+has always shipped by the time a job is played. (Corrected 2026-12-02: the window that can hold
+a job up is the newest release's, as above.)
 
 38. **The hole is a service on the target, on its newest `critical` release by day 111
     (2026-11-23),** drawn from `nginx`, `redis`, `mysql`, `vsftpd` and `bind9`, as the
@@ -1210,7 +1214,8 @@ mail the client.
 - **The hole's release.** `criticalRouteVersion(key)` gives the newest `critical` release
   published by `MISSION_ROUTE_DAY` (111): `nginx` 1.28.7, `redis` 7.2.5, `mysql` 8.0.39, `vsftpd`
   4.0.1. Every fix has shipped by day 113. At day 134 `vsftpd`'s newest release is itself inside
-  its patch delay (`high`), so an upgrade lands it on a newer hole; decision 40 pays it anyway.
+  its patch delay (`high`), so `apt upgrade` moves nothing until its fix ships (corrected
+  2026-12-02; this said the upgrade landed on a newer hole).
 - **The target's manifest** is laid by `withPackageManifest(tree, { versions })`
   (`missionKeyBoxFs.ts`) from the shape's versions: every library, `openssh-server`, `vsftpd`,
   and each running service's package, all on safe releases but the hole.
@@ -1350,8 +1355,9 @@ collateral miss after a bare `apt upgrade`; a "Patch-it jobs" section in
 - **Anyone can root the target through the hole** on a single-hop job, since the router forwards
   it, and a rival who bricks it loses the job for good (decision 10). The briefing's login
   already hands root to whoever reads it, so nothing new is exposed.
-- **The newest release can be holed.** A job paid on `vsftpd` today leaves the box on a `high`
-  release inside its own window; decision 40 accepts it.
+- **The newest release can be holed.** Until its fix ships, `apt upgrade` moves no older release
+  of that package, so the job waits a day or two (corrected 2026-12-02; this said the job pays and
+  leaves the box on the holed release).
 
 ### Settled while planning
 

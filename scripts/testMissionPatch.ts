@@ -117,7 +117,15 @@ const HIREME_IP = siteAddress(HIREME_DOMAIN) ?? '';
 // The day `apt` plays on, as the terminal's clock reads it.
 const TODAY = gameDayAt(asEpochMs(Date.now()));
 
-/** The first patch-it jobs from `from` that `wanted` accepts. */
+/** Whether `apt upgrade` moves the job's hole today. While the newest release of its package waits
+ *  a day or two for its fix, apt moves no older release of it either, the laid one included. */
+const movesToday = (missionNumber: number): boolean => {
+  const hole = patchHole(missionNumber);
+  const laid = `Package: ${hole.package}\nVersion: ${hole.version}\n`;
+  return planUpgrade(laid, TODAY, hole.package).upgrades.length > 0;
+};
+
+/** The first patch-it jobs from `from` that `wanted` accepts and `apt upgrade` can do today. */
 const patchNumbers = (
   from: number,
   count: number,
@@ -127,7 +135,7 @@ const patchNumbers = (
   for (let candidate = from; candidate < from + 80000 && found.length < count; candidate += 1) {
     if (!isMissionNumber(candidate)) continue;
     const shape = missionShape(candidate);
-    if (shape.kind === 'patch' && wanted(shape)) found.push(candidate);
+    if (shape.kind === 'patch' && wanted(shape) && movesToday(candidate)) found.push(candidate);
   }
   if (found.length < count) throw new Error(`only ${found.length} patch-it jobs from ${from}`);
   return found;

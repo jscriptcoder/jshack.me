@@ -1614,6 +1614,14 @@ only one of them is `critical`.
   never had is free. So a bare `apt upgrade` is the collateral miss, and putting each row it
   moved back with `apt install <package>=<version>` pays.
 
+- **On some days the job has to wait.** `apt upgrade` moves a package only to its newest release.
+  When that release gets a hole of its own, its fix takes one or two days to ship, and until then
+  apt moves no older release either: it says no fix is out yet and how many days are left. Over
+  the year from game day 134 each of the four hole packages is held up on 58 to 71 days, never
+  more than two in a row. A job has no deadline, so the wait costs nothing, and a hand edit of the
+  manifest pays meanwhile. Kept on purpose: letting apt move onto a holed release would change
+  patching on every machine in the game.
+
 - `hireme.ts show` prints `Kind: patch, <machine>, <package> <version>`, each box's
   `Login: root / <word>` with its route `none (handed over)`, the target's services, and
   `Packages:` with the target's rows in manifest order, the hole tagged `(hole)`.
@@ -1972,7 +1980,8 @@ of 313,075 B.
   reordered; `guest` removed with the intruder the collateral miss, put back and paid; no wallet
   completing unpaid; a bricked target and a bricked edge machine told they were taken down; and
   on two hops the leaked word from the edge machine and the inside machine locked paid);
-  `testMissionPatch.ts` (14: a job accepted through a board's `/accept`, the briefing naming the
+  `testMissionPatch.ts` (14, on jobs whose hole `apt upgrade` can move on the day it runs: a job
+  accepted through a board's `/accept`, the briefing naming the
   machine and no package, port, release or tool, `show` tagging the hole, a mail before anything
   told it is still open, the hole downgraded through a real manifest write still open, moved
   forward paid once then closed; a bare upgrade the collateral miss, the rest put back and paid;
