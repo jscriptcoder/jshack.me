@@ -1948,9 +1948,10 @@ is paid when they mail the client their wallet.
 - **The trail.** `forensicsTrail.ts` holds the line, session and log-file builders and the
   posting-night rule, all private. `holdsTrail` is what makes a door read `posted_at`.
 - **`redis.log.1`** exists on world boxes (`logHistory.ts`), with `REDIS_LOG_PERMISSIONS`.
-- **A stopped service does not fail a patch-it job.** Its as-built section says it does and its plan
-  asked for it, but `patchMiss` reads only the manifest, and no test stops the service. So the
-  running-service half of decision 79 is new code (settled item 2).
+- **What a stopped service does on a patch-it job** (run 2026-12-02; corrects this plan's first
+  draft, which called it a bug). Stopped and not upgraded is still open, and a unit test covers it.
+  Upgraded and then stopped pays, since `patchMiss` reads only the manifest. So the running-service
+  half of decision 79 asks more than patch it does, and is an open question (settled item 2).
 - **The bundle** ceiling is 313,175 B with about 98 B of headroom.
 
 ### Slice 1: an eighteenth kind, incident response, paid once the way in is closed and the implant inside is gone
@@ -2105,6 +2106,8 @@ a valleynews story if the owner asks.
 
 1. **Two slices, as the chain job shipped.** The cleanup ending first, the other two after, so the
    first PR proves the whole job.
-2. **Patch it gets its missing check first, in a small fix of its own.** A stopped service should
-   leave a patch-it job open, as its docs say; the fix writes the check this kind then shares.
+2. **Open: does an upgraded but stopped service pay?** The owner approved a patch-it fix here on the
+   mistaken claim that stopping the service alone paid. It does not, so no fix is made. Recommended:
+   drop "and its service still running" from decision 79, so both kinds pay on the upgrade alone, in
+   line with decision 10's refusal to require services running.
 3. **`nginx`'s break-in is written to `auth.log.1`,** where the game writes every web exploit.
