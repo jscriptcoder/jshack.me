@@ -1,7 +1,8 @@
 // Wire-check for AN INCIDENT-RESPONSE JOB: white-hat work on two machines. Someone got in through
 // the customer's edge machine, by root's leaked password or through the hole in one of its two
-// services, and left something answering on the machine inside. The contractor reads the way in off
-// the edge's two rotated logs, closes that and nothing else, and cleans the machine inside. Driven
+// services, and went on to the machine inside, where they left something answering, added an account
+// or changed a record. The contractor reads the way in off the edge's two rotated logs, closes that
+// and nothing else, and undoes what was done inside. Driven
 // end to end against a running `vercel dev` + supabase, accepting through a board's REAL door and
 // staging the rest through the REAL `scripts/hireme.ts`, and working each job through the REAL /api
 // endpoints.
@@ -15,7 +16,8 @@
 //     live log.
 //   - EACH WAY IN CLOSES ONE WAY: the wrong fix is still open, the right one moves on to the inside.
 //   - ANYTHING ELSE CHANGED ON THE EDGE IS THE COLLATERAL MISS, and put back, it pays.
-//   - THE INSIDE IS A CLEANUP TARGET with a cleanup's own misses, and may be done first.
+//   - THE INSIDE IS A CLEANUP, LOCK-THEM-OUT OR RESTORE TARGET with that kind's own misses, the
+//     records on either storage with the briefing's database login, and may be done first.
 //   - PAID ONCE, then closed; NO WALLET STILL COMPLETES; EITHER MACHINE BRICKED NEVER PAYS.
 //
 // Usage (with v2 supabase + vercel dev running on 3100):
@@ -39,11 +41,28 @@ import { HIREME_DOMAIN } from '../src/core/generation/fixedSites.js';
 import { RIDGEMONT } from '../src/core/generation/world.js';
 import { md5 } from '../src/core/generation/md5.js';
 import { PASSWD_FILE } from '../src/core/generation/baseFs.js';
+import { defaultFilePermissions } from '../src/core/filesystem/defaultPermissions.js';
+import { contentHash } from '../src/core/patches/contentHash.js';
 import { deserializeTree, type SerializedDirectory } from '../src/core/filesystem/treeCodec.js';
 import type { Directory, FileNode } from '../src/core/filesystem/types.js';
-import { incidentHoles, missionKind, missionShape } from '../src/core/missions/missionShape.js';
+import {
+  incidentFinal,
+  incidentHoles,
+  missionKind,
+  missionShape,
+  recordsStorage,
+  type IncidentFinal,
+  type RecordsStorage,
+} from '../src/core/missions/missionShape.js';
+import {
+  missionRecords,
+  missionSetting,
+  recordsBackupFiles,
+  recordsFilePath,
+  rowsAddedSince,
+} from '../src/core/missions/missionRecords.js';
 import { missionTerms } from '../src/core/missions/missionTerms.js';
-import { cleanupJob } from '../src/core/missions/targetRoles.js';
+import { cleanupJob, lockoutJob } from '../src/core/missions/targetRoles.js';
 import { incidentWayIn, type WayIn } from '../src/core/missions/incidentTrail.js';
 import { missionFiles } from '../src/core/missions/missionLeak.js';
 import { requireMissionSecret } from '../src/core/missions/missionSecret.js';
@@ -139,12 +158,21 @@ if (UPGRADE_DAY === undefined) {
   process.exit(2);
 }
 
-/** The first incident-response jobs from 400,000 whose intruder came in by `wayIn`. */
-const incidentNumbers = (wayIn: WayIn, count: number): readonly number[] => {
+/** The first incident-response jobs from 400,000 whose intruder came in by `wayIn` and did the kind
+ *  `final`'s damage inside, any records they changed kept as `storage` says. */
+const incidentNumbers = (
+  wayIn: WayIn,
+  count: number,
+  final: IncidentFinal = 'cleanup',
+  storage: RecordsStorage = 'file',
+): readonly number[] => {
   const found: number[] = [];
-  for (let candidate = 400000; candidate < 500000 && found.length < count; candidate += 1) {
+  for (let candidate = 400000; candidate < 600000 && found.length < count; candidate += 1) {
     if (!isMissionNumber(candidate) || missionKind(candidate) !== 'incident') continue;
-    if (incidentWayIn(candidate, SECRET) === wayIn) found.push(candidate);
+    if (incidentFinal(candidate) !== final || incidentWayIn(candidate, SECRET) !== wayIn) continue;
+    // Rows added since the backup, so copying it over the table loses some.
+    const asKept = recordsStorage(candidate) === storage && rowsAddedSince(candidate) > 0;
+    if (final !== 'restore' || asKept) found.push(candidate);
   }
   if (found.length < count) throw new Error(`only ${found.length} jobs broken into by ${wayIn}`);
   return found;
@@ -157,6 +185,9 @@ const [NGINX_JOB, NO_WALLET_JOB, EDGE_BRICK_JOB] = incidentNumbers('nginx', 3) a
   number,
 ];
 const [REDIS_JOB, TARGET_BRICK_JOB] = incidentNumbers('redis', 2) as [number, number];
+const [LOCKOUT_JOB] = incidentNumbers('password', 1, 'lockout') as [number];
+const [DATABASE_JOB] = incidentNumbers('redis', 1, 'restore', 'database') as [number];
+const [FILED_JOB] = incidentNumbers('nginx', 1, 'restore', 'file') as [number];
 const JOBS = [
   PASSWORD_JOB,
   NGINX_JOB,
@@ -164,6 +195,9 @@ const JOBS = [
   NO_WALLET_JOB,
   EDGE_BRICK_JOB,
   TARGET_BRICK_JOB,
+  LOCKOUT_JOB,
+  DATABASE_JOB,
+  FILED_JOB,
 ] as const;
 
 type Job = {
@@ -215,7 +249,20 @@ const REDIS = jobOf(REDIS_JOB, 'the cache', 2);
 const NO_WALLET = jobOf(NO_WALLET_JOB, 'no wallet', 3);
 const EDGE_BRICK = jobOf(EDGE_BRICK_JOB, 'edge machine bricked', 4);
 const TARGET_BRICK = jobOf(TARGET_BRICK_JOB, 'inside machine bricked', 5);
-const ALL_JOBS = [PASSWORD, NGINX, REDIS, NO_WALLET, EDGE_BRICK, TARGET_BRICK] as const;
+const LOCKOUT = jobOf(LOCKOUT_JOB, 'an account added inside, taken through the board', 6);
+const DATABASE = jobOf(DATABASE_JOB, 'a record changed in a database, taken through the board', 7);
+const FILED = jobOf(FILED_JOB, 'a record changed in a file', 8);
+const ALL_JOBS = [
+  PASSWORD,
+  NGINX,
+  REDIS,
+  NO_WALLET,
+  EDGE_BRICK,
+  TARGET_BRICK,
+  LOCKOUT,
+  DATABASE,
+  FILED,
+] as const;
 
 const STILL_OPEN = 'They can still get in the way they did. Still open, no money.';
 const NOT_ALL_CHANGED = "That's not all you changed on the edge machine. No money.";
@@ -223,6 +270,15 @@ const STILL_ON_THE_MACHINE =
   'It has stopped, but it is still on the machine. Still there, no money.';
 const TOOK_IT_DOWN = 'You took our machine down. No money.';
 const CLOSED = 'That job is already closed.';
+const NOT_ALL_ACCOUNTS =
+  "That's not all you changed. One of their own accounts no longer works as it did. No money.";
+const STILL_CHANGED = 'Their records still hold the change. Not restored, no money.';
+const NOT_ALL_RESTORED =
+  "That's not all you changed. Other records on their machine no longer read as they did. No money.";
+const stillGetsIn = (job: Job): string =>
+  `Whoever has that password can still get into their ${lockoutJob(job.missionNumber).role.noun}. Still open, no money.`;
+/** What no incident-response briefing may say: how they came in, or where anything is. */
+const GIVEAWAYS = /nginx|redis|leak|\bhole\b|apt|passwd|\/var|\/srv|\.csv|\.sql|auth\.log|implant/i;
 const stillAnswers = (job: Job): string =>
   `Something still answers on port ${cleanupJob(job.missionNumber).port}. Still there, no money.`;
 
@@ -311,16 +367,16 @@ const textOn = async (machineId: string, path: string): Promise<string | null> =
   return node?.kind === 'file' ? node.content : null;
 };
 
-/** A whole file on the job's edge machine written back as `content`, as root. */
-const writeOnEdge = async (
-  job: Job,
+/** A whole system file on one of the job's machines written back as `content`, as root. */
+const writeOn = async (
+  machineId: string,
   path: typeof DPKG_STATUS_PATH | typeof PASSWD_PATH,
   content: string,
 ): Promise<number> => {
   const written = await post(
     PATCHES,
     signRequest(contractor, 'upsertPatch', {
-      machine_id: job.front,
+      machine_id: machineId,
       path,
       content,
       owner: DPKG_STATUS_OWNER,
@@ -331,6 +387,12 @@ const writeOnEdge = async (
   );
   return written.status;
 };
+
+const writeOnEdge = (
+  job: Job,
+  path: typeof DPKG_STATUS_PATH | typeof PASSWD_PATH,
+  content: string,
+): Promise<number> => writeOn(job.front, path, content);
 
 /** `apt upgrade <package>` on the edge, as the manifest is left by it. */
 const upgradeOnEdge = async (job: Job, pkg: string): Promise<number> => {
@@ -496,13 +558,18 @@ const stage = async (job: Job): Promise<readonly string[]> => {
   );
 };
 
+/** The contractor's sent mails forgotten, so the hourly limit on them counts from none. */
+const forgetSends = async (): Promise<void> => {
+  await sr.from('email_sends').delete().eq('player_key', contractor.publicKeyHex);
+};
+
 const cleanup = async () => {
   await sr
     .from('hireme_missions')
     .delete()
     .in('number', [...JOBS]);
   await sr.from('email_accounts').delete().eq('signed_up_by', contractor.publicKeyHex);
-  await sr.from('email_sends').delete().eq('player_key', contractor.publicKeyHex);
+  await forgetSends();
   const machines = ALL_JOBS.flatMap((job) => [job.target, job.front, job.gateway]);
   for (const machineId of [workstationOf(contractor), ...machines]) {
     await sr.from('patches').delete().eq('machine_id', machineId);
@@ -605,7 +672,7 @@ const workThePasswordJob = async () => {
       briefing.includes(`at ${job.targetIp}. From the edge machine:`) &&
       words.length === 2 &&
       briefing.includes('Both done or no money. No wallet, no money.') &&
-      !/nginx|redis|leak|\bhole\b|apt|passwd|\/var|auth\.log|implant/i.test(briefing),
+      !GIVEAWAYS.test(briefing),
     `${briefing.length} chars, ${words.length} word(s), their ${role.noun}`,
   );
   check(
@@ -796,6 +863,208 @@ const workABrickJob = async (job: Job, pkg: string, which: 'edge' | 'inside') =>
   );
 };
 
+/** The way in closed first, as each job's is. */
+const closeWayIn = (job: Job): Promise<number> => {
+  const wayIn = incidentWayIn(job.missionNumber, SECRET);
+  return wayIn === 'password' ? setEdgeRoot(job, 'a-new-word') : upgradeOnEdge(job, wayIn);
+};
+
+/** Taken through the board: the briefing hands over the inside word they have; then, the edge
+ *  closed, a lock-them-out client's misses, and paid. */
+const workTheLockoutJob = async () => {
+  const job = LOCKOUT;
+  const briefing = await acceptThroughBoard(job);
+  const { role, account } = lockoutJob(job.missionNumber);
+  const words = wordsIn(briefing);
+  const shown = runHireme(['show', job.address]);
+  check(
+    'a job whose intruder added an account says who has root inside, hands over that word, and names no account or way in',
+    briefing.includes(
+      `From there they went on to the ${role.noun}. They have root's password on it`,
+    ) &&
+      briefing.includes('This is the password they have. From the edge machine:') &&
+      words.length === 2 &&
+      !briefing.includes(account) &&
+      !GIVEAWAYS.test(briefing),
+    `${words.length} word(s), their ${role.noun}`,
+  );
+  check(
+    'show names the ending and the account they added',
+    shown.includes(`Kind:     incident, lockout, ${role.noun}`) &&
+      shown.includes(`${account} (intruder)`),
+    account,
+  );
+
+  const logins = await logInToBoth(job, words);
+  const laid = (await textOn(job.target, PASSWD_PATH)) ?? '';
+  check(
+    'the edge untouched, the way in is still open',
+    logins.in && laid.includes(`\n${account}:`) && (await mailMisses(job, STILL_OPEN)),
+    `ssh ${logins.edge.status}/${logins.inside.status}`,
+  );
+  const closed = await closeWayIn(job);
+  check(
+    'the edge closed, whoever has the word can still get in inside',
+    closed === 200 && (await mailMisses(job, stillGetsIn(job))),
+    `write ${closed}`,
+  );
+  const newRoot = laid.replace(/^root:[^:]*:/m, `root:${md5('another-new-word')}:`);
+  const without = (text: string, name: string): string =>
+    text
+      .split('\n')
+      .filter((row) => !row.startsWith(`${name}:`))
+      .join('\n');
+  const onlyRoot = await writeOn(job.target, PASSWD_PATH, newRoot);
+  check(
+    'the word changed and the added account left, they can still get in',
+    onlyRoot === 200 && (await mailMisses(job, stillGetsIn(job))),
+    `write ${onlyRoot}`,
+  );
+  const lockedOut = without(newRoot, account);
+  const tooMuch = await writeOn(job.target, PASSWD_PATH, without(lockedOut, 'guest'));
+  check(
+    "one of the customer's own accounts removed beside it is that kind's collateral miss",
+    tooMuch === 200 && (await mailMisses(job, NOT_ALL_ACCOUNTS)),
+    `write ${tooMuch}`,
+  );
+  const right = await writeOn(job.target, PASSWD_PATH, lockedOut);
+  const paid = await mailWallet(job);
+  check(
+    'that account put back, it pays',
+    right === 200 && paid.status === 200 && (await paidInFull(job)),
+    `write ${right}, balance ${await balanceOf(job.wallet)}`,
+  );
+};
+
+/** The one change a job asks undone. */
+const changeOf = (job: Job) => {
+  const { target } = missionRecords(job.missionNumber);
+  if (target.action !== 'change') throw new Error(`no change to undo on ${job.missionNumber}`);
+  return target;
+};
+
+/** Taken through the board: the briefing hands over the database login, which works from the
+ *  machine inside; then the records' own misses, and paid. */
+const workTheDatabaseJob = async () => {
+  const job = DATABASE;
+  const briefing = await acceptThroughBoard(job);
+  const words = wordsIn(briefing);
+  const account = /^ {2}mysql localhost (\S+)$/m.exec(briefing)?.[1] ?? '';
+  const { table, column, from, to, namedBy, rowIndex } = changeOf(job);
+  const shown = runHireme(['show', job.address]);
+  const [backup] = recordsBackupFiles(job.missionNumber);
+  check(
+    'a job whose intruder changed a record hands over the database login too, and names no person, table, file or way in',
+    briefing.includes("From there they got into the customer's records of ") &&
+      account !== '' &&
+      words.length === 3 &&
+      Object.values(namedBy).every((value) => !briefing.includes(value)) &&
+      !briefing.includes(table) &&
+      !GIVEAWAYS.test(briefing),
+    `${words.length} word(s), account ${account}`,
+  );
+  check(
+    'show names the ending, the database login, the change to undo and the backup',
+    shown.includes(`Kind:     incident, restore, ${missionSetting(job.missionNumber)}`) &&
+      shown.includes(`Database: ${account} / ${words[2]}`) &&
+      shown.includes(`${column} ${to} -> ${from}`) &&
+      shown.includes(`Backup:   ${backup?.path}`),
+    backup?.path ?? 'no backup',
+  );
+
+  const logins = await logInToBoth(job, words);
+  const closed = await closeWayIn(job);
+  const dump = await textOn(job.target, backup?.path ?? '');
+  check(
+    'root inside reads the backup, and with the edge closed the records still hold the change',
+    logins.in &&
+      dump === backup?.content &&
+      closed === 200 &&
+      (await mailMisses(job, STILL_CHANGED)),
+    `ssh ${logins.edge.status}/${logins.inside.status}, dump ${dump?.length ?? 0} chars`,
+  );
+  const statement = (line: string) =>
+    post(
+      SESSIONS,
+      signRequest(contractor, 'mysqlStatement', {
+        essid: job.essid,
+        target_ip: '127.0.0.1',
+        port: 3306,
+        username: account,
+        password: words[2] ?? '',
+        statement: line,
+        caller_machine_id: job.target,
+      }),
+    );
+  const where = Object.entries(namedBy)
+    .map(([name, value]) => `${name} = '${value}'`)
+    .join(' AND ');
+  const fixed = await statement(`UPDATE ${table} SET ${column} = '${from}' WHERE ${where}`);
+  const paid = await mailWallet(job);
+  check(
+    'the one value put back with the handed-over database login pays',
+    fixed.status === 200 &&
+      field(fixed.body, 'failed') !== true &&
+      paid.status === 200 &&
+      (await paidInFull(job)),
+    `statement ${fixed.status}, row ${rowIndex}, balance ${await balanceOf(job.wallet)}`,
+  );
+};
+
+/** Records in files: the backup copied over the live table loses the rows added since; the one cell
+ *  put back pays. */
+const workTheFiledJob = async () => {
+  const job = FILED;
+  const logins = await logInToBoth(job, await stage(job));
+  const closed = await closeWayIn(job);
+  const path = recordsFilePath(job.missionNumber);
+  const live = (await textOn(job.target, path)) ?? '';
+  const [backup] = recordsBackupFiles(job.missionNumber);
+  const save = async (content: string): Promise<number> => {
+    const opened = (await textOn(job.target, path)) ?? '';
+    const saved = await post(
+      PATCHES,
+      signRequest(contractor, 'upsertPatch', {
+        machine_id: job.target,
+        path,
+        content,
+        owner: 'root',
+        permissions: defaultFilePermissions('root'),
+        node_type: 'file',
+        base_hash: contentHash(opened),
+      }),
+    );
+    return saved.status;
+  };
+
+  const copied = await save(backup?.content ?? '');
+  check(
+    'records in files: the backup copied over them loses the rows added since',
+    logins.in && closed === 200 && copied === 200 && (await mailMisses(job, NOT_ALL_RESTORED)),
+    `both logins ${logins.in}, save ${copied}`,
+  );
+  const { rowIndex, column, from } = changeOf(job);
+  const at = (live.split('\n')[0] ?? '').split(',').indexOf(column);
+  const restored = live
+    .split('\n')
+    .map((line, index) =>
+      index === rowIndex + 1
+        ? line
+            .split(',')
+            .map((value, place) => (place === at ? from : value))
+            .join(',')
+        : line,
+    )
+    .join('\n');
+  const fixed = await save(restored);
+  const paid = await mailWallet(job);
+  check(
+    'records in files: the one cell put back on the live rows pays',
+    fixed === 200 && paid.status === 200 && (await paidInFull(job)),
+    `save ${fixed}, balance ${await balanceOf(job.wallet)}`,
+  );
+};
+
 const main = async () => {
   if (HIREME_IP === '' || homeEssid === undefined || ALL_JOBS.some((job) => job.address === '')) {
     console.error('the world does not hold what this check assumes');
@@ -815,6 +1084,11 @@ const main = async () => {
   await workTheNoWalletJob();
   await workABrickJob(EDGE_BRICK, 'nginx', 'edge');
   await workABrickJob(TARGET_BRICK, 'redis', 'inside');
+  // The jobs above have sent the twenty mails an hour a player may, so the count starts over.
+  await forgetSends();
+  await workTheLockoutJob();
+  await workTheDatabaseJob();
+  await workTheFiledJob();
 
   await cleanup();
 

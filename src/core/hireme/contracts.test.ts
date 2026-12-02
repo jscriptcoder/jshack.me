@@ -25,11 +25,13 @@ import {
 } from '../missions/missionFileItem.js';
 import {
   chainFinal,
+  incidentFinal,
   missionKind,
   missionShape,
   patchHole,
   recordsStorage,
   type ChainFinal,
+  type IncidentFinal,
 } from '../missions/missionShape.js';
 import {
   backdoorJob,
@@ -201,15 +203,26 @@ const forensicsNumber = (twoHop: boolean): number => {
 const FORENSICS_SINGLE_HOP = forensicsNumber(false);
 const FORENSICS_TWO_HOP = forensicsNumber(true);
 
-/** The first incident-response contract from 70,000 up. */
-const incidentNumber = (): number => {
+/** The first incident-response contract from 70,000 up whose damage inside is the kind `final`'s,
+ *  its records drawn as kept as `storage` says: those a job holds none of, in a database, so a
+ *  login handed over for one is seen. */
+const incidentNumber = (
+  final: IncidentFinal,
+  storage: 'database' | 'file' = 'database',
+): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (isMissionNumber(candidate) && missionKind(candidate) === 'incident') return candidate;
+    if (!isMissionNumber(candidate) || missionKind(candidate) !== 'incident') continue;
+    if (incidentFinal(candidate) === final && recordsStorage(candidate) === storage) {
+      return candidate;
+    }
   }
   throw new Error('no incident-response contract');
 };
 
-const INCIDENT = incidentNumber();
+const INCIDENT = incidentNumber('cleanup');
+const INCIDENT_LOCKOUT = incidentNumber('lockout');
+const INCIDENT_IN_FILES = incidentNumber('restore', 'file');
+const INCIDENT_IN_DATABASE = incidentNumber('restore', 'database');
 
 /** The application account a restore target's database answers to, as the box generates it. */
 const restoreAccountOf = (missionNumber: number): string =>
@@ -2006,7 +2019,122 @@ describe('accepting an offer', () => {
   });
 
   describe('on an incident-response job', () => {
-    const offeredIncident = () => boardStore({ offers: [{ number: INCIDENT, ref: 'aaa' }] });
+    const offeredIncident = () =>
+      boardStore({
+        offers: [
+          { number: INCIDENT, ref: 'aaa' },
+          { number: INCIDENT_LOCKOUT, ref: 'bbb' },
+          { number: INCIDENT_IN_FILES, ref: 'ccc' },
+          { number: INCIDENT_IN_DATABASE, ref: 'ddd' },
+        ],
+      });
+
+    /** A whole briefing: its opening, `damage` said of the machine inside, then the edge machine's
+     *  login, `insideLogins` and how it is paid. */
+    const incidentBriefing = (
+      missionNumber: number,
+      damage: readonly string[],
+      insideLogins: readonly string[],
+    ): string => {
+      const terms = missionTerms(missionNumber);
+      const address = missionAddressForNumber(missionNumber);
+      return [
+        terms.pitch,
+        '',
+        `Our customer is ${terms.targetCompany}. Their network is at ${address}.`,
+        '',
+        'This job has two parts. They pay for both or for neither.',
+        '',
+        'Someone got in through the machine on the edge of their network.',
+        'Close the way they came in and leave the rest as it is. Their auditors look at it next.',
+        '',
+        ...damage,
+        '',
+        'They have given you root on the machine on the edge of their network:',
+        '',
+        `  ssh root@${address} -p 2222`,
+        `  password: ${plaintextFor(missionShape(missionNumber).frontBox!.rootHash)}`,
+        '',
+        ...insideLogins,
+        '',
+        'Leave both machines running. If either no longer boots, there is no money.',
+        'Write to this address with your wallet address once both are done.',
+        'Both done or no money. No wallet, no money.',
+        '',
+        `-- ${terms.client.company}`,
+        '',
+      ].join('\n');
+    };
+
+    const insideAddressOf = (missionNumber: number): string =>
+      `${lanSubnetPrefix(missionEssid(missionNumber))}.${missionShape(missionNumber).keyBox.octet}`;
+
+    const insideLoginOf = (missionNumber: number): readonly string[] => [
+      '',
+      `  ssh root@${insideAddressOf(missionNumber)}`,
+      `  password: ${plaintextFor(missionShape(missionNumber).keyBox.rootHash)}`,
+    ];
+
+    it('says who has root inside, and that its word is the one they have, when an account was added', async () => {
+      const { store, accepts } = offeredIncident();
+      const { noun } = lockoutJob(INCIDENT_LOCKOUT).role;
+
+      await accept('offer=bbb', store);
+
+      expect(accepts[0]!.briefing.body).toBe(
+        incidentBriefing(
+          INCIDENT_LOCKOUT,
+          [
+            `From there they went on to the ${noun}. They have root's password on it, and nobody gave it to them.`,
+            "Lock them out. Leave the customer's own accounts as they are.",
+          ],
+          [
+            `The ${noun} is inside their network, at ${insideAddressOf(INCIDENT_LOCKOUT)}.`,
+            'This is the password they have. From the edge machine:',
+            ...insideLoginOf(INCIDENT_LOCKOUT),
+          ],
+        ),
+      );
+      expect(accepts[0]!.briefing.body).not.toContain(lockoutJob(INCIDENT_LOCKOUT).account);
+    });
+
+    const restoreDamage = (missionNumber: number): readonly string[] => [
+      `From there they got into the customer's records of ${RESTORE_DESCRIPTIONS[missionSetting(missionNumber)]}, and changed one.`,
+      'The backup from before it happened is on the machine inside. Put that record back as it was.',
+      'The customer has added records since the backup. Those stay as they are.',
+    ];
+
+    it('says which records were got into when one was changed, and points at the backup', async () => {
+      const { store, accepts } = offeredIncident();
+
+      await accept('offer=ccc', store);
+
+      expect(accepts[0]!.briefing.body).toBe(
+        incidentBriefing(INCIDENT_IN_FILES, restoreDamage(INCIDENT_IN_FILES), [
+          `The machine with their records is inside their network, at ${insideAddressOf(INCIDENT_IN_FILES)}. From the edge machine:`,
+          ...insideLoginOf(INCIDENT_IN_FILES),
+        ]),
+      );
+    });
+
+    it('hands over the database login too when the records are kept in one', async () => {
+      const { store, accepts } = offeredIncident();
+      const { database } = missionShape(INCIDENT_IN_DATABASE).keyBox;
+
+      await accept('offer=ddd', store);
+
+      expect(accepts[0]!.briefing.body).toBe(
+        incidentBriefing(INCIDENT_IN_DATABASE, restoreDamage(INCIDENT_IN_DATABASE), [
+          `The machine with their records is inside their network, at ${insideAddressOf(INCIDENT_IN_DATABASE)}. From the edge machine:`,
+          ...insideLoginOf(INCIDENT_IN_DATABASE),
+          '',
+          'Their database login, from the machine inside:',
+          '',
+          `  mysql localhost ${restoreAccountOf(INCIDENT_IN_DATABASE)}`,
+          `  password: ${plaintextFor(database!.accountHash)}`,
+        ]),
+      );
+    });
 
     it('writes a briefing with both parts, and hands over root on both machines', async () => {
       const { store, accepts } = offeredIncident();
@@ -2055,15 +2183,18 @@ describe('accepting an offer', () => {
     });
 
     // Reading how they got in off the logs is the job, and so is finding what they left.
-    it('names no way in, log, path or tool', async () => {
-      const { store, accepts } = offeredIncident();
+    it.each(['aaa', 'bbb', 'ccc', 'ddd'])(
+      'names no way in, log, path or tool on offer %s',
+      async (ref) => {
+        const { store, accepts } = offeredIncident();
 
-      await accept('offer=aaa', store);
+        await accept(`offer=${ref}`, store);
 
-      expect(accepts[0]!.briefing.body).not.toMatch(
-        /leak|hole|nginx|redis|web server|cache|apt|patch|passwd|\/var|\blog\b|auth\.log|implant|cron/i,
-      );
-    });
+        expect(accepts[0]!.briefing.body).not.toMatch(
+          /leak|hole|nginx|redis|web server|cache|apt|patch|passwd|\/var|\/srv|\.csv|\.sql|\blog\b|auth\.log|implant|cron/i,
+        );
+      },
+    );
 
     it('answers nothing, asking the store nothing, when the password pools are unset', async () => {
       const { store, accepts } = offeredIncident();

@@ -15,7 +15,7 @@ import { createPrng } from '../generation/prng.js';
 import { databaseIn } from '../mysql/datadir.js';
 import { createFsView } from '../filesystem/fsView.js';
 import { asAbsPath } from '../types.js';
-import { missionKind, missionTopology, recordsStorage } from './missionShape.js';
+import { keyBoxKind, missionTopology, recordsStorage } from './missionShape.js';
 import {
   PEOPLE,
   RECORD_SETTINGS,
@@ -65,10 +65,10 @@ export const missionSetting = (missionNumber: number): RecordSetting =>
 const ERASE_SHARE = 1 / 2;
 
 /** Whether a tamper job asks for its record changed or gone: drawn on a stream of its own, and
- *  a change wherever the setting has nothing worth erasing. A restore job always undoes a change:
+ *  a change wherever the setting has nothing worth erasing. A record to restore is always a change:
  *  the game's `mysql` has no `INSERT`, so an erased row could not be put back through it. */
 export const missionAction = (missionNumber: number): RecordAction =>
-  missionKind(missionNumber) !== 'restore' &&
+  keyBoxKind(missionNumber) !== 'restore' &&
   SETTING_RECORDS[missionSetting(missionNumber)].erases &&
   createPrng(`mission-action-${missionNumber}`).next() < ERASE_SHARE
     ? 'erase'
@@ -148,7 +148,7 @@ export const rowsAddedSince = (missionNumber: number): number => {
  *  the intruder made, which the backup is there to undo. */
 export const laidRecords = (missionNumber: number): readonly NamedTable[] => {
   const { tables, target } = missionRecords(missionNumber);
-  if (missionKind(missionNumber) !== 'restore' || target.action !== 'change') return tables;
+  if (keyBoxKind(missionNumber) !== 'restore' || target.action !== 'change') return tables;
   return tables.map(({ name, table }) =>
     name !== target.table
       ? { name, table }

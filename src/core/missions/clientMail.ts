@@ -80,11 +80,11 @@
  *
  * An incident-response job is white-hat work on two machines, and asks for the way an intruder
  * came in on the edge machine to be closed, nothing else on that machine changed, and what they
- * left on the machine inside cleaned off. After the same boot rule the client reads the edge: the
+ * did to the machine inside undone. After the same boot rule the client reads the edge: the
  * way in is closed once root takes neither its leaked word nor no word at all, or once the holed
  * package has moved forward, whether or not its service runs. Then every account and package the
  * edge was laid with must read as it did, the fix aside, with no account added. Then the machine
- * inside is read as a cleanup job's. The first of these unfinished answers, and neither edge reply
+ * inside is read as a cleanup, lock-them-out or restore job's, whichever it borrows. The first of these unfinished answers, and neither edge reply
  * says which way in it was or what else changed.
  *
  * A chain job asks for two steps and pays for both or neither: the client reads the front box and
@@ -112,6 +112,7 @@ import { missionFileContent, missionFilePath, missionPlantContent } from './miss
 import {
   MISSION_ROUTE_DAY,
   chainFinal,
+  incidentFinal,
   incidentHoles,
   missionKind,
   missionShape,
@@ -656,6 +657,23 @@ const cleanupMiss = (missionNumber: number, fs: Directory, secret: string): stri
   return read.ok && read.content === implant.content ? STILL_ON_THE_MACHINE : null;
 };
 
+/** What the client says of a restore target not yet right: the intruder's change still there, then
+ *  any other record reading other than it did. Null once it is put back, whoever did it. */
+const restoreMiss = (missionNumber: number, fs: Directory): string | null => {
+  const reading = recordsRestored(missionNumber, fs);
+  if (reading === 'restored') return null;
+  return reading === 'stillChanged' ? STILL_CHANGED : NOT_ALL_RESTORED;
+};
+
+/** What the client says of an incident-response job's machine inside while the damage done to it
+ *  stands, in the words of the kind it borrows. Null once it is undone, whoever did it. */
+const insideMiss = (missionNumber: number, fs: Directory, secret: string): string | null => {
+  const final = incidentFinal(missionNumber);
+  if (final === 'lockout') return lockoutMiss(missionNumber, fs);
+  if (final === 'restore') return restoreMiss(missionNumber, fs);
+  return cleanupMiss(missionNumber, fs, secret);
+};
+
 const sendReply = async (
   store: ClientMailStore,
   handle: string,
@@ -837,11 +855,8 @@ export const answerClientMail = async ({
     if (box.kind === 'absent' || front?.kind === 'absent') {
       return sendReply(store, login.handle, replyAbout(terms, TOOK_IT_DOWN));
     }
-    const reading = recordsRestored(decision.number, box.fs);
-    if (reading !== 'restored') {
-      const miss = reading === 'stillChanged' ? STILL_CHANGED : NOT_ALL_RESTORED;
-      return sendReply(store, login.handle, replyAbout(terms, miss));
-    }
+    const miss = restoreMiss(decision.number, box.fs);
+    if (miss !== null) return sendReply(store, login.handle, replyAbout(terms, miss));
   }
   if (decision.kind === 'checkForensics') {
     const box = await readTargetBox(decision.number);
@@ -869,7 +884,7 @@ export const answerClientMail = async ({
     // Both machines are read as they stand on every mail, so the two can be put right in either
     // order, and anyone's work counts.
     const miss =
-      edgeMiss(decision.number, front.fs, secret) ?? cleanupMiss(decision.number, box.fs, secret);
+      edgeMiss(decision.number, front.fs, secret) ?? insideMiss(decision.number, box.fs, secret);
     if (miss !== null) return sendReply(store, login.handle, replyAbout(terms, miss));
   }
   if (decision.kind === 'checkClosed') {

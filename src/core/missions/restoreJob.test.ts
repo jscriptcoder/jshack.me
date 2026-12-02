@@ -7,7 +7,7 @@ import {
   rowsAddedSince,
 } from './missionRecords.js';
 import { missionFilePaths, missionFiles } from './missionLeak.js';
-import { missionKind, missionShape, recordsStorage } from './missionShape.js';
+import { keyBoxKind, missionKind, missionShape, recordsStorage } from './missionShape.js';
 import { isMissionNumber } from './missionNetwork.js';
 import { parseMysqlDatabase, type MysqlRow, type MysqlTable } from '../mysql/types.js';
 import { DATADIR_PATH } from '../mysql/datadir.js';
@@ -213,14 +213,16 @@ describe('beside the other kinds', () => {
     }
   });
 
-  it("lays a backup on a restore job's target alone: never on another kind's box, nor on the edge machine", () => {
+  it("lays a backup only where a record is to be restored: never on another job's box, nor on the edge machine", () => {
     const isBackup = (path: string) =>
       path.startsWith('/var/backups/records/') || path.endsWith('-records.sql');
     const twoHopRestores = RESTORE_NUMBERS.filter(
       (missionNumber) => missionShape(missionNumber).frontBox !== null,
     );
     expect(twoHopRestores.length).toBeGreaterThan(10);
-    for (const missionNumber of OTHER_NUMBERS) {
+    // An incident-response job can borrow a restore job's records, and its backup with them.
+    const nothingToRestore = OTHER_NUMBERS.filter((number) => keyBoxKind(number) !== 'restore');
+    for (const missionNumber of nothingToRestore) {
       expect(
         missionFilePaths({ missionNumber, role: 'key' }).filter(isBackup),
         `contract ${missionNumber}`,
