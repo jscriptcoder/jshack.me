@@ -1,6 +1,6 @@
 # Plan: Playthrough fixes
 
-**Status:** Grilled 2026-12-05 (decisions 1-28, confirmed by the owner as one set). The slice plan comes next; no slice started yet.
+**Status:** Grilled and planned 2026-12-05 (decisions 1-28, confirmed by the owner as one set). **Slice 1 (mysql) shipped** at v0.488.0 (PR #811, merged 2026-12-05): 92 of 96 mutants on its changed lines killed, the other 4 unreachable or equivalent; the bundle ceiling rose 200 B for 62 B over. **Next: slice 2 (mail)**, its acceptance criteria shown to the owner before the first test. Local supabase and `vercel dev` were left running.
 
 The small findings from the prod playthrough of 2026-11-20 (v0.477.0) that were still open on
 2026-12-05: the "Friction" and "Small inconsistencies" lists under "Prod playthrough findings" in
