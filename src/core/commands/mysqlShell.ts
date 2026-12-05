@@ -46,6 +46,7 @@ const HELP_ROWS: readonly (readonly [string, string])[] = [
   ['SHOW TABLES;', 'List all tables'],
   ['DESCRIBE <table>;', 'Show table columns'],
   ['SELECT [*|cols] FROM <table> [WHERE ...];', 'Query rows'],
+  ['SELECT COUNT(*) FROM <table> [WHERE ...];', 'Count rows'],
   ["UPDATE <table> SET col='val' [WHERE ...];", 'Modify rows'],
   ['DELETE FROM <table> [WHERE ...];', 'Delete rows'],
   ['DROP TABLE <table>;', 'Drop a table'],

@@ -197,7 +197,7 @@ const SETTING_TERMS: Readonly<Record<RecordSetting, SettingTerms>> = {
     restorePitches: [
       "Our customer's gradebook was broken into, and one mark no longer reads as the teacher gave it. They want it put back.",
       'Our customer found a grade on their system that nobody at the school entered. They need the real one back before reports go out.',
-      "Someone changed a student's mark on our customer's records. They want the record to say what it said before.",
+      "Our customer's records give a student a mark no teacher there gave. They want the record to say what it said before.",
     ],
   },
   police: {
@@ -223,7 +223,7 @@ const SETTING_TERMS: Readonly<Record<RecordSetting, SettingTerms>> = {
     ],
     restorePitches: [
       "Our customer's warrant records were tampered with from outside. They want the one that was changed put back.",
-      "Someone outside changed a warrant on our customer's system. They need it to read as it did before the break-in.",
+      "One warrant on our customer's system no longer reads as their officers left it. They need it as it was before the break-in.",
       "Our customer's warrant list no longer matches their paper files. One record was changed, and they want it restored.",
     ],
   },
@@ -246,7 +246,7 @@ const SETTING_TERMS: Readonly<Record<RecordSetting, SettingTerms>> = {
     ],
     restorePitches: [
       "Our customer's books show a salary nobody in their office set. They want it back to what they agreed.",
-      "Someone changed a salary on our customer's books after breaking in. They need the real figure back before payday.",
+      "One salary on our customer's books is not the figure they agreed. They need the real one back before payday.",
       "Our customer's accounts will not reconcile, because one salary was changed from outside. They want it put right.",
     ],
   },
@@ -272,7 +272,7 @@ const SETTING_TERMS: Readonly<Record<RecordSetting, SettingTerms>> = {
     ],
     restorePitches: [
       "Our customer's registry has a driving record nobody there changed. They want the real one back.",
-      "Someone changed a driving record on our customer's system. They need it to read as it did before.",
+      "A driving record on our customer's system no longer reads as their staff left it. They need it to read as it did before.",
       'Our customer found an offence record altered after a break-in. They want it restored before it is used in court.',
     ],
   },
@@ -298,7 +298,7 @@ const SETTING_TERMS: Readonly<Record<RecordSetting, SettingTerms>> = {
     ],
     restorePitches: [
       "Our customer's league table was tampered with overnight. They want the real score back.",
-      "Someone changed a score on our customer's ladder after getting into their system. They need it restored before the finals.",
+      "A score on our customer's ladder is not the one the match produced. They need it restored before the finals.",
       "Our customer's players are complaining about a score that makes no sense. One record was changed, and they want it put back.",
     ],
   },
@@ -324,7 +324,7 @@ const SETTING_TERMS: Readonly<Record<RecordSetting, SettingTerms>> = {
     ],
     restorePitches: [
       "Our customer's admissions list has a decision nobody on their panel made. They want the record back as it was.",
-      "Someone changed an applicant's status on our customer's system. They need it restored before letters go out.",
+      "An applicant's status on our customer's system is not the one their panel gave. They need it restored before letters go out.",
       'Our customer found an application decision altered after a break-in. They want the real decision back.',
     ],
   },
@@ -350,8 +350,8 @@ const SETTING_TERMS: Readonly<Record<RecordSetting, SettingTerms>> = {
     ],
     restorePitches: [
       "Our customer's membership list has a record their staff never touched. They want it back as it was.",
-      "Someone changed a member's record on our customer's system. They need it to read as it did before.",
-      "Our customer's door staff were let down by a record someone altered from outside. They want it put right.",
+      "Our customer's front desk found a member's record that reads wrong. They need it to read as it did before.",
+      "Our customer's door staff were let down by a record altered from outside. They want it put right.",
     ],
   },
   registry: {
@@ -376,7 +376,7 @@ const SETTING_TERMS: Readonly<Record<RecordSetting, SettingTerms>> = {
     ],
     restorePitches: [
       "Our customer's registry shows a car under an owner nobody there recorded. They want the real owner back.",
-      "Someone changed who owns a vehicle on our customer's system. They need the record restored before the car is sold on.",
+      "The owner on file for one of our customer's cars is not the one they registered. They need the record restored before the car is sold on.",
       'Our customer found an ownership record altered after a break-in. They want it put back as it was.',
     ],
   },

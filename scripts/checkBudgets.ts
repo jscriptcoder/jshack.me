@@ -101,8 +101,10 @@ import {
  *  lines) went 749 B past the ceiling, which rose 800; then the intro saying some people pay
  *  for jobs, where it had said there were no missions, went 2 B past the ceiling, which rose
  *  100; then incident-response jobs (the eighteenth kind's shape and cuts, and its edge machine's
- *  holes and white-hat reasons) went 99 B past the ceiling, which rose 200. */
-const BUNDLE_CEILING_BYTES = 313_375;
+ *  holes and white-hat reasons) went 99 B past the ceiling, which rose 200; then `COUNT(*)` at
+ *  the mysql prompt and the reworded restore and forensics pitches went 208 B past the ceiling,
+ *  which rose 400. */
+const BUNDLE_CEILING_BYTES = 313_775;
 
 /** About a tenth of that before world content, so a loaded machine's noise cannot fail
  *  the check while a content change that makes boxes ten times dearer still does. */

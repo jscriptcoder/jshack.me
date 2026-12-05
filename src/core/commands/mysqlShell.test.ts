@@ -176,6 +176,7 @@ describe('the help this door offers', () => {
       'SHOW TABLES',
       'DESCRIBE',
       'SELECT',
+      'COUNT(*)',
       'UPDATE',
       'DELETE',
       'DROP TABLE',

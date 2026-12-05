@@ -84,9 +84,9 @@ const TARGET_ROLES: readonly TargetRole[] = [
       "Our customer's CCTV recorder missed the one update that matters. They need it applied.",
     ],
     forensicsPitches: [
-      "Someone got into our customer's camera recorder overnight. They want to know who it was.",
-      "Our customer's CCTV recorder was broken into, and the footage says nothing. Find out who did it.",
-      "Somebody logged in to our customer's recorder who has no business there. They want a name.",
+      "Our customer's camera recorder had a login overnight that none of their staff made.",
+      "Our customer's CCTV recorder was entered from outside, and the footage shows nothing.",
+      'Our customer fears the intruder on their recorder has seen every camera in the building.',
     ],
   },
   {
@@ -124,9 +124,9 @@ const TARGET_ROLES: readonly TargetRole[] = [
       "Our customer's backups sit on a machine with a known way in. They need that way closed with a patch.",
     ],
     forensicsPitches: [
-      "Someone broke into our customer's backup server. Before they do anything else, they want to know who.",
-      "Our customer's backups were opened by someone outside. They want to know who and where from.",
-      "An intruder spent a night on our customer's backup server. Our customer wants them named.",
+      "Our customer's backup server was broken into. They fear every copy of their files has been read.",
+      "Our customer's backups were opened from outside, and they cannot say what was taken.",
+      "An intruder spent a night on our customer's backup server. Our customer fears they will be back.",
     ],
   },
   {
@@ -164,9 +164,9 @@ const TARGET_ROLES: readonly TargetRole[] = [
       "Our customer's monitoring station would hand root to anyone who asked it the right way. They want that patched.",
     ],
     forensicsPitches: [
-      "The machine that watches our customer's network was broken into itself. They want to know who did it.",
-      "Someone got into our customer's monitoring station without tripping a single alert. Find out who.",
-      "Our customer's monitoring station had a visitor in the night. They want to know who it was.",
+      "The machine that watches our customer's network was broken into itself, and raised no alarm.",
+      "Our customer's monitoring station let an intruder in without tripping a single alert.",
+      "Our customer's monitoring station had a visitor in the night. They fear it has been blind ever since.",
     ],
   },
   {
@@ -204,9 +204,9 @@ const TARGET_ROLES: readonly TargetRole[] = [
       "Our customer's build server is behind on the one update that matters. They want it applied.",
     ],
     forensicsPitches: [
-      "Someone broke into our customer's build server. Before they ship anything again, they want to know who.",
-      "Our customer's build server was entered by someone outside. They want a name and where they came from.",
-      "An intruder got onto the machine that builds our customer's software. Our customer wants them identified.",
+      "Our customer's build server was broken into. They will not ship anything again until it is understood.",
+      "Our customer's build server was entered from outside, and every release since is in doubt.",
+      "An intruder got onto the machine that builds our customer's software. Our customer fears what they left in it.",
     ],
   },
   {
@@ -244,9 +244,9 @@ const TARGET_ROLES: readonly TargetRole[] = [
       "Our customer's licence server missed a security update. They want that one applied and nothing else touched.",
     ],
     forensicsPitches: [
-      "Someone broke into our customer's licence server. They want to know who before they report it.",
-      "Our customer's licence server was logged in to by somebody who should not have been there. Find out who.",
-      "An intruder got into our customer's licence server overnight. Our customer wants to know who it was.",
+      "Our customer's licence server was broken into, and they have to report it.",
+      "Our customer's licence server took a root login from outside their office.",
+      "An intruder got into our customer's licence server overnight. Our customer fears their seats are being handed out.",
     ],
   },
   {
@@ -284,9 +284,9 @@ const TARGET_ROLES: readonly TargetRole[] = [
       "Our customer's door controller would let anyone in as root. They want that patched today.",
     ],
     forensicsPitches: [
-      "Someone broke into the machine that opens our customer's doors. They want to know who it was.",
-      "Our customer's door-access controller was entered from outside. They need a name before anyone walks in.",
-      "Somebody got into our customer's door controller in the night. Our customer wants to know who.",
+      "The machine that opens our customer's doors was broken into. They fear a door will open for the intruder next.",
+      "Our customer's door-access controller was entered from outside. They no longer trust a single badge log.",
+      "Our customer's door controller was got into in the night, while the building stood empty.",
     ],
   },
   {
@@ -324,9 +324,9 @@ const TARGET_ROLES: readonly TargetRole[] = [
       "Our customer's billing server is running something that hands over root. They want it patched without touching their billing software.",
     ],
     forensicsPitches: [
-      "Someone broke into our customer's billing server. Before they tell their customers, they want to know who.",
-      "Our customer's billing server had an intruder overnight. They want to know who and where from.",
-      "Somebody logged in to our customer's billing server who works nowhere near it. They want a name.",
+      "Our customer's billing server was broken into. They have to tell their customers, and soon.",
+      "Our customer's billing server had an intruder overnight, and every account on it may have been read.",
+      "Our customer's billing server took a login from outside their finance team. They fear their invoices were changed.",
     ],
   },
 ];

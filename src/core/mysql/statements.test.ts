@@ -254,6 +254,68 @@ describe('reading a database at the prompt', () => {
     ]);
   });
 
+  it('counts the rows a COUNT(*) matches, under the expression as it was typed', () => {
+    // Comparing a live table with its backup is a restore job's first question, and a
+    // count answers it without scrolling every row.
+    expect(run('SELECT COUNT(*) FROM orders')).toEqual({
+      failed: false,
+      output: [
+        '+----------+',
+        '| COUNT(*) |',
+        '+----------+',
+        '|        2 |',
+        '+----------+',
+        '1 row in set (0.00 sec)',
+      ],
+    });
+    expect(run("select count(*) from orders where notes = 'rush'").output).toEqual([
+      '+----------+',
+      '| count(*) |',
+      '+----------+',
+      '|        1 |',
+      '+----------+',
+      '1 row in set (0.00 sec)',
+    ]);
+  });
+
+  it('takes spaces inside the parentheses, and heads the column with them', () => {
+    expect(run('SELECT COUNT( * ) FROM orders').output).toEqual([
+      '+------------+',
+      '| COUNT( * ) |',
+      '+------------+',
+      '|          2 |',
+      '+------------+',
+      '1 row in set (0.00 sec)',
+    ]);
+  });
+
+  it('counts nothing as a zero, not an empty set', () => {
+    expect(run("SELECT COUNT(*) FROM orders WHERE sku = 'NOPE'").output).toEqual([
+      '+----------+',
+      '| COUNT(*) |',
+      '+----------+',
+      '|        0 |',
+      '+----------+',
+      '1 row in set (0.00 sec)',
+    ]);
+  });
+
+  it('still checks the table and the WHERE of a count', () => {
+    expect(run('SELECT COUNT(*) FROM nope').output).toEqual([
+      "ERROR 1146 (42S02): Table 'app_prod.nope' doesn't exist",
+    ]);
+    expect(run("SELECT COUNT(*) FROM orders WHERE nope = 'x'").output).toEqual([
+      "ERROR 1054 (42S22): Unknown column 'nope' in 'where clause'",
+    ]);
+  });
+
+  it('counts the account list only for a tier that may read it', () => {
+    expect(run('SELECT COUNT(*) FROM credentials').output).toEqual([
+      "ERROR 1142 (42000): SELECT command denied to user 'readonly'@'192.168.1.42' for table 'credentials'",
+    ]);
+    expect(runAs(ROOT, 'SELECT COUNT(*) FROM credentials').output).toContain('|        3 |');
+  });
+
   it('needs no semicolon, and is unbothered by one', () => {
     // The same rule the way out already follows, now across the verb table: one
     // statement per line, so a terminating `;` carries no information either way.
@@ -279,6 +341,27 @@ describe('what a database refuses to read', () => {
     expect(run('SELECT nope FROM orders').output).toEqual([
       "ERROR 1054 (42S22): Unknown column 'nope' in 'field list'",
     ]);
+  });
+
+  it('calls any other function in a field list unsupported, not an unknown column', () => {
+    // An unknown column sends the player hunting for a column that was never the
+    // problem; the truth is that this instance counts rows and computes nothing else.
+    const unsupported = {
+      failed: true,
+      output: ['ERROR: Unsupported SQL syntax. This MySQL instance supports basic queries only.'],
+    };
+    expect(run('SELECT MAX(amount) FROM orders')).toEqual(unsupported);
+    expect(run('SELECT COUNT(id) FROM orders')).toEqual(unsupported);
+    expect(run('SELECT sku, COUNT(*) FROM orders')).toEqual(unsupported);
+    expect(run('SELECT COUNT(*), sku FROM orders')).toEqual(unsupported);
+    // Real MySQL reads a name followed by a space as no function at all.
+    expect(run('SELECT COUNT (*) FROM orders')).toEqual(unsupported);
+  });
+
+  it('reads a function inside a quoted value as text, not as a call', () => {
+    expect(
+      runAs(APP, "UPDATE orders SET notes = 'select max(x) from y' WHERE id = '1'").output,
+    ).toEqual(['Query OK, 1 row affected (0.00 sec)', 'Rows matched: 1  Changed: 1  Warnings: 0']);
   });
 
   it('calls a mangled known verb a syntax error', () => {

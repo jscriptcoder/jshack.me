@@ -49,6 +49,7 @@ import {
   missionAction,
   missionRecords,
   missionSetting,
+  rowsAddedSince,
   type RecordAction,
   type RecordSetting,
   type RecordTarget,
@@ -190,6 +191,20 @@ const restoreNumber = (storage: 'database' | 'file', twoHop: boolean): number =>
 const RESTORE_IN_DATABASE = restoreNumber('database', false);
 const RESTORE_IN_FILES = restoreNumber('file', false);
 const RESTORE_TWO_HOP = restoreNumber('database', true);
+
+/** The first contract from 70,000 up of `kind` with records to put back whose changed row is the
+ *  table's last, so no row was added after the backup. */
+const noneAddedNumber = (kind: 'restore' | 'incident'): number => {
+  for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
+    if (!isMissionNumber(candidate) || missionKind(candidate) !== kind) continue;
+    if (kind === 'incident' && incidentFinal(candidate) !== 'restore') continue;
+    if (rowsAddedSince(candidate) === 0) return candidate;
+  }
+  throw new Error(`no ${kind} contract with no rows added`);
+};
+
+const RESTORE_NONE_ADDED = noneAddedNumber('restore');
+const INCIDENT_NONE_ADDED = noneAddedNumber('incident');
 
 /** The first forensics contract from 70,000 up, on one hop or on two. */
 const forensicsNumber = (twoHop: boolean): number => {
@@ -1737,8 +1752,19 @@ describe('accepting an offer', () => {
           { number: RESTORE_IN_DATABASE, ref: 'rrr' },
           { number: RESTORE_IN_FILES, ref: 'sss' },
           { number: RESTORE_TWO_HOP, ref: 'ttt' },
+          { number: RESTORE_NONE_ADDED, ref: 'uuu' },
         ],
       });
+
+    it('says nothing of records added since the backup when none were', async () => {
+      const { store, accepts } = offeredRestore();
+
+      await accept('offer=uuu', store);
+
+      const body = accepts[0]!.briefing.body;
+      expect(body).toContain('Put that record back as it was.\n\n');
+      expect(body).not.toContain('added records');
+    });
 
     it('writes a single-hop briefing handing over root and the database login', async () => {
       const { store, accepts } = offeredRestore();
@@ -2026,8 +2052,19 @@ describe('accepting an offer', () => {
           { number: INCIDENT_LOCKOUT, ref: 'bbb' },
           { number: INCIDENT_IN_FILES, ref: 'ccc' },
           { number: INCIDENT_IN_DATABASE, ref: 'ddd' },
+          { number: INCIDENT_NONE_ADDED, ref: 'eee' },
         ],
       });
+
+    it('says nothing of records added since the backup when none were', async () => {
+      const { store, accepts } = offeredIncident();
+
+      await accept('offer=eee', store);
+
+      const body = accepts[0]!.briefing.body;
+      expect(body).toContain('Put that record back as it was.\n\n');
+      expect(body).not.toContain('added records');
+    });
 
     /** A whole briefing: its opening, `damage` said of the machine inside, then the edge machine's
      *  login, `insideLogins` and how it is paid. */
