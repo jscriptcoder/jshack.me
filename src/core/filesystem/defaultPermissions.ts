@@ -10,8 +10,9 @@
  * Both sides must agree, otherwise the walker's allow/deny (shared client +
  * server) diverges. Single source of truth here.
  *
- * File default — owner-readable + owner-writable, execute root-only (chmod is
- * required to make a new file executable). Directory default — world-readable
+ * File default — owner-readable + owner-writable, and no execute bit for anyone
+ * (chmod is required to make a new file executable; root runs a file without one
+ * anyway, so a bit for root alone would only be noise in `ls -l`). Directory default — world-readable
  * and world-traversable, owner-writable: every tier can `cd`/`ls` inside, but
  * only the owner tier (or root) can create/delete entries.
  */
@@ -24,7 +25,7 @@ const dedupeTiers = (tiers: readonly UserType[]): readonly UserType[] => [...new
 export const defaultFilePermissions = (owner: UserType): FilePermissions => ({
   read: dedupeTiers(['root', owner]),
   write: dedupeTiers(['root', owner]),
-  execute: ['root'],
+  execute: [],
 });
 
 export const defaultDirectoryPermissions = (owner: UserType): FilePermissions => ({

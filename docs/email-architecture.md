@@ -94,7 +94,14 @@ shown to other players by design, and people reuse real passwords — this prote
 `mail` comes from `apt install mailutils` and is preinstalled nowhere
 (`core/commands/mail.ts`). Subcommands: `login`, bare `mail` (list), `read <n>`,
 `save <n> [path]` (v0.460.0, [Attachments](#attachments)),
-`send <to> <subject>`, `reply <n>`, `delete <n>`, `passwd`, `logout`.
+`send <to> <subject>`, `reply <n>`, `delete <n>...`, `passwd`, `logout`.
+
+- **The list fits the inbox** (v0.489.0): dates in the player's own time zone, as the HUD clock
+  keeps it, and so is a message's `Date:` header with its real offset; the sender column is as
+  wide as the longest sender listed, at most 30, a longer one cut with `…`.
+- **`delete` takes several numbers and ranges** (`delete 3 5 10-12`). Every word is checked
+  against the inbox before anything is deleted, so one that names no message deletes nothing;
+  a range takes the messages it holds, deleted numbers being gaps.
 
 **The file is the login.** There is no terminal-held session: `mail` is logged in as whatever
 the current user's `~/.mailrc` on the current box holds, and as nothing when there is none.
@@ -173,7 +180,8 @@ partners pass loot by mail, and whoever holds someone's `~/.mailrc` can save wha
   file where the shell stands under its own name, into a directory the path names, or over the
   file it names, by the rule a redirect writes by (`resolveWriteTarget`): the file decides an
   overwrite, the directory a new file. It opens the message without marking it read, as a reply
-  does, and works from a script.
+  does, and works from a script. It prints `"<path>" <lines>/<bytes>`, as mailx does; the
+  file lands, like any new file, with no execute bit.
 - **Bytes survive.** The world's noise (`documentFormats.ts`) is drawn so a signed write and the
   TEXT column carry it unchanged; `testMailAttach.ts` sends 6,000 characters of it and reads
   every one back.
@@ -189,6 +197,10 @@ tab becomes visible; a hidden tab checks nothing.
 - It prints `You have new mail.` above an idle prompt (redrawing a half-typed line), waiting
   for the prompt inside nano, lynx, ftp or a password prompt. The mark it compares against
   lives per-address in the terminal's memory and only grows, so a message is announced once.
+- **Only unread mail is news** (v0.489.0): a message above the mark that someone has already
+  read announces nothing. A list raises the mark to the highest number shown and `mail read`
+  to the number read; a notice held while a command ran is dropped when that command showed
+  the newest message the notice was about (a read of an older one leaves it standing).
 - **The first check of an address announces only unread mail**: a fresh terminal after a
   reload, or standing as a victim on their box, starts with no mark, prints the notice if
   anything is unread, then sets the mark. This is why notices resume after a reload with no

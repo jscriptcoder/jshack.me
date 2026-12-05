@@ -38,7 +38,7 @@ import type { Directory } from '../filesystem/types.js';
 
 const NO_FLAGS = new Map<string, string | true>();
 const USAGE =
-  'mail: usage: mail [read <n>] | send <to> <subject> [-A <file>] | reply <n> [-A <file>] | delete <n> | save <n> [path] | passwd | login | logout';
+  'mail: usage: mail [read <n>] | send <to> <subject> [-A <file>] | reply <n> [-A <file>] | delete <n>... | save <n> [path] | passwd | login | logout';
 const PLAYER_KEY = 'a'.repeat(64);
 const ESSID = 'BEAN-THERE-WIFI';
 
@@ -143,6 +143,8 @@ const mailEnv = (
     /** The kind of shell the player stands in: `nc` has no terminal behind it. */
     readonly sessionKind?: SessionKind;
     readonly connectivity?: ConnectivityState;
+    /** The player's own time zone, which mail dates in; UTC unless a test names another. */
+    readonly timeZone?: string;
     readonly answers?: InboxResult;
     readonly opens?: MessageResult;
     readonly sends?: SendResult;
@@ -186,6 +188,7 @@ const mailEnv = (
   const env = mockCommandEnv({
     fs: mockFsViewFromTree(tree, { userType, cwd: asAbsPath('/') }),
     session: mockSession({ username, userType, kind: options.sessionKind ?? 'su' }),
+    timeZone: options.timeZone ?? 'UTC',
     network: mockNetworkViewFromConnectivity(options.connectivity ?? joinedConnectivity()),
     prompt: async (asking) => {
       prompted.push(asking);
@@ -264,7 +267,7 @@ describe('mail — the inbox of whoever ~/.mailrc names', () => {
     const result = await mail.execute(env, [], NO_FLAGS);
 
     expect(linesOf(result, 'text')).toEqual([
-      'N    1  noreply@emailit.io      Oct 15 09:12  Welcome to emailit.io',
+      'N    1  noreply@emailit.io  Oct 15 09:12  Welcome to emailit.io',
     ]);
     expect(exitCodeOf(result)).toBe(0);
   });
@@ -289,8 +292,8 @@ describe('mail — the inbox of whoever ~/.mailrc names', () => {
     });
 
     expect(linesOf(await mail.execute(env, [], NO_FLAGS), 'text')).toEqual([
-      '     1  noreply@emailit.io      Oct 15 09:12  Welcome to emailit.io',
-      'N   12  trin@emailit.io         Oct 15 09:12  hi',
+      '     1  noreply@emailit.io  Oct 15 09:12  Welcome to emailit.io',
+      'N   12  trin@emailit.io     Oct 15 09:12  hi',
     ]);
   });
 
@@ -317,12 +320,34 @@ describe('mail — the inbox of whoever ~/.mailrc names', () => {
     expect(line).toContain(`  ${name} 15 09:12  `);
   });
 
-  it('dates a message in UTC, whatever offset the server wrote it with', async () => {
+  it.each([
+    ['UTC', 'Oct 15 23:05'],
+    ['America/New_York', 'Oct 15 19:05'],
+    ['Asia/Kolkata', 'Oct 16 04:35'],
+  ])(
+    "dates a message in the player's own time, %s, whatever offset the server wrote",
+    async (zone, shown) => {
+      const { env } = mailEnv({
+        timeZone: zone,
+        answers: { ok: true, messages: [message({ deliveredAt: '2026-10-16T01:05:00+02:00' })] },
+      });
+
+      expect(linesOf(await mail.execute(env, [], NO_FLAGS), 'text')[0]).toContain(shown);
+    },
+  );
+
+  it.each([
+    ['10', 'Oct 10'],
+    ['20', 'Oct 20'],
+    ['30', 'Oct 30'],
+  ])('keeps the 0 of day %s', async (day, shown) => {
     const { env } = mailEnv({
-      answers: { ok: true, messages: [message({ deliveredAt: '2026-10-16T01:05:00+02:00' })] },
+      answers: { ok: true, messages: [message({ deliveredAt: `2026-10-${day}T09:12:00Z` })] },
     });
 
-    expect(linesOf(await mail.execute(env, [], NO_FLAGS), 'text')[0]).toContain('Oct 15 23:05');
+    const [line] = linesOf(await mail.execute(env, [], NO_FLAGS), 'text');
+
+    expect(line).toContain(`  ${shown} 09:12  `);
   });
 
   it('keeps the date one width early in a month and early in a day', async () => {
@@ -331,7 +356,7 @@ describe('mail — the inbox of whoever ~/.mailrc names', () => {
     });
 
     expect(linesOf(await mail.execute(env, [], NO_FLAGS), 'text')).toEqual([
-      'N    1  noreply@emailit.io      Oct  5 08:03  Welcome to emailit.io',
+      'N    1  noreply@emailit.io  Oct  5 08:03  Welcome to emailit.io',
     ]);
   });
 
@@ -342,7 +367,60 @@ describe('mail — the inbox of whoever ~/.mailrc names', () => {
 
     const [line] = linesOf(await mail.execute(env, [], NO_FLAGS), 'text');
 
-    expect(line).toBe(`N    1  noreply@emailit.io      Oct 15 09:12  ${'x'.repeat(34)}`);
+    expect(line).toBe(`N    1  noreply@emailit.io  Oct 15 09:12  ${'x'.repeat(38)}`);
+  });
+
+  /** The column the date starts at on each line of a listing. */
+  const dateColumns = (lines: readonly string[]) =>
+    lines.map((line) => line.search(/[A-Z][a-z]{2} [ 0-9]\d \d\d:\d\d/));
+
+  it('fits the sender column to the longest sender listed, every date in one column', async () => {
+    const { env } = mailEnv({
+      answers: {
+        ok: true,
+        messages: [
+          message({ sender: 'a@emailit.io' }),
+          message({ number: 2, sender: 'a.longer.name@emailit.io' }),
+        ],
+      },
+    });
+
+    const lines = linesOf(await mail.execute(env, [], NO_FLAGS), 'text');
+
+    expect(lines).toEqual([
+      'N    1  a@emailit.io              Oct 15 09:12  Welcome to emailit.io',
+      'N    2  a.longer.name@emailit.io  Oct 15 09:12  Welcome to emailit.io',
+    ]);
+    expect(new Set(dateColumns(lines)).size).toBe(1);
+  });
+
+  it('keeps a sender of 30 characters whole', async () => {
+    const sender = `${'s'.repeat(19)}@emailit.io`;
+    const { env } = mailEnv({ answers: { ok: true, messages: [message({ sender })] } });
+
+    const [line] = linesOf(await mail.execute(env, [], NO_FLAGS), 'text');
+
+    expect(line).toBe(`N    1  ${sender}  Oct 15 09:12  Welcome to emailit.io`);
+  });
+
+  it('cuts a sender over 30 characters to 29 and an ellipsis, the dates still in line', async () => {
+    const { env } = mailEnv({
+      answers: {
+        ok: true,
+        messages: [
+          message({ sender: `${'s'.repeat(20)}@emailit.io` }),
+          message({ number: 2, sender: 'b@emailit.io' }),
+        ],
+      },
+    });
+
+    const lines = linesOf(await mail.execute(env, [], NO_FLAGS), 'text');
+
+    expect(lines).toEqual([
+      `N    1  ${'s'.repeat(20)}@emailit.…  Oct 15 09:12  Welcome to emailit.io`,
+      `N    2  b@emailit.io${' '.repeat(18)}  Oct 15 09:12  Welcome to emailit.io`,
+    ]);
+    expect(new Set(dateColumns(lines)).size).toBe(1);
   });
 
   it('says so when the inbox is empty', async () => {
@@ -599,14 +677,23 @@ describe('mail read — one message, which emailit.io then marks read', () => {
     expect(asked).toEqual([]);
   });
 
-  it('dates the message in UTC, with a two-digit day', async () => {
+  it.each([
+    ['UTC', 'Mon, 05 Oct 2026 08:03:09 +0000'],
+    ['Europe/Madrid', 'Mon, 05 Oct 2026 10:03:09 +0200'],
+    ['America/New_York', 'Mon, 05 Oct 2026 04:03:09 -0400'],
+    ['Asia/Kolkata', 'Mon, 05 Oct 2026 13:33:09 +0530'],
+    ['Pacific/Kiritimati', 'Mon, 05 Oct 2026 22:03:09 +1400'],
+    ['America/Los_Angeles', 'Mon, 05 Oct 2026 01:03:09 -0700'],
+    ['Pacific/Pago_Pago', 'Sun, 04 Oct 2026 21:03:09 -1100'],
+  ])("dates the message in the player's own time, %s, with a two-digit day", async (zone, date) => {
     const { env } = mailEnv({
-      opens: { ok: true, message: opened({ deliveredAt: '2026-10-05T10:03:00+02:00' }) },
+      timeZone: zone,
+      opens: { ok: true, message: opened({ deliveredAt: '2026-10-05T10:03:09+02:00' }) },
     });
 
     const lines = linesOf(await mail.execute(env, ['read', '1'], NO_FLAGS), 'text');
 
-    expect(lines[2]).toBe('Date: Mon, 05 Oct 2026 08:03:00 +0000');
+    expect(lines[2]).toBe(`Date: ${date}`);
   });
 
   it('prints a body with no closing newline whole', async () => {
@@ -1261,19 +1348,74 @@ describe('mail reply — an answer to a message, its history quoted below', () =
   });
 });
 
-describe('mail delete — a message taken out of the inbox', () => {
+describe('mail delete — messages taken out of the inbox', () => {
+  const NEO = { handle: 'neo', password: 's3cret' };
+
+  /** An inbox holding messages by these numbers. */
+  const holding = (...numbers: readonly number[]): InboxResult => ({
+    ok: true,
+    messages: numbers.map((number) => message({ number })),
+  });
+
+  const deletedNumbers = (deleted: readonly { readonly number: number }[]) =>
+    deleted.map(({ number }) => number);
+
   it('asks emailit.io to delete the message by its number, and prints nothing', async () => {
-    const { env, deleted, opensAsked } = mailEnv();
+    const { env, deleted, opensAsked } = mailEnv({ answers: holding(1, 2) });
 
     const result = await mail.execute(env, ['delete', '2'], NO_FLAGS);
 
-    expect(deleted).toEqual([{ login: { handle: 'neo', password: 's3cret' }, number: 2 }]);
+    expect(deleted).toEqual([{ login: NEO, number: 2 }]);
     expect(opensAsked).toEqual([]);
     expect(result).toEqual({ kind: 'sync', lines: [], exitCode: 0 });
   });
 
-  it('says there is no such message when the inbox holds none by that number', async () => {
-    const { env } = mailEnv({ deletes: { ok: false, error: 'no_message' } });
+  it('deletes several numbers and ranges at once, lowest first', async () => {
+    const { env, deleted } = mailEnv({ answers: holding(1, 3, 5, 9, 10, 11, 12, 13) });
+
+    const result = await mail.execute(env, ['delete', '10-12', '5', '3'], NO_FLAGS);
+
+    expect(deletedNumbers(deleted)).toEqual([3, 5, 10, 11, 12]);
+    expect(result).toEqual({ kind: 'sync', lines: [], exitCode: 0 });
+  });
+
+  it('takes from a range only the messages the inbox holds, a number gone leaving a gap', async () => {
+    const { env, deleted } = mailEnv({ answers: holding(3, 5, 7) });
+
+    await mail.execute(env, ['delete', '2-6'], NO_FLAGS);
+
+    expect(deletedNumbers(deleted)).toEqual([3, 5]);
+  });
+
+  it('deletes a message named twice once', async () => {
+    const { env, deleted } = mailEnv({ answers: holding(2, 3, 4) });
+
+    await mail.execute(env, ['delete', '3', '3', '2-4', '4-4'], NO_FLAGS);
+
+    expect(deletedNumbers(deleted)).toEqual([2, 3, 4]);
+  });
+
+  it('deletes nothing when one number names no message, and names it', async () => {
+    const { env, deleted } = mailEnv({ answers: holding(3) });
+
+    const result = await mail.execute(env, ['delete', '3', '99', '98'], NO_FLAGS);
+
+    expect(linesOf(result, 'error')).toEqual(['mail: no message 99']);
+    expect(exitCodeOf(result)).toBe(1);
+    expect(deleted).toEqual([]);
+  });
+
+  it('deletes nothing when a range holds no message', async () => {
+    const { env, deleted } = mailEnv({ answers: holding(3, 21) });
+
+    const result = await mail.execute(env, ['delete', '3', '10-20'], NO_FLAGS);
+
+    expect(linesOf(result, 'error')).toEqual(['mail: no message 10-20']);
+    expect(deleted).toEqual([]);
+  });
+
+  it('says there is no such message when emailit.io no longer holds it', async () => {
+    const { env } = mailEnv({ answers: holding(9), deletes: { ok: false, error: 'no_message' } });
 
     const result = await mail.execute(env, ['delete', '9'], NO_FLAGS);
 
@@ -1281,23 +1423,50 @@ describe('mail delete — a message taken out of the inbox', () => {
     expect(exitCodeOf(result)).toBe(1);
   });
 
-  it('says a number that is no message number is no message, asking nobody', async () => {
-    const { env, deleted } = mailEnv();
+  it.each(['x', '0', '12-10', '10-', '-3', '0-2', '3-x', '1-2-3', '1.5'])(
+    'says %s is no message, asking nobody and deleting nothing',
+    async (typed) => {
+      const { env, asked, deleted } = mailEnv({ answers: holding(1, 2, 3, 10, 11, 12) });
 
-    const result = await mail.execute(env, ['delete', 'x'], NO_FLAGS);
+      const result = await mail.execute(env, ['delete', '1', typed, 'y'], NO_FLAGS);
 
-    expect(linesOf(result, 'error')).toEqual(['mail: no message x']);
-    expect(deleted).toEqual([]);
-  });
+      expect(linesOf(result, 'error')).toEqual([`mail: no message ${typed}`]);
+      expect(asked).toEqual([]);
+      expect(deleted).toEqual([]);
+    },
+  );
 
   it.each([
     [{ ok: false, error: 'login_failed' } as const, 'mail: login failed for neo@emailit.io'],
     [{ ok: false, error: 'throttled' } as const, 'mail: too many failed logins, wait a minute'],
     [{ ok: false, error: 'host_unreachable' } as const, 'mail: cannot reach emailit.io'],
   ])('says why nothing was deleted: %o', async (deletes, said) => {
-    const { env } = mailEnv({ deletes });
+    const { env } = mailEnv({ answers: holding(2), deletes });
 
     expect(linesOf(await mail.execute(env, ['delete', '2'], NO_FLAGS), 'error')).toEqual([said]);
+  });
+
+  it.each([
+    [{ ok: false, error: 'login_failed' } as const, 'mail: login failed for neo@emailit.io'],
+    [{ ok: false, error: 'throttled' } as const, 'mail: too many failed logins, wait a minute'],
+  ])('deletes nothing when the inbox will not open: %o', async (answers, said) => {
+    const { env, deleted } = mailEnv({ answers });
+
+    const result = await mail.execute(env, ['delete', '2'], NO_FLAGS);
+
+    expect(linesOf(result, 'error')).toEqual([said]);
+    expect(deleted).toEqual([]);
+  });
+
+  it('stops at the first delete emailit.io refuses', async () => {
+    const { env, deleted } = mailEnv({
+      answers: holding(2, 3),
+      deletes: { ok: false, error: 'throttled' },
+    });
+
+    await mail.execute(env, ['delete', '2', '3'], NO_FLAGS);
+
+    expect(deletedNumbers(deleted)).toEqual([2]);
   });
 
   it('with no login file or no network, asks nobody', async () => {
@@ -1310,12 +1479,13 @@ describe('mail delete — a message taken out of the inbox', () => {
     expect(linesOf(notLoggedIn, 'error')).toEqual(['mail: not logged in — run mail login']);
     expect(linesOf(unreachable, 'error')).toEqual(['mail: cannot reach emailit.io']);
     expect([...loggedOut.deleted, ...offline.deleted]).toEqual([]);
+    expect([...loggedOut.asked, ...offline.asked]).toEqual([]);
   });
 
-  it.each([[['delete']], [['delete', '1', '2']]])('prints the usage for %o', async (args) => {
+  it('prints the usage with no number', async () => {
     const { env } = mailEnv();
 
-    expect(linesOf(await mail.execute(env, args, NO_FLAGS), 'error')).toEqual([USAGE]);
+    expect(linesOf(await mail.execute(env, ['delete'], NO_FLAGS), 'error')).toEqual([USAGE]);
   });
 });
 
@@ -1569,10 +1739,28 @@ describe('mail — what the terminal is told it has shown', () => {
     expect(seen).toEqual([]);
   });
 
-  it('tells it nothing for one message read, which says nothing of what else arrived', async () => {
-    const { env, seen } = mailEnv();
+  it('tells it the message read, which is not news once it has been read', async () => {
+    const { env, seen } = mailEnv({ opens: { ok: true, message: opened({ number: 6 }) } });
 
-    await mail.execute(env, ['read', '1'], NO_FLAGS);
+    await mail.execute(env, ['read', '6'], NO_FLAGS);
+
+    expect(seen).toEqual([['neo@emailit.io', 6]]);
+  });
+
+  it('tells it nothing when the message will not open', async () => {
+    const { env, seen } = mailEnv({ opens: { ok: false, error: 'no_message' } });
+
+    await mail.execute(env, ['read', '6'], NO_FLAGS);
+
+    expect(seen).toEqual([]);
+  });
+
+  it('tells it nothing for a file saved, which reads no message', async () => {
+    const { env, seen } = mailEnv({
+      opens: { ok: true, message: opened({ attachment: { name: 'a.txt', content: 'a' } }) },
+    });
+
+    await mail.execute(env, ['save', '1', '/tmp/a.txt'], NO_FLAGS);
 
     expect(seen).toEqual([]);
   });
@@ -1677,6 +1865,24 @@ describe('checkMail — mail run quietly, for the new-mail notice', () => {
     });
 
     expect(await checkMail(env, watchedAt(2))).toEqual({ lines: [], watch: watchedAt(2) });
+  });
+
+  it('says nothing of a message above the mark that has already been read', async () => {
+    const { env } = mailEnv({
+      tree: installed(),
+      answers: inboxOf(message({ read: true }), message({ number: 3, read: true })),
+    });
+
+    expect(await checkMail(env, watchedAt(1))).toEqual({ lines: [], watch: watchedAt(3) });
+  });
+
+  it('announces an unread message above the mark beside one already read', async () => {
+    const { env } = mailEnv({
+      tree: installed(),
+      answers: inboxOf(message({ number: 3 }), message({ number: 4, read: true })),
+    });
+
+    expect(await checkMail(env, watchedAt(2))).toEqual({ lines: [NOTICE], watch: watchedAt(4) });
   });
 
   it('keeps the mark where it was when deletes leave the inbox lower', async () => {
@@ -1799,7 +2005,7 @@ describe('mail from a script', () => {
     const listed = await scriptOn(env).mail();
 
     expect([...listed]).toEqual([
-      'N    1  noreply@emailit.io      Oct 15 09:12  Welcome to emailit.io',
+      'N    1  noreply@emailit.io  Oct 15 09:12  Welcome to emailit.io',
     ]);
     expect(listed.exitCode).toBe(0);
   });
@@ -1947,7 +2153,7 @@ describe('mail on a shell with no terminal behind it', () => {
   it('deletes typed at the prompt, which asks nothing', async () => {
     const { env, deleted } = mailEnv({ sessionKind: 'nc' });
 
-    await mail.execute(env, ['delete', '2'], NO_FLAGS);
+    await mail.execute(env, ['delete', '1'], NO_FLAGS);
 
     expect(deleted).toHaveLength(1);
   });
@@ -1962,7 +2168,7 @@ describe('mail on a shell with no terminal behind it', () => {
 describe('mail — what the manual promises', () => {
   it('names the forms the usage line names', () => {
     expect(mail.manual?.synopsis).toBe(
-      'mail [read <n>] | send <to> <subject> [-A <file>] | reply <n> [-A <file>] | delete <n> | save <n> [path] | passwd | login | logout',
+      'mail [read <n>] | send <to> <subject> [-A <file>] | reply <n> [-A <file>] | delete <n>... | save <n> [path] | passwd | login | logout',
     );
   });
 
@@ -2013,7 +2219,22 @@ describe('mail — what the manual promises', () => {
         'bounces included',
     );
     expect(description).toContain('replying does not mark it read');
-    expect(description).toContain('its number is never used again');
+    expect(description).toContain('A deleted number is never used again');
+  });
+
+  it('says delete takes numbers and ranges, and deletes nothing for one that names none', () => {
+    const description = mail.manual?.description ?? '';
+
+    expect(description).toContain('by number or by range (delete 3 5 10-12)');
+    expect(description).toContain('If a number or a range names no message, nothing is deleted');
+  });
+
+  it("dates mail in the player's own time, and says what save wrote", () => {
+    const description = mail.manual?.description ?? '';
+
+    expect(description).toContain('when it was delivered (in your own time');
+    expect(description).not.toContain('UTC');
+    expect(description).toContain('says the path, the lines and the bytes it wrote');
   });
 
   it('says what works from a script, and how a script sends', () => {
@@ -2130,7 +2351,8 @@ describe('mail read and mail save — the file a message carries', () => {
 
     const result = await mail.execute(env, ['save', '3'], NO_FLAGS);
 
-    expect(result).toEqual({ kind: 'sync', lines: [], exitCode: 0 });
+    expect(linesOf(result, 'text')).toEqual([`"IMG_0412.jpg" 1/${PHOTO.length}`]);
+    expect(exitCodeOf(result)).toBe(0);
     // A file that was not there is written as new, so a later rm takes it away for good.
     expect(writtenAsNew).toEqual([true]);
     expect(readAs(treeAfter(), 'user', '/home/alice/IMG_0412.jpg')).toEqual({
@@ -2142,9 +2364,24 @@ describe('mail read and mail save — the file a message carries', () => {
   it('saves into a directory the path names, under its own name', async () => {
     const { env, treeAfter } = savingEnv();
 
-    await mail.execute(env, ['save', '3', '/tmp'], NO_FLAGS);
+    const result = await mail.execute(env, ['save', '3', '/tmp'], NO_FLAGS);
 
     expect(readAs(treeAfter(), 'user', '/tmp/IMG_0412.jpg')).toEqual({ ok: true, content: PHOTO });
+    expect(linesOf(result, 'text')).toEqual([`"/tmp/IMG_0412.jpg" 1/${PHOTO.length}`]);
+  });
+
+  it.each([
+    ['lines that each end', 'one\ntwo\nthree\n', '"notes.txt" 3/14'],
+    ['a last line with no newline', 'one\ntwo', '"notes.txt" 2/7'],
+    ['a blank line', 'one\n\nthree\n', '"notes.txt" 3/11'],
+    ['nothing', '', '"notes.txt" 0/0'],
+  ])('counts the lines and bytes of a file of %s', async (_label, content, said) => {
+    const text = opened({ number: 3, attachment: { name: 'notes.txt', content } });
+    const { env } = savingEnv({ ok: true, message: text });
+
+    const result = await mail.execute(env, ['save', '3', 'notes.txt'], NO_FLAGS);
+
+    expect(linesOf(result, 'text')).toEqual([said]);
   });
 
   it('saves to a file the path names, overwriting what was there', async () => {

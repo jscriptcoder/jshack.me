@@ -360,6 +360,7 @@ export const mockCommandEnv = (overrides: Partial<CommandEnv> = {}): CommandEnv 
   hostname: 'workstation',
   workstationName: 'workstation',
   now: () => asEpochMs(0),
+  timeZone: 'UTC',
   fs: mockFsViewFromTree(buildDirectory({})),
   network: mockNetworkView(),
   output: mockOutputSink(),

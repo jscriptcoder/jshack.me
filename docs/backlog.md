@@ -89,7 +89,7 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     wrong; say it cannot run, or let `--open` work with the passphrase.
   - **Board rerolls are free.** Accept-then-drop refills the board at once, so a player can fish
     for the best pay (§600 to §5,900 seen). Each accept also mails a briefing, so rerolling left
-    80 mails, and `mail delete` takes one number.
+    80 mails (`mail delete` now takes ranges).
   - **The current contract forgets the job.** Once accepted, the board shows client — target —
     pay but no longer what the job is (the address stays hidden on purpose; the job line need not).
   - **Coins have nothing to buy.** The run earned §25,400; the only spend is the §25 fare (see the
@@ -108,11 +108,6 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   - `hydra <host> snmp` says "attacking the store's own password" (the redis wording; it is a
     community string).
   - ftp `help` says "Commands may be abbreviated" but `ge` is rejected (and `dir` is unknown).
-  - "You have new mail." printed on leaving mysql after the only new mail had been read.
-  - Mail dates are UTC while the top-bar clock is local; a long sender
-    (`pinecrest-it@emailit.io`) pushes the date column out of line.
-  - `mail save` prints nothing; saved attachments, ftp `get` files and `echo > file` all land
-    with the execute bit (`-rwx------`).
   - A contract gateway's prompt says `root@ap-gw`, while a scan from inside names it
     `<stem>-gw`.
   - Two clients' targets named "Draycott …" both had a `draycott-files` box.

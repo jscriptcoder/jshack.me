@@ -104,8 +104,9 @@ import {
  *  holes and white-hat reasons) went 99 B past the ceiling, which rose 200; then `COUNT(*)` at
  *  the mysql prompt and the reworded restore and forensics pitches went 208 B past the ceiling,
  *  which rose 400; then bare numbers, double quotes and comparisons at the mysql prompt went
- *  62 B past the ceiling, which rose 200. */
-const BUNDLE_CEILING_BYTES = 313_975;
+ *  62 B past the ceiling, which rose 200; then mail's range deletes, local dates, fitted
+ *  sender column and save report went 591 B past the ceiling, which rose 800. */
+const BUNDLE_CEILING_BYTES = 314_775;
 
 /** About a tenth of that before world content, so a loaded machine's noise cannot fail
  *  the check while a content change that makes boxes ten times dearer still does. */

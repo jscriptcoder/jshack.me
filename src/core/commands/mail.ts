@@ -45,7 +45,7 @@ import { basename, resolveAbsPath } from '../filesystem/path.js';
 import { resolveWriteTarget } from '../filesystem/writeTarget.js';
 
 const SYNOPSIS =
-  'mail [read <n>] | send <to> <subject> [-A <file>] | reply <n> [-A <file>] | delete <n> | ' +
+  'mail [read <n>] | send <to> <subject> [-A <file>] | reply <n> [-A <file>] | delete <n>... | ' +
   'save <n> [path] | passwd | login | logout';
 const USAGE = `mail: usage: ${SYNOPSIS}`;
 
@@ -56,8 +56,9 @@ const UNREACHABLE = 'mail: cannot reach emailit.io';
 /** The widest a line of the list may be. */
 const LIST_WIDTH = 80;
 
-/** How wide the sender's column is. A longer address pushes the date along. */
-const SENDER_WIDTH = 22;
+/** The widest the sender's column grows: a longer address is cut to fit, so every date in
+ *  a list starts in the same column. */
+const SENDER_LIMIT = 30;
 
 /** The longest subject and body a message may have, counted as a reader counts them. */
 const SUBJECT_LIMIT = 80;
@@ -66,8 +67,6 @@ const BODY_LIMIT = 4000;
 /** The largest file a message may carry. Small on purpose: a file worth mailing in the game
  *  need only look binary, and every attachment is laid whole into emailit.io's root view. */
 const ATTACHMENT_LIMIT = 8000;
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const refusal = (message: string): CommandResult => ({
   kind: 'sync',
@@ -112,28 +111,80 @@ const savedLogin = (
   return { refused: 'mail: ~/.mailrc has no login' };
 };
 
-/** When a message was delivered, as the list shows it: `Oct 15 09:12`, in UTC like
- *  every log in the world. */
-const listDate = (deliveredAt: string): string => {
-  const delivered = new Date(deliveredAt);
-  const day = String(delivered.getUTCDate()).padStart(2, ' ');
-  const hours = String(delivered.getUTCHours()).padStart(2, '0');
-  const minutes = String(delivered.getUTCMinutes()).padStart(2, '0');
-  return `${MONTHS[delivered.getUTCMonth()]} ${day} ${hours}:${minutes}`;
+/** When a message was delivered, read off a clock in the player's own time zone. */
+type Delivered = {
+  readonly weekday: string;
+  readonly day: string;
+  readonly month: string;
+  readonly year: string;
+  readonly hours: string;
+  readonly minutes: string;
+  readonly seconds: string;
+  /** How far that clock runs ahead of UTC, as a header writes it: `+0200`, `-0400`. */
+  readonly offset: string;
 };
 
-/** One message as a line of the list: `N` while unread, its number, the sender, the
- *  date and the subject, cut to the width of the list. */
-const listLine = ({ number, sender, subject, deliveredAt, read }: InboxMessage): string =>
-  [
-    read ? ' ' : 'N',
-    String(number).padStart(3, ' '),
-    sender.padEnd(SENDER_WIDTH, ' '),
-    listDate(deliveredAt),
-    subject,
-  ]
-    .join('  ')
-    .slice(0, LIST_WIDTH);
+const DELIVERED_FIELDS: Intl.DateTimeFormatOptions = {
+  weekday: 'short',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+  timeZoneName: 'longOffset',
+};
+
+/** A delivery time on the clock of `timeZone`, the zone the player's own clock keeps. */
+const deliveredIn = (deliveredAt: string, timeZone: string): Delivered => {
+  const parts = new Intl.DateTimeFormat('en-US', { ...DELIVERED_FIELDS, timeZone }).formatToParts(
+    new Date(deliveredAt),
+  );
+  const field = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  // `GMT+05:30`, `GMT-04:00`, and a bare `GMT` for UTC itself.
+  const offset = field('timeZoneName').replace('GMT', '').replace(':', '');
+  return {
+    weekday: field('weekday'),
+    day: field('day'),
+    month: field('month'),
+    year: field('year'),
+    hours: field('hour'),
+    minutes: field('minute'),
+    seconds: field('second'),
+    offset: offset === '' ? '+0000' : offset,
+  };
+};
+
+/** When a message was delivered, as the list shows it: `Oct 15 09:12`, in the player's own
+ *  time, as the clock on screen keeps it. */
+const listDate = (deliveredAt: string, timeZone: string): string => {
+  const { month, day, hours, minutes } = deliveredIn(deliveredAt, timeZone);
+  return `${month} ${day.replace(/^0/, ' ')} ${hours}:${minutes}`;
+};
+
+/** A sender as its column holds it: whole up to the column's limit, cut with an ellipsis past it. */
+const fittedSender = (sender: string): string =>
+  sender.length > SENDER_LIMIT ? `${sender.slice(0, SENDER_LIMIT - 1)}\u2026` : sender;
+
+/** The list, one message to a line: `N` while unread, its number, the sender, the date and
+ *  the subject, cut to the width of the list. The sender's column is as wide as the
+ *  longest sender listed needs. */
+const listLines = (messages: readonly InboxMessage[], timeZone: string): readonly string[] => {
+  const width = Math.max(...messages.map(({ sender }) => fittedSender(sender).length));
+  return messages.map(({ number, sender, subject, deliveredAt, read }) =>
+    [
+      read ? ' ' : 'N',
+      String(number).padStart(3, ' '),
+      fittedSender(sender).padEnd(width, ' '),
+      listDate(deliveredAt, timeZone),
+      subject,
+    ]
+      .join('  ')
+      .slice(0, LIST_WIDTH),
+  );
+};
 
 type Saved = { readonly address: string; readonly login: MailLogin };
 
@@ -146,9 +197,14 @@ const unanswered = (saved: Saved, error: Exclude<InboxResult, { ok: true }>['err
   return refusal(UNREACHABLE);
 };
 
-/** A message's `Date:` header: `Thu, 15 Oct 2026 09:12:03 +0000`, in UTC. */
-const headerDate = (deliveredAt: string): string =>
-  new Date(deliveredAt).toUTCString().replace(/GMT$/, '+0000');
+/** A message's `Date:` header: `Thu, 15 Oct 2026 11:12:03 +0200`, in the player's own time. */
+const headerDate = (deliveredAt: string, timeZone: string): string => {
+  const { weekday, day, month, year, hours, minutes, seconds, offset } = deliveredIn(
+    deliveredAt,
+    timeZone,
+  );
+  return `${weekday}, ${day} ${month} ${year} ${hours}:${minutes}:${seconds} ${offset}`;
+};
 
 /** The lines of a body as written. A body ends with its last line's newline, which is no
  *  line of its own. */
@@ -157,10 +213,14 @@ const bodyLines = (body: string): readonly string[] =>
 
 /** A message as `read` prints it: its headers, a blank line, then the body as written, and
  *  below it the file it carries, by name and size, which `save` writes out. */
-const messageLines = (address: string, message: MailMessage): readonly string[] => [
+const messageLines = (
+  address: string,
+  message: MailMessage,
+  timeZone: string,
+): readonly string[] => [
   `From: ${message.sender}`,
   `To: ${address}`,
-  `Date: ${headerDate(message.deliveredAt)}`,
+  `Date: ${headerDate(message.deliveredAt, timeZone)}`,
   `Subject: ${message.subject}`,
   '',
   ...bodyLines(message.body),
@@ -185,7 +245,9 @@ const list = async (env: CommandEnv, saved: Saved): Promise<CommandResult> => {
   if (!inbox.ok) return unanswered(saved, inbox.error);
   env.mailSeen(saved.address, highestIn(inbox.messages));
   return said(
-    inbox.messages.length === 0 ? [`No mail for ${saved.address}`] : inbox.messages.map(listLine),
+    inbox.messages.length === 0
+      ? [`No mail for ${saved.address}`]
+      : listLines(inbox.messages, env.timeZone),
   );
 };
 
@@ -197,18 +259,50 @@ const unnumbered = (
   error: Exclude<MessageResult, { ok: true }>['error'],
 ) => (error === 'no_message' ? refusal(`mail: no message ${number}`) : unanswered(saved, error));
 
-/** Delete a message, for everyone who holds the password. Nothing is marked read, and its
- *  number is never given to another message. */
-const remove = async (env: CommandEnv, saved: Saved, number: number): Promise<CommandResult> => {
-  const deleted = await env.mail.delete(saved.login, number);
-  if (!deleted.ok) return unnumbered(saved, number, deleted.error);
+/** What `delete` was given to take: one message number, or a range of them, low to high. */
+type Picked = { readonly typed: string; readonly from: number; readonly to: number };
+
+/** A message number, or two joined by a dash, written the way the list writes them. */
+const PICK = /^([1-9][0-9]*)(?:-([1-9][0-9]*))?$/;
+
+/** What a word typed after `delete` picks, or null when it picks nothing a list could show. */
+const pickedBy = (typed: string): Picked | null => {
+  const [, first, last] = PICK.exec(typed) ?? [];
+  if (first === undefined) return null;
+  const from = Number(first);
+  const to = last === undefined ? from : Number(last);
+  return from <= to ? { typed, from, to } : null;
+};
+
+const holds = ({ from, to }: Picked, number: number): boolean => number >= from && number <= to;
+
+/** Delete messages, for everyone who holds the password. Every number is checked against
+ *  the inbox before any is deleted, so a word that picks no message deletes nothing; a
+ *  range takes the messages it holds, the numbers gone before it left as gaps. Nothing is
+ *  marked read, and a number is never given to another message. */
+const remove = async (
+  env: CommandEnv,
+  saved: Saved,
+  picks: readonly Picked[],
+): Promise<CommandResult> => {
+  const inbox = await env.mail.inbox(saved.login);
+  if (!inbox.ok) return unanswered(saved, inbox.error);
+  const numbers = inbox.messages.map(({ number }) => number);
+  const empty = picks.find((pick) => !numbers.some((number) => holds(pick, number)));
+  if (empty !== undefined) return refusal(`mail: no message ${empty.typed}`);
+  for (const number of numbers.filter((held) => picks.some((pick) => holds(pick, held)))) {
+    const deleted = await env.mail.delete(saved.login, number);
+    if (!deleted.ok) return unnumbered(saved, number, deleted.error);
+  }
   return said([]);
 };
 
 const read = async (env: CommandEnv, saved: Saved, number: number): Promise<CommandResult> => {
   const opened = await env.mail.read(saved.login, number, { mark: true });
   if (!opened.ok) return unnumbered(saved, number, opened.error);
-  return said(messageLines(saved.address, opened.message));
+  // A message read is no longer news: the notice need not announce it, or anything older.
+  env.mailSeen(saved.address, number);
+  return said(messageLines(saved.address, opened.message, env.timeZone));
 };
 
 /** Why a file cannot be written, as a redirect says it. */
@@ -245,7 +339,9 @@ const save = async (
     isNew: target.isNew,
   });
   if (!written.ok) return refusal(`mail: ${typed}: ${PATCH_ERROR_REASON[written.error]}`);
-  return said([]);
+  const lines = attachment.content === '' ? 0 : bodyLines(attachment.content).length;
+  const shown = named ? `${typed}/${attachment.name}` : typed;
+  return said([`"${shown}" ${lines}/${attachment.content.length}`]);
 };
 
 /** How many messages of an inbox nobody has read yet, as login announces them. */
@@ -604,10 +700,10 @@ export const checkMail = async (
   }
   if (!inbox.ok) return quiet;
 
-  const mark = watch.marks.get(saved.address);
+  // An address not watched yet has seen nothing, so any unread message is news.
+  const mark = watch.marks.get(saved.address) ?? 0;
   const highest = highestIn(inbox.messages);
-  const arrived =
-    mark === undefined ? inbox.messages.some((message) => !message.read) : highest > mark;
+  const arrived = inbox.messages.some((message) => message.number > mark && !message.read);
   return {
     lines: arrived ? [{ kind: 'text', content: 'You have new mail.' }] : [],
     watch: markSeen(watch, saved.address, highest),
@@ -626,7 +722,8 @@ const execute: Command['execute'] = async (env, args, flags) => {
   if (args.length === 1 && subcommand === 'passwd') return passwd(env);
   if (subcommand === 'send' || subcommand === 'reply') return write(env, subcommand, rest, attach);
   const numbered =
-    ((subcommand === 'read' || subcommand === 'delete') && rest.length === 1) ||
+    (subcommand === 'read' && rest.length === 1) ||
+    (subcommand === 'delete' && rest.length > 0) ||
     (subcommand === 'save' && (rest.length === 1 || rest.length === 2));
   if (args.length > 0 && !numbered) return refusal(USAGE);
 
@@ -634,17 +731,21 @@ const execute: Command['execute'] = async (env, args, flags) => {
   // one would mend neither the file nor the number.
   const saved = savedLogin(env);
   if ('refused' in saved) return refusal(saved.refused);
-  const typed = rest[0];
-  if (typed !== undefined && !MESSAGE_NUMBER.test(typed)) {
-    return refusal(`mail: no message ${typed}`);
-  }
+  // delete takes several numbers and ranges; read and save take one number, then a path.
+  const deleting = subcommand === 'delete';
+  const typed = deleting ? rest : rest.slice(0, 1);
+  const unpicked = typed.find((word) =>
+    deleting ? pickedBy(word) === null : !MESSAGE_NUMBER.test(word),
+  );
+  if (unpicked !== undefined) return refusal(`mail: no message ${unpicked}`);
   if (vantageOf(env.session, env.network) === null) return refusal(UNREACHABLE);
 
-  if (typed === undefined) return list(env, saved);
-  if (subcommand === 'save') return save(env, saved, Number(typed), rest[1]);
-  return subcommand === 'delete'
-    ? remove(env, saved, Number(typed))
-    : read(env, saved, Number(typed));
+  const number = Number(rest[0]);
+  if (subcommand === undefined) return list(env, saved);
+  if (subcommand === 'save') return save(env, saved, number, rest[1]);
+  const picks = typed.flatMap((word) => pickedBy(word) ?? []);
+  if (deleting) return remove(env, saved, picks);
+  return read(env, saved, number);
 };
 
 export const mail: Command = {
@@ -674,7 +775,8 @@ export const mail: Command = {
       'login. mail uses the ~/.mailrc of the user you are, on the box you are on, so ' +
       'another box or another user has its own, and whoever can read that file can read the ' +
       'mail. With no command, mail lists the inbox oldest first, one message to a line: N ' +
-      'while it is unread, its number, the sender, when it was delivered (UTC) and the ' +
+      'while it is unread, its number, the sender, when it was delivered (in your own time, as ' +
+      'the clock on screen shows it) and the ' +
       'subject. A message keeps its number until it is deleted. read prints one message, ' +
       'its headers and then its body, and marks it read for everyone who holds the ' +
       'password. send writes a message in nano to an address at emailit.io (a handle alone ' +
@@ -685,13 +787,16 @@ export const mail: Command = {
       'it read. A message sent to a mailbox nobody holds, or to one that is full, bounces ' +
       'when it is sent, and the draft is lost: there is no Sent folder. A subject may be 80 ' +
       'characters, a body 4,000, and you may send 20 messages an hour, bounces included. ' +
-      'delete removes a message for everyone who holds the password; its number is never ' +
-      'used again. send and reply take -A and a file to carry that file with the message, ' +
+      'delete removes messages for everyone who holds the password, by number or by range ' +
+      '(delete 3 5 10-12); a range takes the messages it holds. If a number or a range ' +
+      'names no message, nothing is deleted. A deleted number is never used again. ' +
+      'send and reply take -A and a file to carry that file with the message, ' +
       'one file to a message, up to 8,000 bytes, read from the box you are on as the user ' +
       'you are; it goes under its own name, never its path. read ends a message that carries ' +
       'a file with its name and size, and save writes the file a message carries where you ' +
       'stand, under its own name, or to the path that follows the number: into a directory, ' +
-      'or over a file. save does not mark the message read, and a reply does not carry the ' +
+      'or over a file, and says the path, the lines and the bytes it wrote. save does not ' +
+      'mark the message read, and a reply does not carry the ' +
       'file it answers. logout deletes ~/.mailrc. The password is checked every time, so once it ' +
       'is changed a saved login fails until it is saved again. passwd asks for the old ' +
       'password and the new one twice, changes it at emailit.io and saves the new one to ' +
@@ -699,7 +804,8 @@ export const mail: Command = {
       'it was saved. Too many wrong passwords in a minute and every login is refused until ' +
       'the minute is up. While the terminal is on screen it checks for new mail every ' +
       'minute, as the user you are on the box you are on, and only where mail itself would ' +
-      'work; when a message has arrived it says "You have new mail." at the prompt. If the ' +
+      'work; when a message has arrived that nobody has read it says "You have new mail." ' +
+      'at the prompt, unless you list or read it first. If the ' +
       'saved login no longer works, it says once that the login failed, and stops asking ' +
       'with it until ~/.mailrc changes. emailit.io is reached over the network the box is ' +
       'on, as curl would reach it. From a script the list, read and delete work as typed, ' +

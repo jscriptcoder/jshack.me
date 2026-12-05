@@ -13,10 +13,7 @@ import {
 import { generateIdentity } from '../core/identity/identity.js';
 import { computeWorkstationId } from '../core/identity/workstation.js';
 import { verifySignedRequest } from '../core/signedRequest/verify.js';
-import {
-  defaultDirectoryPermissions,
-  defaultFilePermissions,
-} from '../core/filesystem/defaultPermissions.js';
+import { defaultDirectoryPermissions } from '../core/filesystem/defaultPermissions.js';
 import { contentHash } from '../core/patches/contentHash.js';
 import { MAX_SIGNED_PAYLOAD } from '../core/signedRequest/types.js';
 import { asAbsPath, asMachineId, type UserType } from '../core/types.js';
@@ -145,15 +142,16 @@ describe('createPatchApi.write and remove', () => {
       content: 'hello',
       owner: 'alice',
       node_type: 'file',
-      permissions: defaultFilePermissions('user'),
+      // No execute bit for anyone: a file written is not a program until chmod says so.
+      permissions: { read: ['root', 'user'], write: ['root', 'user'], execute: [] },
     });
     // Overwrite must omit is_new so the server preserves the row's stored flag.
     expect(Object.keys(verified.payload as object)).not.toContain('is_new');
   });
 
   it('write sends caller-provided permissions instead of the tier default', async () => {
-    // `apt install` installs world-executable binaries; the default file perms
-    // are root-only-executable, so the caller must be able to override them.
+    // `apt install` installs world-executable binaries; a new file's default
+    // carries no execute bit, so the caller must be able to override it.
     const fetchSpy = vi.fn(async () => jsonResponse(200, { ok: true }));
     const deps = makeDeps(fetchSpy as unknown as typeof fetch);
     const worldExecutable = {
