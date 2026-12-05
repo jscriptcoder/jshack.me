@@ -170,6 +170,13 @@ const contentAt = (tree: Directory | null, path: string): string | null => {
   return node?.kind === 'file' ? node.content : null;
 };
 
+/** Whether a cross-player FS response carries none of a file's bytes. A tier that may list a
+ *  directory but not read a file in it is served the name with no content, as a real `ls`
+ *  shows it; one that may not enter the directory is served nothing there at all. Either way
+ *  it reads no secret. */
+const servesNoBytesAt = (tree: Directory | null, path: string): boolean =>
+  (contentAt(tree, path) ?? '') === '';
+
 /** Read a mission box's tree as the caller's active session tier sees it, through the real
  *  cross-player FS endpoint — which is where the server lays the key onto the key box. */
 const readBoxTree = async (
@@ -412,8 +419,8 @@ const main = async () => {
   await seedSession(guestOp, hydraKeyBox, missionEssid(HYDRA_NUMBER), 'guest');
   const asGuest = await readBoxTree(guestOp, hydraKeyBox);
   check(
-    'a guest shell on the key box is served no key',
-    contentAt(asGuest, hydraKeyPath) === null,
+    'a guest shell on the key box is served none of the key',
+    servesNoBytesAt(asGuest, hydraKeyPath),
     `guest saw ${String(contentAt(asGuest, hydraKeyPath))}`,
   );
   const removed = await post(PATCHES, signRequest(owner, 'removePatch', {
@@ -581,12 +588,12 @@ const main = async () => {
   await seedSession(guestOp, gpgKeyBox, missionEssid(GPG_NUMBER), 'guest');
   const gpgAsGuest = await readBoxTree(guestOp, gpgKeyBox);
   check(
-    'a guest is served neither the sealed key nor the history, and may read the program',
-    contentAt(gpgAsGuest, sealedPath) === null &&
-      contentAt(gpgAsGuest, '/root/.bash_history') === null &&
-      contentAt(gpgAsGuest, programPath) !== null,
-    `guest sealed ${contentAt(gpgAsGuest, sealedPath) !== null}, ` +
-      `history ${contentAt(gpgAsGuest, '/root/.bash_history') !== null}, ` +
+    'a guest is served none of the sealed key or the history, and may read the program',
+    servesNoBytesAt(gpgAsGuest, sealedPath) &&
+      servesNoBytesAt(gpgAsGuest, '/root/.bash_history') &&
+      (contentAt(gpgAsGuest, programPath) ?? '').includes(shownPassphrase ?? '-'),
+    `guest sealed ${JSON.stringify(contentAt(gpgAsGuest, sealedPath))}, ` +
+      `history ${JSON.stringify(contentAt(gpgAsGuest, '/root/.bash_history'))}, ` +
       `program ${contentAt(gpgAsGuest, programPath) !== null}`,
   );
   const sealedRemoved = await post(PATCHES, signRequest(owner, 'removePatch', {

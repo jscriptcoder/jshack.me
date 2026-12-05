@@ -36,6 +36,7 @@ import { whiteHatWord } from '../missions/whiteHatLogin.js';
 import {
   missionRecords,
   missionSetting,
+  rowsAddedSince,
   type RecordSetting,
   type RecordTarget,
 } from '../missions/missionRecords.js';
@@ -575,6 +576,14 @@ const restoreDatabaseLines = (
 /** What a briefing calls the machine inside that keeps the records to restore. */
 const RECORDS_MACHINE = 'machine with their records';
 
+/** That rows were added after the backup and stay, said by `subject`, or nothing where the
+ *  changed row is the table's last and none were: the briefing must not send a player hunting
+ *  for rows that are not there. */
+const addedSinceLines = (missionNumber: number, subject: string): readonly string[] =>
+  rowsAddedSince(missionNumber) > 0
+    ? [`${subject} added records since the backup. Those stay as they are.`]
+    : [];
+
 /** A restore-the-record job's briefing past its opening: the records someone changed one of, in
  *  the wipe job's words, the backup it can be put back from and the rows added since, then the
  *  logins, or null when the words cannot be given. Comparing the table with the backup is the
@@ -593,7 +602,7 @@ const restoreLines = (
   return [
     `Someone got into their records of ${WIPE_DESCRIPTIONS[missionSetting(missionNumber)]} and changed one.`,
     'Their backup from before it happened is on the machine. Put that record back as it was.',
-    'They have added records since the backup. Those stay as they are.',
+    ...addedSinceLines(missionNumber, 'They have'),
     '',
     ...logins,
     ...database,
@@ -649,7 +658,7 @@ const incidentDamage = (
       lines: [
         `From there they got into the customer's records of ${WIPE_DESCRIPTIONS[missionSetting(missionNumber)]}, and changed one.`,
         'The backup from before it happened is on the machine inside. Put that record back as it was.',
-        'The customer has added records since the backup. Those stay as they are.',
+        ...addedSinceLines(missionNumber, 'The customer has'),
       ],
       noun: RECORDS_MACHINE,
       leaked: false,

@@ -10,7 +10,12 @@ import {
   type IncidentFinal,
   type MissionKind,
 } from './missionShape.js';
-import { missionAction, missionSetting, type RecordSetting } from './missionRecords.js';
+import {
+  missionAction,
+  missionRecords,
+  missionSetting,
+  type RecordSetting,
+} from './missionRecords.js';
 import { missionFileItem } from './missionFileItem.js';
 import { portforwardJob } from './portforwardJob.js';
 import { closeDoorJob } from './closeDoorJob.js';
@@ -769,6 +774,22 @@ describe('missionTerms', () => {
     });
   });
 
+  describe("a forensics job's pitch", () => {
+    // The briefing opens on the break-in and asks who did it, so a pitch that asks as well says
+    // it twice in three lines.
+    it('says what the customer saw or fears, and leaves asking who to the briefing', () => {
+      const pitches = new Set(
+        widerJobsOf('forensics').map((missionNumber) => missionTerms(missionNumber).pitch),
+      );
+
+      expect(pitches.size).toBe(21);
+      for (const pitch of pitches) {
+        expect(pitch).not.toMatch(/^some(one|body)\b/i);
+        expect(pitch).not.toMatch(/\bwho\b|\bnamed?\b|identif/i);
+      }
+    });
+  });
+
   describe('a destroy job', () => {
     const DESTROY_NUMBERS = widerJobsOf('destroy');
     const SINGLE_HOP_DESTROY_NUMBERS = DESTROY_NUMBERS.filter(
@@ -1029,6 +1050,22 @@ describe('missionTerms', () => {
         expect(pitch).toMatch(/our customer/i);
         expect(otherPitches.has(pitch), pitch).toBe(false);
         expect(KEY_JOB_PITCHES.has(pitch), pitch).toBe(false);
+      }
+    });
+
+    // The briefing's next line is that someone got into the records and changed one, so a pitch
+    // saying so as well reads the same thing twice in a row.
+    it('pitches from the customer side, leaving who changed the record to the briefing', () => {
+      for (const missionNumber of RESTORE_NUMBERS) {
+        expect(missionTerms(missionNumber).pitch).not.toMatch(/\bsome(one|body)\b/i);
+      }
+    });
+
+    // Finding the table is part of the job, so the briefing names none, its pitch included.
+    it('names no table the records are kept in', () => {
+      for (const missionNumber of RESTORE_NUMBERS) {
+        const { table } = missionRecords(missionNumber).target;
+        expect(missionTerms(missionNumber).pitch).not.toMatch(new RegExp(`\\b${table}\\b`, 'i'));
       }
     });
 

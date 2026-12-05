@@ -113,6 +113,14 @@ type Statement =
       readonly where: readonly WhereCondition[];
     }
   | {
+      readonly kind: 'count';
+      readonly table: string;
+      /** `COUNT(*)` as the player typed it, which is what the real client heads the
+       *  column with. */
+      readonly expression: string;
+      readonly where: readonly WhereCondition[];
+    }
+  | {
       readonly kind: 'write';
       readonly verb: 'UPDATE';
       readonly table: string;
@@ -168,6 +176,20 @@ const parseDescribe = (statement: string): Statement | null => {
   return match === null ? null : { kind: 'describe', table: match[1] };
 };
 
+/** The one function this instance computes: a bare count of the matching rows. Its
+ *  parenthesis follows the name directly, as real MySQL requires of a built-in. */
+const COUNT_ALL = /^COUNT\(\s*\*\s*\)$/i;
+
+const FUNCTION_CALL = /\w\s*\(/;
+
+/** Whether a SELECT's field list calls a function other than a bare `COUNT(*)`. Left to the
+ *  field list, `MAX(amount)` would be refused as an unknown column, sending the player
+ *  hunting for a column that was never the problem. */
+const callsUnsupportedFunction = (statement: string): boolean => {
+  const fields = statement.match(/^SELECT\s+(.+?)\s+FROM\s/i)?.[1]?.trim();
+  return fields !== undefined && !COUNT_ALL.test(fields) && FUNCTION_CALL.test(fields);
+};
+
 const parseSelect = (statement: string): Statement | null => {
   const match = statement.match(/^SELECT\s+(.+?)\s+FROM\s+(\w+)(?:\s+WHERE\s+(.+))?$/i);
   if (match === null) return null;
@@ -176,6 +198,9 @@ const parseSelect = (statement: string): Statement | null => {
   if (where === null) return null;
 
   const requested = match[1].trim();
+  if (COUNT_ALL.test(requested)) {
+    return { kind: 'count', table: match[2], expression: requested, where };
+  }
   const columns = requested === '*' ? '*' : requested.split(/\s*,\s*/).map((name) => name.trim());
 
   return { kind: 'select', table: match[2], columns, where };
@@ -214,6 +239,7 @@ const parseDropTable = (statement: string): Statement | null => {
 };
 
 const parseStatement = (statement: string): ParseOutcome => {
+  if (callsUnsupportedFunction(statement)) return { ok: false, message: UNSUPPORTED };
   const parsers = [
     parseShowTables,
     parseDescribe,
@@ -401,6 +427,19 @@ const select = (table: MysqlTable, statement: Statement & { kind: 'select' }): S
   ]);
 };
 
+/** One row holding how many rows matched: a number, so right-aligned, and a zero rather
+ *  than an empty set when none did, as the real client prints it. */
+const count = (table: MysqlTable, statement: Statement & { kind: 'count' }): StatementResult => {
+  const unknownInWhere = firstUnknownColumn(
+    statement.where.map((condition) => condition.column),
+    table.columns,
+  );
+  if (unknownInWhere !== undefined) return unknownColumn(unknownInWhere, 'where clause');
+
+  const matched = table.rows.filter((row) => matchesWhere(row, statement.where)).length;
+  return succeeded([...asciiTable([statement.expression], [[`${matched}`]], [true]), countLine(1)]);
+};
+
 /**
  * How this door spells a permission refusal, whatever earned it.
  *
@@ -461,7 +500,7 @@ const credentialsTable = (database: MysqlDatabase): MysqlTable => ({
 
 const readCredentials = (
   request: StatementRequest,
-  statement: Extract<Statement, { readonly kind: 'describe' | 'select' }>,
+  statement: Extract<Statement, { readonly kind: 'describe' | 'select' | 'count' }>,
 ): StatementResult => {
   const table = credentialsTable(request.database);
   if (statement.kind === 'describe') return describe(table);
@@ -470,7 +509,7 @@ const readCredentials = (
   if (!CREDENTIALS_READERS.includes(request.userType)) {
     return deny(request, 'SELECT', statement.table);
   }
-  return select(table, statement);
+  return statement.kind === 'count' ? count(table, statement) : select(table, statement);
 };
 
 /**
@@ -637,7 +676,8 @@ const execute = (request: StatementRequest, statement: Statement): StatementResu
   const table = resolved === undefined ? undefined : request.database.tables[resolved];
   if (table === undefined) return unknownTable(request.database, statement.table);
 
-  return statement.kind === 'describe' ? describe(table) : select(table, statement);
+  if (statement.kind === 'describe') return describe(table);
+  return statement.kind === 'count' ? count(table, statement) : select(table, statement);
 };
 
 export const runStatement = (request: StatementRequest): StatementResult => {
