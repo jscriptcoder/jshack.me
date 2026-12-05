@@ -92,7 +92,16 @@ export const normalizeStatement = (line: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/** `<>` is read as `!=`, its other spelling, so there is one name per comparison. */
+type Comparison = '=' | '!=' | '<' | '>' | '<=' | '>=';
+
 type WhereCondition = {
+  readonly column: string;
+  readonly comparison: Comparison;
+  readonly value: string;
+};
+
+type Assignment = {
   readonly column: string;
   readonly value: string;
 };
@@ -124,7 +133,7 @@ type Statement =
       readonly kind: 'write';
       readonly verb: 'UPDATE';
       readonly table: string;
-      readonly sets: readonly WhereCondition[];
+      readonly sets: readonly Assignment[];
       readonly where: readonly WhereCondition[];
     }
   | {
@@ -152,7 +161,21 @@ const SYNTAX_ERROR = 'ERROR 1064 (42000): You have an error in your SQL syntax';
 const UNSUPPORTED =
   'ERROR: Unsupported SQL syntax. This MySQL instance supports basic queries only.';
 
-const CONDITION = /^(\w+)\s*=\s*'([^']*)'\s*$/;
+/** A value as MySQL takes it: single-quoted, double-quoted, or a bare number. Each form
+ *  captures into its own group, so the three read back as one string. */
+const VALUE = String.raw`(?:'([^']*)'|"([^"]*)"|(-?\d+(?:\.\d+)?))`;
+
+const CONDITION = new RegExp(String.raw`^(\w+)\s*(<=|>=|<>|!=|=|<|>)\s*${VALUE}\s*$`);
+
+const ASSIGNMENT = new RegExp(String.raw`^(\w+)\s*=\s*${VALUE}\s*$`);
+
+const valueOf = (match: RegExpMatchArray, first: number): string =>
+  match[first] ?? match[first + 1] ?? match[first + 2] ?? '';
+
+// The assertion is safe: CONDITION admits only the six spellings, and `<>` is the one
+// that is not already a Comparison.
+const comparisonOf = (written: string): Comparison =>
+  written === '<>' ? '!=' : (written as Comparison);
 
 /** `[]` for no WHERE at all, `null` for one that is present and malformed — the
  *  caller has to tell those apart, since the second is a syntax error and the first
@@ -165,7 +188,11 @@ const parseWhere = (clause: string | undefined): readonly WhereCondition[] | nul
   const matched = matches.filter((match) => match !== null);
   if (matched.length !== matches.length) return null;
 
-  return matched.map((match) => ({ column: match[1], value: match[2] }));
+  return matched.map((match) => ({
+    column: match[1],
+    comparison: comparisonOf(match[2]),
+    value: valueOf(match, 3),
+  }));
 };
 
 const parseShowTables = (statement: string): Statement | null =>
@@ -206,8 +233,6 @@ const parseSelect = (statement: string): Statement | null => {
   return { kind: 'select', table: match[2], columns, where };
 };
 
-/** A SET assignment and a WHERE condition are the same production, `col = 'value'`,
- *  so one parser reads both — which is also why one type describes both. */
 const parseUpdate = (statement: string): Statement | null => {
   const match = statement.match(/^UPDATE\s+(\w+)\s+SET\s+(.+?)(?:\s+WHERE\s+(.+))?$/i);
   if (match === null) return null;
@@ -215,11 +240,14 @@ const parseUpdate = (statement: string): Statement | null => {
   const where = parseWhere(match[3]);
   if (where === null) return null;
 
-  const assignments = match[2].split(/\s*,\s*/).map((part) => part.trim().match(CONDITION));
+  const assignments = match[2].split(/\s*,\s*/).map((part) => part.trim().match(ASSIGNMENT));
   const matched = assignments.filter((assignment) => assignment !== null);
   if (matched.length !== assignments.length) return null;
 
-  const sets = matched.map((assignment) => ({ column: assignment[1], value: assignment[2] }));
+  const sets = matched.map((assignment) => ({
+    column: assignment[1],
+    value: valueOf(assignment, 2),
+  }));
   return { kind: 'write', verb: 'UPDATE', table: match[1], sets, where };
 };
 
@@ -384,12 +412,38 @@ const describe = (table: MysqlTable): StatementResult =>
     countLine(table.columns.length),
   ]);
 
+const NUMBER = /^-?\d+(?:\.\d+)?$/;
+
+/** Where the cell falls against the value: negative below, zero equal, positive above.
+ *  Two numbers compare as numbers, so 1000000 is above 7; anything else as text. */
+const ordering = (cell: string, value: string): number =>
+  NUMBER.test(cell) && NUMBER.test(value)
+    ? Number(cell) - Number(value)
+    : cell < value
+      ? -1
+      : cell > value
+        ? 1
+        : 0;
+
+const HOLDS: Readonly<Record<Comparison, (order: number) => boolean>> = {
+  '=': (order) => order === 0,
+  '!=': (order) => order !== 0,
+  '<': (order) => order < 0,
+  '>': (order) => order > 0,
+  '<=': (order) => order <= 0,
+  '>=': (order) => order >= 0,
+};
+
+/** A NULL cell is no value at all, so no comparison holds for it, `!=` included. */
 const matchesWhere = (row: MysqlRow, where: readonly WhereCondition[]): boolean =>
   where.every((condition) => {
     const key = Object.keys(row).find(
       (name) => name.toLowerCase() === condition.column.toLowerCase(),
     );
-    return key !== undefined && `${row[key]}` === condition.value;
+    if (key === undefined) return false;
+    const cell = row[key];
+    if (cell === null) return false;
+    return HOLDS[condition.comparison](ordering(`${cell}`, condition.value));
   });
 
 const select = (table: MysqlTable, statement: Statement & { kind: 'select' }): StatementResult => {
@@ -530,11 +584,16 @@ const WRITERS: Readonly<Record<WriteVerb, readonly UserType[]>> = {
   DROP: ['root'],
 };
 
-/** Legacy's two lines for a row verb, and its own separate constant for the drop —
- *  0.01 where everything else says 0.00. Legacy keeps them in two functions for
- *  exactly that reason, and one shared formatter would normalise the difference away. */
+/** A row verb's answer, with the drop keeping its own separate constant below — 0.01
+ *  where everything else says 0.00, as legacy printed it. One shared formatter would
+ *  normalise that difference away. */
+const affectedLine = (count: number): string =>
+  `Query OK, ${count} ${count === 1 ? 'row' : 'rows'} affected (0.00 sec)`;
+
+/** An UPDATE's two lines. A DELETE prints only the first, as real MySQL does: a row it
+ *  matched is a row it removed, so there is no "matched but unchanged" to report. */
 const mutationLines = (changed: number, matched: number): readonly string[] => [
-  `Query OK, ${changed} ${changed === 1 ? 'row' : 'rows'} affected (0.00 sec)`,
+  affectedLine(changed),
   `Rows matched: ${matched}  Changed: ${changed}  Warnings: 0`,
 ];
 
@@ -563,7 +622,7 @@ const withoutTable = (database: MysqlDatabase, name: string): MysqlDatabase => (
  * a column is left holding its own type rather than being rewritten with an equal
  * string.
  */
-const withAssignments = (row: MysqlRow, sets: readonly WhereCondition[]): MysqlRow =>
+const withAssignments = (row: MysqlRow, sets: readonly Assignment[]): MysqlRow =>
   sets.reduce<MysqlRow>((current, set) => {
     const key = Object.keys(current).find(
       (name) => name.toLowerCase() === set.column.toLowerCase(),
@@ -619,10 +678,7 @@ const remove = (
   const rows = table.rows.filter((row) => !matchesWhere(row, statement.where));
   const deleted = table.rows.length - rows.length;
 
-  return wrote(
-    mutationLines(deleted, deleted),
-    withTable(request.database, name, { ...table, rows }),
-  );
+  return wrote([affectedLine(deleted)], withTable(request.database, name, { ...table, rows }));
 };
 
 const write = (request: StatementRequest, statement: Write): StatementResult => {

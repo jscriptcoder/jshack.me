@@ -335,6 +335,31 @@ const main = async (): Promise<void> => {
     rendered(servedToReader.body).split('\n').at(-1) ?? '(nothing)',
   );
 
+  // A value may be double-quoted and a condition may compare, on the server as at home.
+  const doubleQuoted = await statementAs(
+    reader,
+    'SELECT username FROM credentials WHERE user_type = "root"',
+  );
+  const singleQuoted = await statementAs(
+    reader,
+    "SELECT username FROM credentials WHERE user_type = 'root'",
+  );
+  check(
+    'a double-quoted value reads the same rows as a single-quoted one',
+    rendered(doubleQuoted.body) === rendered(singleQuoted.body) &&
+      rendered(singleQuoted.body).includes('in set'),
+    rendered(doubleQuoted.body).split('\n').at(-1) ?? '(nothing)',
+  );
+  const compared = await statementAs(
+    reader,
+    "SELECT COUNT(*) FROM credentials WHERE user_type != 'root'",
+  );
+  check(
+    'and a comparison other than = is answered rather than refused as a syntax error',
+    rendered(compared.body).includes('1 row in set'),
+    rendered(compared.body).split('\n').at(-1) ?? '(nothing)',
+  );
+
   const ordinaryToGuest = await statementAs(guest, `SELECT * FROM ${firstTable}`);
   check(
     'and the bottom rung still reads the ordinary tables — the refusal is that table own',

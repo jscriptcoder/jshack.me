@@ -324,6 +324,128 @@ describe('reading a database at the prompt', () => {
   });
 });
 
+/**
+ * How a value may be written, and how a condition compares. A player types what MySQL
+ * takes — `id=21`, `name="ann"`, `score > 2500` — and gets what MySQL would answer.
+ * Each claim is held against the quoted `=` the door always took, so "the same row" is
+ * a whole-value comparison rather than a re-typed table.
+ */
+describe('values and comparisons at the prompt', () => {
+  it('takes a bare number or a double-quoted string wherever a quoted one goes', () => {
+    const quoted = run("SELECT sku FROM orders WHERE id = '2'");
+    expect(quoted.output).toContain('| SRV-002 |');
+
+    expect(run('SELECT sku FROM orders WHERE id=2')).toEqual(quoted);
+    expect(run('SELECT sku FROM orders WHERE id = 2')).toEqual(quoted);
+    expect(run('SELECT sku FROM orders WHERE sku="SRV-002"')).toEqual(quoted);
+    expect(run("SELECT sku FROM orders WHERE id='2'")).toEqual(quoted);
+  });
+
+  it('writes a bare number in SET exactly as its quoted form', () => {
+    const bare = runAs(APP, 'UPDATE orders SET amount=7 WHERE id=2');
+    const quoted = runAs(APP, "UPDATE orders SET amount = '7' WHERE id = '2'");
+
+    expect(said(bare)).toEqual(said(quoted));
+    expect(bare.database).toEqual(quoted.database);
+    expect(said(bare).output).toContain('Rows matched: 1  Changed: 1  Warnings: 0');
+  });
+
+  // `qty` holds 1000000 and 7. As text, '1000000' sorts below '7', so every one of these
+  // answers differently when the numbers are compared as strings.
+  it.each([
+    ['qty > 7', 'A'],
+    ['qty >= 1000000', 'A'],
+    ['qty < 1000000', 'LONG-SKU-9'],
+    ['qty <= 7', 'LONG-SKU-9'],
+    ['qty != 7', 'A'],
+    ['qty <> 7', 'A'],
+    ["qty > '7'", 'A'],
+  ])('compares numbers as numbers: WHERE %s', (condition, sku) => {
+    expect(run(`SELECT sku FROM parts WHERE ${condition}`, { tables: PARTS })).toEqual(
+      run(`SELECT sku FROM parts WHERE sku = '${sku}'`, { tables: PARTS }),
+    );
+  });
+
+  it('includes the bound itself only for the inclusive comparisons', () => {
+    expect(run('SELECT sku FROM parts WHERE qty >= 7', { tables: PARTS })).toEqual(
+      run('SELECT sku FROM parts', { tables: PARTS }),
+    );
+    expect(run('SELECT sku FROM parts WHERE qty < 7', { tables: PARTS }).output).toEqual([
+      'Empty set (0.00 sec)',
+    ]);
+  });
+
+  it('compares a fractional column as a number', () => {
+    expect(run('SELECT sku FROM orders WHERE amount > 10')).toEqual(
+      run("SELECT sku FROM orders WHERE sku = 'SRV-001'"),
+    );
+  });
+
+  it('compares the whole of a decimal, not its first digits', () => {
+    // As text '99.99' sorts above '100'; as a number it does not.
+    expect(run('SELECT sku FROM orders WHERE amount > 100').output).toEqual([
+      'Empty set (0.00 sec)',
+    ]);
+  });
+
+  it('compares a number against a word as text', () => {
+    // Both '1000000' and '7' sort below 'B' as text; as numbers neither side has a value.
+    expect(run("SELECT sku FROM parts WHERE qty < 'B'", { tables: PARTS })).toEqual(
+      run('SELECT sku FROM parts', { tables: PARTS }),
+    );
+  });
+
+  it('reads a value that only begins with a number as text', () => {
+    // '5' sorts below '6x' and '99.99' above it, as text.
+    expect(run("SELECT sku FROM orders WHERE amount < '6x'")).toEqual(
+      run("SELECT sku FROM orders WHERE sku = 'SRV-002'"),
+    );
+  });
+
+  it('sets several columns at once, however the commas are spaced', () => {
+    const tight = runAs(APP, "UPDATE orders SET notes='x',amount=7 WHERE id=2");
+    const spaced = runAs(APP, "UPDATE orders SET notes = 'x' , amount = '7' WHERE id = '2'");
+
+    expect(said(tight)).toEqual(said(spaced));
+    expect(tight.database).toEqual(spaced.database);
+    expect(said(tight).failed).toBe(false);
+  });
+
+  it('compares text as text', () => {
+    // 'LONG-SKU-9' sorts after 'B' and 'A' before it.
+    expect(run("SELECT sku FROM parts WHERE sku > 'B'", { tables: PARTS })).toEqual(
+      run("SELECT sku FROM parts WHERE sku = 'LONG-SKU-9'", { tables: PARTS }),
+    );
+  });
+
+  it('never matches a NULL cell, whatever the comparison', () => {
+    // MySQL's NULL is no value at all, so `notes != 'rush'` does not pick up the row
+    // whose notes are NULL.
+    expect(run("SELECT sku FROM orders WHERE notes != 'rush'").output).toEqual([
+      'Empty set (0.00 sec)',
+    ]);
+  });
+
+  it('still joins comparisons with AND', () => {
+    expect(run('SELECT sku FROM parts WHERE qty > 1 AND qty < 100', { tables: PARTS })).toEqual(
+      run("SELECT sku FROM parts WHERE sku = 'LONG-SKU-9'", { tables: PARTS }),
+    );
+  });
+
+  it.each([
+    'SELECT sku FROM orders WHERE id = 1 OR id = 2',
+    "SELECT sku FROM orders WHERE sku LIKE 'SRV%'",
+    'SELECT sku FROM orders WHERE id IN (1, 2)',
+    'SELECT sku FROM orders WHERE id = 1x',
+    'UPDATE orders SET amount > 5 WHERE id = 1',
+  ])('calls what it does not take a syntax error: %s', (line) => {
+    expect(runAs(APP, line)).toEqual({
+      failed: true,
+      output: ['ERROR 1064 (42000): You have an error in your SQL syntax'],
+    });
+  });
+});
+
 describe('what a database refuses to read', () => {
   it('names the database and the table when the table is not there', () => {
     expect(run('SELECT * FROM nope')).toEqual({
@@ -721,9 +843,11 @@ describe('the tier a write runs at', () => {
 
   it('lets the application account delete rows, and the row is gone from what it hands back', () => {
     const result = runAs(APP, "DELETE FROM orders WHERE id = '1'");
+    // One line, as real MySQL prints for a DELETE: `Rows matched` belongs to UPDATE,
+    // where a matched row can be left unchanged. A deleted row cannot.
     expect(said(result)).toEqual({
       failed: false,
-      output: ['Query OK, 1 row affected (0.00 sec)', 'Rows matched: 1  Changed: 1  Warnings: 0'],
+      output: ['Query OK, 1 row affected (0.00 sec)'],
     });
 
     const written = result.database;
@@ -743,7 +867,7 @@ describe('the tier a write runs at', () => {
   it('takes the plural when a delete with no condition empties the table', () => {
     expect(said(runAs(APP, 'DELETE FROM orders'))).toEqual({
       failed: false,
-      output: ['Query OK, 2 rows affected (0.00 sec)', 'Rows matched: 2  Changed: 2  Warnings: 0'],
+      output: ['Query OK, 2 rows affected (0.00 sec)'],
     });
   });
 
