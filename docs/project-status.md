@@ -1968,9 +1968,21 @@ agreed order:
     nginx with a restore ending (its `apt` fix a day away, so the manifest was edited by hand), and
     a leaked password with a cleanup ending. §7,800 paid across the three, the last job then closed,
     no defect. Announced on valleynews.io `/dev` (story 31). The white-hat plan is retired.
-    **Pick up here (2026-12-02):** the owner's choice from `backlog.md`. `scripts/testMissions.ts`
-    (23/25) still expects root-only files in full where v0.477.4 serves other users empty stubs, and
-    the bundle ceiling needs raising by the next feature.
+63. ✅ **Close-out cleanup: `COUNT(*)` and tidier white-hat briefings (v0.487.0, PR #810, merged
+    2026-12-05).** The small findings the restore, forensics and incident-response close-outs left.
+    A restore briefing (and the incident-response restore ending) no longer says records were added
+    since the backup when none were; restore pitches no longer say "someone changed" above the
+    briefing's line saying so, nor name their table; forensics pitches say what the customer saw or
+    fears and leave asking who to the briefing. The mysql prompt answers `SELECT COUNT(*) FROM <table>
+    [WHERE …]` as real MySQL prints it, and any other function in a field list is unsupported rather
+    than an unknown column. `scripts/testMissions.ts` asks that a guest is served none of a
+    root-only file's bytes, where it had expected no file at all, and passes 25/25. Evidence: unit
+    tests (11,323 of 11,331 in one full run, the other 8 timeouts under load that pass alone);
+    `testMissions` 25/25, `testMissionRestore` 16/16, `testMissionIncident` 38/38, `testMysqlQuery`
+    green; mutation on the changed statement lines 59 killed, 5 survived, all equivalent; the bundle
+    ceiling raised 400 B for 208 B of growth. The forensics card sitting alone in its directory stays
+    in `backlog.md` by the owner's decision. No browser run: nothing here changes what a box holds.
+    **Pick up here (2026-12-05):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan
