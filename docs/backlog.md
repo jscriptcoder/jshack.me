@@ -87,8 +87,6 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     `<stem>-vault` answers "command not found" and `/usr/local/bin/<stem>-vault --open …`
     answers "No such file or directory", while `strings` reads that very file. The error is
     wrong; say it cannot run, or let `--open` work with the passphrase.
-  - **mysql takes only quoted values.** `WHERE id=21`, `SET score=2940` and `WHERE score > 2500`
-    are all "error in your SQL syntax"; only `id='21'` works, and the error gives no hint.
   - **Board rerolls are free.** Accept-then-drop refills the board at once, so a player can fish
     for the best pay (§600 to §5,900 seen). Each accept also mails a briefing, so rerolling left
     80 mails, and `mail delete` takes one number.
@@ -124,7 +122,6 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   - ESSID `NORCROSSS-TEA-ROOM`: the possessive of a name ending in s gained a third s.
   - `dig` names the gateway as `SERVER: <gw>#53`, but `dig @<gw> axfr` says it has no DNS
     service.
-  - mysql `DELETE` prints "Rows matched / Changed", which real MySQL prints only for `UPDATE`.
   - `help`'s description column starts near column 130, pushed out by the long `mail` synopsis;
     `msfconsole`'s two-line synopsis breaks the alignment.
 
