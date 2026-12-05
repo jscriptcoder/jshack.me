@@ -1,6 +1,6 @@
 # Plan: Playthrough fixes
 
-**Status:** Grilled and planned 2026-12-05 (decisions 1-28, confirmed by the owner as one set). **Slice 1 (mysql) shipped** at v0.488.0 (PR #811, merged 2026-12-05): 92 of 96 mutants on its changed lines killed, the other 4 unreachable or equivalent; the bundle ceiling rose 200 B for 62 B over. **Next: slice 2 (mail)**, its acceptance criteria shown to the owner before the first test. Local supabase and `vercel dev` were left running.
+**Status:** Grilled and planned 2026-12-05 (decisions 1-28, confirmed by the owner as one set). **Slice 1 (mysql) shipped** at v0.488.0 (PR #811, merged 2026-12-05): 92 of 96 mutants on its changed lines killed, the other 4 unreachable or equivalent; the bundle ceiling rose 200 B for 62 B over. **Slice 2 (mail) shipped** at v0.489.0 (PR #812, merged 2026-12-05): the full Stryker run killed 199 of 208 mutants, and all but one of those on the changed lines; the survivors are equivalent or unreachable. The time zone reaches mail as `env.timeZone`, because Stryker's worker threads ignore a runtime `TZ`. cp copies also lose the execute bit. The bundle ceiling rose to 314,775 B. **Next: slice 3 (hireme board)**, its acceptance criteria shown to the owner before the first test. Local supabase and `vercel dev` were left running.
 
 The small findings from the prod playthrough of 2026-11-20 (v0.477.0) that were still open on
 2026-12-05: the "Friction" and "Small inconsistencies" lists under "Prod playthrough findings" in
