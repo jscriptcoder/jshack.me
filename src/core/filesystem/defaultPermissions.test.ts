@@ -6,11 +6,11 @@ import {
 } from './defaultPermissions.js';
 
 describe('defaultFilePermissions', () => {
-  it('grants read+write to root and the owner tier, execute to root only', () => {
+  it('grants read+write to root and the owner tier, and execute to nobody, root included', () => {
     expect(defaultFilePermissions('user')).toEqual({
       read: ['root', 'user'],
       write: ['root', 'user'],
-      execute: ['root'],
+      execute: [],
     });
   });
 
@@ -18,7 +18,7 @@ describe('defaultFilePermissions', () => {
     expect(defaultFilePermissions('guest')).toEqual({
       read: ['root', 'guest'],
       write: ['root', 'guest'],
-      execute: ['root'],
+      execute: [],
     });
   });
 
@@ -26,7 +26,7 @@ describe('defaultFilePermissions', () => {
     expect(defaultFilePermissions('root')).toEqual({
       read: ['root'],
       write: ['root'],
-      execute: ['root'],
+      execute: [],
     });
   });
 });

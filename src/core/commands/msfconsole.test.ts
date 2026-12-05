@@ -2433,7 +2433,7 @@ describe('msfconsole --local', () => {
     expect(writes[0]?.owner).toBe('root');
     // A file the script creates takes the terms of the tier the hole GRANTED — root's
     // here — not those of the user shell the exploit was fired from.
-    expect(writes[0]?.permissions).toEqual({ read: ['root'], write: ['root'], execute: ['root'] });
+    expect(writes[0]?.permissions).toEqual({ read: ['root'], write: ['root'], execute: [] });
     expect(writes[0]?.isNew).toBe(true);
     // A script leaves its effects behind and stands the player nowhere.
     expect(pushed).toEqual([]);
@@ -2693,7 +2693,7 @@ describe('msfconsole --local', () => {
     expect(writes[0]?.permissions).toEqual({
       read: ['root', 'user'],
       write: ['root', 'user'],
-      execute: ['root'],
+      execute: [],
     });
     expect(writes[0]?.isNew).toBe(true);
   });

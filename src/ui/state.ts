@@ -2117,6 +2117,10 @@ const shellEnv = (session: Session, patches: PatchApi, signal: AbortSignal): Com
     onMailDelete: deleteMailMessageFn,
     onMailPasswd: changeMailPasswordFn,
     onMailSeen: (address, highest) => {
+      // What a check held back while this command ran is stale once the player has been
+      // shown the newest message it was about; a read of an older message leaves it standing.
+      const mark = mailWatch.marks.get(address);
+      if (mark !== undefined && highest >= mark) setHeldMail([]);
       mailWatch = markSeen(mailWatch, address, highest);
     },
     onMysqlConnect: mysqlConnect,

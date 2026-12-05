@@ -4928,6 +4928,8 @@ describe('new mail while the terminal waits at its prompt', () => {
       holdUntil: undefined as Promise<void> | undefined,
       /** Set to hold only the next inbox request until it is called. */
       holdNext: undefined as Promise<void> | undefined,
+      /** Set to hold the next message opened until it is called. */
+      holdRead: undefined as Promise<void> | undefined,
       /** Every new password asked for, with the login that asked. */
       passwds: [] as Record<string, unknown>[],
     };
@@ -4948,6 +4950,14 @@ describe('new mail while the terminal waits at its prompt', () => {
         }
         if (fields.action === 'redisConnect') {
           return json(200, { ok: true, hostname: STORE_HOST.hostname });
+        }
+        if (fields.action === 'resolveMail' && fields.op === 'read') {
+          const held = mail.holdRead;
+          mail.holdRead = undefined;
+          await held;
+          const { number, sender, subject, delivered_at } = listed(Number(fields.number), true);
+          const opened = { number, sender, subject, delivered_at, body: 'hi\n' };
+          return json(200, { ok: true, message: opened });
         }
         if (fields.action === 'resolveMail' && fields.op === 'list') {
           mail.asked += 1;
@@ -5056,7 +5066,7 @@ describe('new mail while the terminal waits at its prompt', () => {
     expect(notices()).toBe(1);
   });
 
-  it('holds the notice while a command is still running, and prints it after its output', async () => {
+  it('drops a held notice when the list it waited behind showed the message', async () => {
     const { state, mail, printed, notices } = await mailTerminal();
     let answer: () => void = () => undefined;
     mail.holdNext = new Promise((resolve) => {
@@ -5075,9 +5085,54 @@ describe('new mail while the terminal waits at its prompt', () => {
     answer();
     await running;
 
-    expect(notices()).toBe(1);
-    const listedAt = printed().findIndex((line) => line.includes('message 2'));
-    expect(printed().indexOf(NOTICE)).toBeGreaterThan(listedAt);
+    expect(printed().at(-1)).toContain('message 2');
+    expect(notices()).toBe(0);
+  });
+
+  /** Run `mail read <number>` with the message held back until the returned call. */
+  const readingHeld = async (
+    terminal: Awaited<ReturnType<typeof mailTerminal>>,
+    number: number,
+  ) => {
+    let answer: () => void = () => undefined;
+    terminal.mail.holdRead = new Promise((resolve) => {
+      answer = resolve;
+    });
+    terminal.state.setInput(`mail read ${number}`);
+    const running = terminal.state.runInput();
+    await vi.waitFor(() => expect(terminal.mail.holdRead).toBeUndefined());
+    return async () => {
+      answer();
+      await running;
+    };
+  };
+
+  it('drops a held notice when the message read is the newest it held', async () => {
+    const terminal = await mailTerminal();
+    const finish = await readingHeld(terminal, 2);
+
+    terminal.mail.inbox = [listed(1, true), listed(2, false)];
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    await vi.waitFor(() => expect(terminal.mail.asked).toBe(2));
+    await finish();
+
+    expect(terminal.printed()).toContain('Subject: message 2');
+    expect(terminal.printed().at(-1)).toBe('hi');
+    expect(terminal.notices()).toBe(0);
+  });
+
+  it('keeps a held notice when the message read is older than what arrived', async () => {
+    const terminal = await mailTerminal();
+    const finish = await readingHeld(terminal, 1);
+
+    terminal.mail.inbox = [listed(1, true), listed(2, false)];
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    await vi.waitFor(() => expect(terminal.mail.asked).toBe(2));
+    await finish();
+
+    const readAt = terminal.printed().indexOf('Subject: message 1');
+    expect(readAt).toBeGreaterThan(-1);
+    expect(terminal.printed().indexOf(NOTICE)).toBeGreaterThan(readAt);
   });
 
   it('holds the notice at a sub-shell prompt, and prints it back at the shell', async () => {

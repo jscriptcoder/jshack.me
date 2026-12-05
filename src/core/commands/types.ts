@@ -1846,6 +1846,10 @@ export type CommandEnv = {
    *  commands never read a client-computed game time. */
   readonly now: () => EpochMs;
 
+  /** The player's own time zone (an IANA name such as `Europe/Madrid`), the one the clock
+   *  on screen keeps: what mail dates its messages in. */
+  readonly timeZone: string;
+
   readonly fs: FsView;
   readonly network: NetworkView;
   readonly output: OutputSink;

@@ -414,6 +414,7 @@ export const buildCommandEnv = (args: BuildCommandEnvArgs): CommandEnv => ({
   hostname: args.hostname ?? 'workstation',
   workstationName: args.workstationName ?? 'workstation',
   now: () => asEpochMs(Date.now()),
+  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   fs: createFsView(args.root, {
     userType: args.session.userType,
     cwd: args.cwd,
