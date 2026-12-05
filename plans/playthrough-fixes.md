@@ -146,3 +146,147 @@ Measured for them:
 28. **`help` shows each synopsis's first line, cut at 40 characters with `…`;** `man` keeps the whole.
 
 Out of scope, staying in the backlog: coins having nothing to buy (the buyit.io grill).
+
+---
+
+## Slice plan
+
+**Delivery:** seven independent PRs against `main`, each branched after the one before merges (every
+one bumps the version, so two in flight would conflict on `package.json`). No stack. Every slice is
+a **behavior change**: load `tdd`, `testing`, `functional` and `refactoring` before code;
+`mutation-testing` once at PR readiness, on the slice's changed lines; `front-end-testing` for slice
+7. Each slice's acceptance criteria are shown to the owner before its first test. No browser run per
+slice: one run at close-out covers them all.
+
+### Goal
+
+Every friction and inconsistency left from the 2026-11-20 prod playthrough reads right to a player,
+as decided in 1–28 above, and leaves the backlog.
+
+### Pre-PR gate, every slice
+
+`npm run typecheck`, `npm run lint`, the full unit suite, `npm run build` (its `checkBudgets` is the
+bundle ceiling; raise it for a slice's growth, and re-measure a timing FAIL idle), the slice's
+wire-checks against `vercel dev` + local supabase when it touches `api/` or a migration, run before
+mutation (Stryker takes `vercel dev` down), then mutation on the changed lines. Version bump in
+`package.json` and `package-lock.json`. Items fixed leave `docs/backlog.md`; an as-built doc that
+states the old behaviour is corrected in the same PR.
+
+### Slice 1: the mysql prompt takes bare numbers, double quotes and comparisons, and `DELETE` prints one line
+
+**Decisions:** 2, 3. **Branch:** `feat/mysql-values`, v0.488.0.
+**Path:** `mysql>` line → `parseStatement` (`core/mysql/statements.ts`) → `matchesWhere` / the `SET`
+writer → output lines; the same module answers on the server for a remote box.
+**Acceptance criteria:**
+- `SELECT * FROM t WHERE id=21`, `WHERE name="ann"` and `WHERE id='21'` return the same row.
+- `UPDATE t SET score=2940 WHERE id=21` changes the row as `score='2940'` does.
+- `WHERE score > 2500` returns the rows above 2500 compared as numbers (`900` is not above `2500`);
+  `!=`, `<>`, `<`, `<=`, `>=` likewise; text compares as text.
+- `AND` still joins conditions; `OR`, `LIKE`, `IN` stay `ERROR 1064`.
+- `DELETE` prints `Query OK, N row(s) affected (0.00 sec)` alone; `UPDATE` keeps `Rows matched`.
+**RED:** `statements.test.ts` cases for each line above, through the module's public answer.
+**Wire-checks:** `testMysqlQuery`, `testMysqlMutate`, `testMissionMysql`.
+
+### Slice 2: mail reads right: several deletes at once, local dates, a fitted sender column, a `save` that reports, an honest new-mail notice, and new files without an execute bit
+
+**Decisions:** 4–9. **Branch:** `feat/mail-tidy`, v0.489.0.
+**Path:** `mail` (`core/commands/mail.ts`) → emailit client/server; `checkMail` + `heldMail`
+(`ui/state.ts`); `defaultFilePermissions` (`core/filesystem/defaultPermissions.ts`) and its callers.
+**Acceptance criteria:**
+- `mail delete 3 5 10-12` deletes those five; `mail delete 3 99` deletes nothing and says
+  `mail: no message 99`; a reversed or empty range is refused the same way.
+- List dates and the `Date:` header show the player's local time; the man page stops saying UTC.
+- The sender column is the width of the longest sender listed, at most 30, a longer one cut with `…`;
+  every date in a listing starts in the same column.
+- `mail save 2 notes.txt` prints `"notes.txt" <lines>/<bytes>`.
+- A file made by `>`, `mail save` or ftp `get` lists without an `x` for any tier; one copied by `cp` or
+  carried by `scp` keeps its source's mode; apt-installed binaries are untouched. **Measure first:**
+  every caller of `defaultFilePermissions` and every write without permissions, and whether anything
+  (a tutorial, a mission check, `resolveCarried`) relies on a fresh file being runnable.
+- After a new message arrives, `mail read <n>` of it means no "You have new mail." follows; a notice
+  held while a sub-shell ran is dropped if the mail is listed or read before the shell is idle.
+**RED:** `mail.test.ts` for delete, dates (fixed TZ in the test), column and save;
+`defaultPermissions`/`ls` tests for the mode; a `state` test for the notice.
+**Wire-checks:** `testMailRead`, `testMailAttach`, `testMailSpool`, `testFtpSession`.
+
+### Slice 3: the contract board: a dropped slot waits 24 hours, the current contract names its job, and no two offers share a target
+
+**Decisions:** 10, 11, 15. **Branch:** `feat/hireme-board-tidy`, v0.490.0.
+**Path:** board read → `hireme_post_offers` (a new migration) → `contractBoard.ts` render; the offer
+draw in `core/hireme/contracts.ts` / `api/network.ts`.
+**Acceptance criteria:**
+- Accept then drop: the board shows one fewer offer until 24 hours after the drop, then refills; three
+  drops in a day leave an empty board until the first one's 24 hours pass.
+- The current contract reads `client — kind — target — pay`, the kind in the offer line's wording.
+- No board ever shows two offers (or an offer and the current contract) with the same target stem.
+**RED:** `contracts.test.ts`/`contractBoard.test.ts`; the 24-hour rule proven on the wire.
+**Wire-checks:** `testHireme`, `testHiremeBoard`, `testHiremeBoardRoot`, extended for the drop wait.
+**Migrations:** dev first, then prod after merge (link → push → unlink).
+
+### Slice 4: the world's names read right: possessives, router and switch names, company databases, one name per contract gateway
+
+**Decisions:** 12, 13, 14, 16. **Branch:** `feat/world-names-tidy`, v0.491.0.
+**Path:** `generation/world.ts` (`businessSpelling`/templates), `generation/gatewayHostname.ts`,
+`generateHomeLan.ts`, `generateDeepLayer.ts`, `databaseApp.ts`, the prompt name in `ui/state.ts` and
+`resolvePublicTarget.ts`'s hostname.
+**Acceptance criteria:**
+- A business of a surname ending in `s` is `Norcross' Tea Room`, ESSID `NORCROSS-TEA-ROOM`; other
+  surnames keep `'s`.
+- Every router's name comes from the router pool and every switch's from a new switch pool, on the
+  home LAN and every deep layer.
+- A contract box's database is one of the `corporate` archetypes.
+- A shell on a contract gateway shows `root@<stem>-gw`, and its log lines name it so. **Measure
+  first** whether a home AP gateway has the same split; fix it the same way if so.
+**RED:** generator tests per rule; `landmarks.test.ts` fingerprints are expected to move and are
+re-pinned in the same PR, with the measured count of networks and places renamed.
+**Wire-checks:** `testMissionMysql`, `testMissionFtp` and the hireme set, for the renamed gateway.
+**Note:** this re-rolls names on prod; only test accounts and a bot play there.
+
+### Slice 5: travel: networks you hold a lease on are always in range, and rideit.io says where you are
+
+**Decisions:** 17, 18. **Branch:** `feat/travel-home-tidy`, v0.492.0.
+**Path:** `resolveOccupiedEssids` (server, adds the caller's leased ESSIDs in their town) →
+`generateWifi` (always lists them) → `nmcli`; `rideit/pages.ts` ticket page.
+**Acceptance criteria:**
+- Back in a town, the first `airodump-ng` lists every network there the player holds a lease on,
+  besides the 2–3 drawn; a leased network in another town does not show.
+- The ticket page opens with `You are in <town>.` for the reader's standing town.
+**RED:** `generateWifi.test.ts`, `pages.test.ts`; the lease on the wire.
+**Wire-checks:** `testTravel`, `testSameLanOccupiedEssids`.
+
+### Slice 6: shell commands say the right thing
+
+**Decisions:** 19–26. **Branch:** `feat/shell-wording-tidy`, v0.493.0.
+**Acceptance criteria:**
+- `nmap` lists ports in ascending order in every table (own LAN, public, deep, `-sV`).
+- `hydra <host> snmp` says it is attacking the community string; redis is unchanged.
+- ftp `help` opens with `Commands are:`.
+- ftp's `220` banner shows the version `nmap -sV` reports for that box's vsftpd.
+- `dig @<gateway> axfr` prints `; Transfer failed.`; a box with no DNS at all keeps its refusal.
+- `msfconsole --local <cmd>` fired blind on a box not the player's own asks with
+  `msfconsole --local <command> <path>` (or `<local:remote>` for a write).
+- `chmod 644 f` prints `invalid mode` and then `chmod: modes are symbolic here, e.g. u+x or go-w`.
+- Running a file that is no game binary, by path or by bare name from a `PATH` directory, prints
+  `bash: <token>: cannot execute binary file: Exec format error` with exit 126; a missing path keeps
+  `No such file or directory`.
+**RED:** each command's test file. **Measure first:** where ftp's version can come from at connect
+time (the session's server answer or the box's manifest).
+**Wire-checks:** `testFtpSession`, `testLocalExploitTraces`, `testCrossPlayerLocalExploit`.
+
+### Slice 7: lynx follows a typed link number, and `help` fits the screen
+
+**Decisions:** 27, 28. **Branch:** `feat/lynx-help-tidy`, v0.494.0.
+**Acceptance criteria:**
+- In lynx, a digit outside a field opens `Follow link number: <digits>` on the bottom line; Enter
+  follows that link, Escape cancels, a number with no link says so and follows nothing; the key hint
+  mentions it.
+- `help` shows each synopsis's first line, cut at 40 characters with `…`, and every description
+  starts in one column; `man` still prints the whole synopsis.
+**RED:** `Lynx.test.tsx` (jsdom + `@solidjs/testing-library`), `help.test.ts`.
+
+### Close-out
+
+One browser run covering every slice on a fresh player (the e2e skill), the findings appended here,
+the backlog's "Prod playthrough findings" Friction and Small inconsistencies lists removed (the entry
+keeps a line naming this work), a status entry in `project-status.md`, a valleynews `/dev` story, and
+this plan deleted.
