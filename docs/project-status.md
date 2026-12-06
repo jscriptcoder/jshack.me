@@ -1992,7 +1992,7 @@ agreed order:
       bit.
     - **hireme boards:** a dropped slot waits 24 hours; the current contract names its job and
       target; no two offers share a target. This slice's migration (`hireme_drop_waits`) reached
-      prod before its merge; **jshack-dev was paused and still lacks it.**
+      prod before its merge, and jshack-dev on 2026-12-06 once it was unpaused.
     - **world names:** surname possessives (`Norcross'`), router and switch pools, corporate
       databases on contract boxes, and every gateway answering to its scan name. Names were
       re-rolled on prod.
@@ -2011,8 +2011,7 @@ agreed order:
     things, now in `backlog.md` ("Playthrough-fixes close-out findings"): `cp` drops the execute
     bit, ftp greets after the password, and `dig` stamps UTC. Announced on valleynews.io `/dev`
     (story 32). The plan is retired.
-    **Pick up here (2026-12-06):** push `20261205000000_hireme_drop_waits` to jshack-dev once it is
-    unpaused; otherwise the owner's choice from `backlog.md`.
+    **Pick up here (2026-12-06):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan
