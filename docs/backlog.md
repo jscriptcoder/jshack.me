@@ -75,10 +75,19 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
      that lands root on emailit.io or the boards' server finds what the tables keep there, the
      same view a root shell gets (`src/core/network/rootTableViews.ts`).
 
-  **Friction**
-  - **Coins have nothing to buy.** The run earned §25,400; the only spend is the §25 fare (see the
-    wallet item below).
-  - **findit misses hireme for "job"/"jobs".** Only "work", "hire" and "contract" find it.
+  Every friction and small inconsistency the run found was fixed by the playthrough fixes
+  (v0.488.0–v0.494.0, PRs #811–#817; see `project-status.md`). Coins having nothing to buy stays
+  with the wallet follow-ups below, for the buyit.io grill.
+
+- **Playthrough-fixes close-out findings (2026-12-06, v0.494.0).** Three small things the browser
+  run over the fixes turned up, none of them caused by the fixes:
+  - **`cp` drops the execute bit.** Copying a file the user tier may run gives a copy it may not
+    (`-rw-rwx---` to `-rw-rw----`). The mail slice's criteria said a copy keeps its source's mode;
+    the slice shipped with copies landing on the new default, which carries no execute bit.
+  - **ftp greets after the password.** `ftp <host> <user>` asks `Password:` first and prints
+    `Connected to`, the `220` banner and the login result together once it is answered; real ftp
+    greets before it asks anything.
+  - **`dig` stamps its `WHEN:` line in UTC**, while mail's dates are now in the player's own time.
 
 - **A scheduled guardian.** The guardian's rounds (`scripts/guardian.ts`, run by the
   `/guardian` skill) happen only when the owner invokes them, so players have no day to time an

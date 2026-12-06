@@ -1982,7 +1982,37 @@ agreed order:
     green; mutation on the changed statement lines 59 killed, 5 survived, all equivalent; the bundle
     ceiling raised 400 B for 208 B of growth. The forensics card sitting alone in its directory stays
     in `backlog.md` by the owner's decision. No browser run: nothing here changes what a box holds.
-    **Pick up here (2026-12-05):** the owner's choice from `backlog.md`.
+64. ✅ **Playthrough fixes (v0.488.0–v0.494.0, PRs #811–#817, merged 2026-12-05 to 2026-12-06).**
+    Every friction and small inconsistency the 2026-11-20 prod playthrough left (`backlog.md`,
+    "Prod playthrough findings"), fixed in seven slices from 28 grilled decisions:
+    - **mysql:** bare numbers, double quotes and the comparisons `< <= > >= != <>` (numbers
+      compared as numbers); `DELETE` prints one line.
+    - **mail:** deletes several numbers and ranges at once, local dates, a fitted sender column, a
+      `save` that reports, a new-mail notice about unread mail only. A new file carries no execute
+      bit.
+    - **hireme boards:** a dropped slot waits 24 hours; the current contract names its job and
+      target; no two offers share a target. This slice's migration (`hireme_drop_waits`) reached
+      prod before its merge; **jshack-dev was paused and still lacks it.**
+    - **world names:** surname possessives (`Norcross'`), router and switch pools, corporate
+      databases on contract boxes, and every gateway answering to its scan name. Names were
+      re-rolled on prod.
+    - **travel:** a leased network is in every scan of its town; rideit.io says where the reader
+      stands.
+    - **shell wording:** ftp's banner names the box's vsftpd version; a file that is no program
+      answers `Exec format error`, searched along `PATH`; `dig @<gateway> axfr` fails the transfer;
+      `nmap` sorts ports; plus the msfconsole, hydra, chmod and ftp `help` lines.
+    - **lynx and help:** a typed number follows that link; `help` cuts a synopsis to its first
+      line and 40 characters.
+
+    Each slice had its mutation gate and wire-checks; the bundle ceiling rose to 315,444 B.
+    **Close-out (2026-12-06, v0.494.0):** one browser run on a fresh Ridgemont player covered every
+    slice but three criteria (msfconsole fired blind on another player's box, a possessive name in
+    a scan, the mode of an ftp `get`), which unit tests and wire-checks hold. It found three small
+    things, now in `backlog.md` ("Playthrough-fixes close-out findings"): `cp` drops the execute
+    bit, ftp greets after the password, and `dig` stamps UTC. Announced on valleynews.io `/dev`
+    (story 32). The plan is retired.
+    **Pick up here (2026-12-06):** push `20261205000000_hireme_drop_waits` to jshack-dev once it is
+    unpaused; otherwise the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan

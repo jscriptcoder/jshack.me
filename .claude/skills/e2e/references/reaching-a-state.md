@@ -140,6 +140,14 @@ carrying both lets you check a cached row against its `SELECT`. **Which networks
 is drawn from their own identity** (2–3 per scan), so choose the target AFTER the first
 `airodump-ng`, or re-scan to re-roll.
 
+**`ESSID` in every seed above is the network's KEY, not the name the scan shows.** A town
+network's key looks like `r0/t0/n77`; find it with
+`wifiPoolOf(town).find((key) => essidOf(key) === '<NAME>')` (`generateWifi.ts`, `world.ts`). Pass
+the shown name instead and nothing fails: `generateHomeLan('CROSS-STREET-PHARMACY')` builds a
+whole, plausible LAN on `192.168.107` while the game assigns `192.168.199`, and the mysql
+passwords drawn from it are wrong. Check the derived subnet against the `assigned` line `nmcli`
+prints before trusting anything else derived from it (2026-12-06, v0.494.0).
+
 ### Then: the ftp door (`ftp`, `get`, `put`)
 
 | Trap | What actually works |
