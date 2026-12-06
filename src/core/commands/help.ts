@@ -4,9 +4,10 @@
  * Ported from legacy (`src/commands/help.ts`). Commands are grouped by their
  * `category`, sections render in a fixed order (General → Filesystem → …),
  * empty sections are omitted, and commands within a section are sorted
- * alphabetically. Each row shows the command's synopsis (falling back to its
- * name) left-padded to ONE width shared across all sections, so descriptions
- * line up in a single column. A footer points at `man <command>` for detail.
+ * alphabetically. Each row shows the first line of the command's synopsis
+ * (falling back to its name), cut at `SYNOPSIS_LIMIT` characters, left-padded to
+ * ONE width shared across all sections, so descriptions line up in a single
+ * column. A footer points at `man <command>`, which keeps the whole synopsis.
  *
  * `formatCommandList` takes the command list as an argument (rather than
  * reaching for the registry) so it stays pure and testable with fixtures. The
@@ -38,7 +39,19 @@ const FOOTER = ' Use man <command> for detailed help.';
  *  `synopsisWidth + 4 + 40`. Purely decorative — adjust freely. */
 const SECTION_RULE_GUTTER = 44;
 
-const synopsisOf = (command: Command): string => command.manual?.synopsis ?? command.name;
+/** The most a synopsis takes of a row. Past it a synopsis stops being a reminder
+ *  and starts being the manual, and one long one would push every description in
+ *  the listing off the screen. */
+const SYNOPSIS_LIMIT = 40;
+
+/** The synopsis as a row shows it: its first line, cut to `SYNOPSIS_LIMIT` with an
+ *  ellipsis as the last character, so a cut one reads as cut. */
+const synopsisOf = (command: Command): string => {
+  const [firstLine = ''] = (command.manual?.synopsis ?? command.name).split('\n');
+  return firstLine.length > SYNOPSIS_LIMIT
+    ? `${firstLine.slice(0, SYNOPSIS_LIMIT - 1)}…`
+    : firstLine;
+};
 
 const formatSection = (
   label: string,

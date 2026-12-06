@@ -380,7 +380,8 @@ registered commands; `registry.ts` is the source of truth. The build regenerates
    stackable one-letter boolean flags.
 2. **Register it** in `commands/registry.ts`: add the import and add it to `builtins`. The map key is
    derived from `name`. The command then appears in `help`, `man` and the generated
-   `public/llms/commands.md` with no further edit; never edit that file by hand.
+   `public/llms/commands.md` with no further edit; never edit that file by hand. `help` shows only
+   the synopsis's first line, cut at 40 characters with `…`; `man` prints the whole of it.
 3. **Decide how it becomes available:**
    - pre-installed on every box → add it to `SYSTEM_UTILITY_NAMES` or `SYSTEM_DAEMON_NAMES` in
      `generation/binaries.ts`;

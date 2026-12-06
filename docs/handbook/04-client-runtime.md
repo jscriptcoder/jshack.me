@@ -356,7 +356,9 @@ one `overlayMode` signal, so two overlays at once cannot be represented.
   answers `modified_since_open`, nano asks `File was modified since you opened it, continue saving?
 (y/n)`; `y` retries as an unconditional write.
 - **Lynx** (`Lynx.tsx`): a text-mode browser over `renderPage()`. Arrow keys select links and form
-  fields, Enter follows or submits, ← goes back, `q` quits. Following a link calls
+  fields, Enter follows or submits, ← goes back, `q` quits. A digit typed outside a field asks
+  `Follow link number:` on the bottom line, and Enter follows the link numbered `[n]` through the
+  same path (Escape cancels, a number with no link says so). Following a link calls
   `followLink` in `state.ts`: it needs a WiFi association, resolves the host, fetches public
   addresses through the server and LAN addresses locally (which also appends an access-log line on
   the web server). A GET form follows its action with the fields in the query; a POST form sends
