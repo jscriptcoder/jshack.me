@@ -222,8 +222,10 @@ are burned are in `wallet-architecture.md`.
 - **The move names the trip count it read** (`moveLocation`) and holds only if that still
   stands, so two boardings at once store one move and count one trip, and one fare buys one
   trip. The one that lost the race still left.
-- **rideit never says where the reader stands.** No page has a "From:", and a ride to the town
-  the player already stands in is a trip like any other: it costs a fare and the connection, and
+- **The ticket page says where the reader stands:** it opens with `You are in <town>.`, the
+  town they last rode to or, until they first ride, the one their key starts them in. The front
+  page is a file, the same for everybody, and says nothing of the kind. A ride to the town the
+  player already stands in is a trip like any other: it costs a fare and the connection, and
   they arrive where they were. Nothing warns them.
 - **rideit's box keeps a booking log.** Its access line records `POST /board` from the
   traveller's source address, the public address of the WiFi they boarded from, and never the
@@ -274,10 +276,15 @@ The cracked WiFi password itself is still checked only by the client (deferred, 
   town's networks in declaration order, for Ridgemont its landmarks in the catalog's order, then
   the networks it draws in key order; for every other town what it draws, then its landmarks. The scan picks by position, so this order decides what
   every player is offered, and the golden scans in `generateWifi.test.ts` pin it.
+- **Every network the player holds a lease on in that town**, beside the draw, so getting back
+  to one takes one scan. A lease outlives occupancy (`network_lan_leases`), so these are every
+  network the player has ever joined; `resolveOccupiedEssids` answers them, read by the verified
+  key, and the scan keeps those in the town's pool, in the pool's order. A player with no lease
+  there scans exactly as before.
 - **3–5 noise networks**, each failing exactly one `aircrack-ng` gate.
 - **Another player's network, rarely.** `airodump-ng` fetches the names everyone currently
   occupies (`resolveOccupiedEssids`, name-only and ungated). Of those, only the player's town's
-  that the scan does not already show are in range, read in the pool's order so the order the server
+  that the scan does not already show, drawn or leased, are in range, read in the pool's order so the order the server
   lists them in never changes a scan. With one or more in range the scan rolls once against
   `INJECT_CHANCE` (5%) and on a hit shows one of them; with none it takes no draw at all.
 

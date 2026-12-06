@@ -33,6 +33,7 @@ const makeDeps = (
     nonceStore: freshStore,
     listAllOccupiedEssids,
     findPlayerLocation: async () => ({ data: null, error: null }),
+    listLeasedEssids: async () => ({ data: [], error: null }),
     ...over,
   };
   return { deps, listAllOccupiedEssids };
@@ -53,6 +54,7 @@ describe('handleResolveOccupiedEssids', () => {
       body: {
         ok: true,
         essids: ['BEAN-THERE-WIFI', 'NAKATOMI-PLAZA'],
+        leased: [],
         town: startingTown(caller.publicKeyHex),
       },
     });
@@ -68,7 +70,12 @@ describe('handleResolveOccupiedEssids', () => {
 
     expect(result).toEqual({
       status: 200,
-      body: { ok: true, essids: ['STARK-WIFI'], town: startingTown(stranger.publicKeyHex) },
+      body: {
+        ok: true,
+        essids: ['STARK-WIFI'],
+        leased: [],
+        town: startingTown(stranger.publicKeyHex),
+      },
     });
   });
 
@@ -83,6 +90,7 @@ describe('handleResolveOccupiedEssids', () => {
       body: {
         ok: true,
         essids: ['STARK-WIFI', 'BEAN-THERE-WIFI'],
+        leased: [],
         town: startingTown(caller.publicKeyHex),
       },
     });
@@ -111,7 +119,7 @@ describe('handleResolveOccupiedEssids', () => {
 
     expect(result).toEqual({
       status: 200,
-      body: { ok: true, essids: [], town: startingTown(caller.publicKeyHex) },
+      body: { ok: true, essids: [], leased: [], town: startingTown(caller.publicKeyHex) },
     });
   });
 
@@ -123,7 +131,7 @@ describe('handleResolveOccupiedEssids', () => {
 
     expect(result).toEqual({
       status: 200,
-      body: { ok: true, essids: [], town: startingTown(caller.publicKeyHex) },
+      body: { ok: true, essids: [], leased: [], town: startingTown(caller.publicKeyHex) },
     });
   });
 
@@ -209,7 +217,7 @@ describe('handleResolveOccupiedEssids: where the caller stands', () => {
 
     expect(result).toEqual({
       status: 200,
-      body: { ok: true, essids: ['STARK-WIFI'], town: travelledTo.name },
+      body: { ok: true, essids: ['STARK-WIFI'], leased: [], town: travelledTo.name },
     });
   });
 
@@ -234,5 +242,69 @@ describe('handleResolveOccupiedEssids: where the caller stands', () => {
     const result = await handleResolveOccupiedEssids(envelope(caller), deps);
 
     expect(result).toEqual({ status: 500, body: { error: 'location_lookup_failed' } });
+  });
+});
+
+/**
+ * A network the player holds a lease on is in every scan of its town, so the read answers
+ * the caller's own leases beside the occupied names. Only the caller's: whose leases they
+ * are is the verified key, never a claim in the payload.
+ */
+describe("handleResolveOccupiedEssids: the caller's own leases", () => {
+  it('answers every network the caller holds a lease on', async () => {
+    const caller = generateIdentity();
+    const { deps } = makeDeps(['STARK-WIFI'], {
+      listLeasedEssids: async () => ({
+        data: [{ essid: 'BEAN-THERE-WIFI' }, { essid: 'r0/t0/n100' }],
+        error: null,
+      }),
+    });
+
+    const result = await handleResolveOccupiedEssids(envelope(caller), deps);
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        ok: true,
+        essids: ['STARK-WIFI'],
+        leased: ['BEAN-THERE-WIFI', 'r0/t0/n100'],
+        town: startingTown(caller.publicKeyHex),
+      },
+    });
+  });
+
+  it('asks for the leases of the verified key', async () => {
+    const caller = generateIdentity();
+    const listLeasedEssids = vi.fn<ResolveOccupiedEssidsDeps['listLeasedEssids']>(async () => ({
+      data: [],
+      error: null,
+    }));
+    const { deps } = makeDeps([], { listLeasedEssids });
+
+    await handleResolveOccupiedEssids(envelope(caller), deps);
+
+    expect(listLeasedEssids.mock.calls).toEqual([[caller.publicKeyHex]]);
+  });
+
+  it('answers no leases when the lookup answers no rows at all', async () => {
+    const caller = generateIdentity();
+    const { deps } = makeDeps([], {
+      listLeasedEssids: async () => ({ data: null, error: null }),
+    });
+
+    const result = await handleResolveOccupiedEssids(envelope(caller), deps);
+
+    expect(result.body.leased).toEqual([]);
+  });
+
+  it('reports a server error when it cannot read the leases', async () => {
+    const caller = generateIdentity();
+    const { deps } = makeDeps(['STARK-WIFI'], {
+      listLeasedEssids: async () => ({ data: null, error: new Error('db down') }),
+    });
+
+    const result = await handleResolveOccupiedEssids(envelope(caller), deps);
+
+    expect(result).toEqual({ status: 500, body: { error: 'leases_lookup_failed' } });
   });
 });

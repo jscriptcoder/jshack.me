@@ -31,6 +31,10 @@
  * actually works. It happens in about one scan in twenty, so landing on somebody's
  * network stays rare in a world this size, and it draws only from the player's own
  * town's networks the scan does not already show, since nothing else is in range.
+ *
+ * Every network the player holds a lease on in that town is in every scan as well, beside
+ * the draw: a lease outlives leaving, so a player who comes home finds their network in
+ * the first scan instead of rescanning until the draw offers it.
  */
 
 import { bssidFromEssid, type WifiNetwork } from '../network/wifi.js';
@@ -137,6 +141,10 @@ export type GenerateWifiInput = {
    *  is injected as a crackable AP so a stranger can discover a live network.
    *  Defaults to none (a plain own-LAN scan). */
   readonly occupiedEssids?: readonly string[];
+  /** Networks the player holds a lease on, having joined them once. Every one standing in
+   *  the town is in every scan, so getting back to one takes a single scan. Defaults to
+   *  none. */
+  readonly leasedEssids?: readonly string[];
 };
 
 export const generateWifi = ({
@@ -144,12 +152,21 @@ export const generateWifi = ({
   town,
   scanIndex = 0,
   occupiedEssids = [],
+  leasedEssids = [],
 }: GenerateWifiInput): readonly WifiNetwork[] => {
   const prng = createPrng(`wifi-${seedPubkeyHex}-${scanIndex}`);
   const pool = wifiPoolOf(town);
 
   const crackableCount = prng.nextInt(2, 3);
-  const pickedEssids = prng.pickN(pool, crackableCount);
+  const drawnEssids = prng.pickN(pool, crackableCount);
+  // A network the player holds a lease on is always in range of its own town, beside the
+  // draw. Read in the pool's order, like the occupied names below, so the order the server
+  // lists leases in never changes a scan; with none in town the scan is the base roll.
+  const leased = new Set(leasedEssids);
+  const pickedEssids = [
+    ...drawnEssids,
+    ...pool.filter((essid) => leased.has(essid) && !drawnEssids.includes(essid)),
+  ];
 
   // Another player's network is in range only if it stands in the player's town and the
   // scan does not already show it. Read in the pool's order, so the order the server lists

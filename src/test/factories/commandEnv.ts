@@ -347,7 +347,7 @@ export const mockScanApi = (overrides: Partial<ScanApi> = {}): ScanApi => ({
   // so it throws unless a test stubs the resolution.
   resolveOccupant: NOT_IMPLEMENTED('scan.resolveOccupant'),
   // Defaults to Ridgemont and no occupied ESSIDs, so a plain scan injects nothing.
-  resolveOccupiedEssids: async () => ({ town: RIDGEMONT, occupiedEssids: [] }),
+  resolveOccupiedEssids: async () => ({ town: RIDGEMONT, occupiedEssids: [], leasedEssids: [] }),
   ...overrides,
 });
 

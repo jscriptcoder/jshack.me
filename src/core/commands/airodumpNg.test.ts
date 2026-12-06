@@ -145,10 +145,14 @@ describe('airodump-ng', () => {
 
   it('fetches what is in wifi range and re-rolls the scan with it', async () => {
     // The organic-discovery wiring: airodump-ng asks the server which town the player
-    // stands in and which ESSIDs are occupied (name-only) and feeds both into a fresh
-    // roll, so a live network can surface in the scan. aircrack-ng/nmcli then read that
-    // same refreshed list.
-    const range = { town: 'Millbrook', occupiedEssids: ['STARK-WIFI', 'NAKATOMI-PLAZA'] };
+    // stands in, which ESSIDs are occupied (name-only) and which it holds a lease on, and
+    // feeds them into a fresh roll, so a live network can surface in the scan and a leased
+    // one always does. aircrack-ng/nmcli then read that same refreshed list.
+    const range = {
+      town: 'Millbrook',
+      occupiedEssids: ['STARK-WIFI', 'NAKATOMI-PLAZA'],
+      leasedEssids: ['BEAN-THERE-WIFI'],
+    };
     const resolveOccupiedEssids = vi.fn(async () => range);
     const rescanWifi = vi.fn(() => WIFI);
     const state = monitoring(buildColdStartConnectivity(PUBKEY));

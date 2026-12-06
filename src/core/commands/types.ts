@@ -1647,16 +1647,19 @@ export type ScanApi = {
   /** Fetch what is in wifi range (signed `resolveOccupiedEssids` endpoint): the town the
    *  player stands in, and the ESSID NAMES anyone currently occupies, global and
    *  name-only, so `airodump-ng` can inject live networks into the scan for organic
-   *  discovery. Never fails the scan: with the server down it answers the town the
-   *  player's key draws and nothing occupied. */
+   *  discovery, and the networks the player holds a lease on. Never fails the scan: with
+   *  the server down it answers the town the player's key draws and nothing occupied or
+   *  leased. */
   readonly resolveOccupiedEssids: () => Promise<WifiRange>;
 };
 
 /** What a WiFi scan can reach: the town the player stands in, whose networks are the only
- *  ones in range, and the networks other players occupy, by name alone. */
+ *  ones in range, the networks other players occupy, by name alone, and the networks the
+ *  player holds a lease on, every one of which in that town the scan shows. */
 export type WifiRange = {
   readonly town: string;
   readonly occupiedEssids: readonly string[];
+  readonly leasedEssids: readonly string[];
 };
 
 /** What the ledger holds at one address. `nextSequence` is the number the next

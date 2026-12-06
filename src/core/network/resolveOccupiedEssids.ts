@@ -20,6 +20,10 @@
  * Beside the names it answers the town the caller stands in, the one their scan draws
  * from: only the server knows whether they have travelled. That is the caller's own
  * place, so it leaks nothing about anybody else.
+ *
+ * And it answers the networks the caller holds a lease on, every one they have ever
+ * joined: a scan always shows those standing in the caller's town, so getting home takes
+ * one scan. Those are read by the verified key, so they too are only the caller's own.
  */
 
 import { z } from 'zod';
@@ -43,6 +47,12 @@ export type ResolveOccupiedEssidsDeps = {
   }>;
   /** Where the caller stands, which decides the town their scan draws from. */
   readonly findPlayerLocation: FindPlayerLocation;
+  /** Every network the caller holds a lease on. A lease outlives occupancy, so this is
+   *  every network they have joined, whether or not they are on it now. */
+  readonly listLeasedEssids: (ownerKey: string) => Promise<{
+    readonly data: readonly OccupiedEssidRow[] | null;
+    readonly error: unknown;
+  }>;
 };
 
 export type HandlerResponse = {
@@ -80,9 +90,19 @@ export const handleResolveOccupiedEssids = async (
     return { status: 500, body: { error: 'location_lookup_failed' } };
   }
 
+  const leases = await deps.listLeasedEssids(verified.publicKey);
+  if (leases.error) {
+    return { status: 500, body: { error: 'leases_lookup_failed' } };
+  }
+
   const essids = [...new Set((occupied.data ?? []).map((row) => row.essid))];
   return {
     status: 200,
-    body: { ok: true, essids, town: standingTown(location.data, verified.publicKey) },
+    body: {
+      ok: true,
+      essids,
+      leased: (leases.data ?? []).map((row) => row.essid),
+      town: standingTown(location.data, verified.publicKey),
+    },
   };
 };

@@ -23,6 +23,8 @@ import { machineIdForLanHost } from '../../core/generation/lanHostIdentity.js';
 import { EFFECT_NAMES } from '../../core/theme/effects.js';
 import type { ThemeId } from '../../core/theme/themes.js';
 import { asAbsPath } from '../../core/types.js';
+import { wifiPoolOf } from '../../core/generation/generateWifi.js';
+import { RIDGEMONT } from '../../core/generation/world.js';
 
 /** Fresh terminal state per test — the module-singleton session + signals are
  *  rebuilt by `startGame`, which also clears the scrollback, so this both
@@ -274,6 +276,32 @@ describe('Terminal', () => {
     expect(
       await screen.findByText(/^Scan complete — \d+ networks found$/, {}, { timeout: 4000 }),
     ).toBeInTheDocument();
+  });
+
+  it('lists every network the player holds a lease on in the town they stand in', async () => {
+    // Six of Ridgemont's landmarks, which broadcast their own keys: more than a scan ever
+    // draws, so only the leases the server answers can put them all in one scan.
+    const leased = wifiPoolOf(RIDGEMONT).slice(0, 6);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ ok: true, essids: [], leased, town: RIDGEMONT }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      ),
+    );
+
+    renderTerminal();
+    runCommand('airmon-ng start wlan0');
+    await screen.findByText((content) => content.includes('monitor mode enabled on wlan0'));
+    runCommand('airodump-ng');
+    await screen.findByText(/^Scan complete — \d+ networks found$/, {}, { timeout: 8000 });
+
+    for (const essid of leased) {
+      expect(screen.getByText((content) => content.endsWith(` ${essid}`))).toBeInTheDocument();
+    }
   });
 
   it('Ctrl-C aborts a running aircrack-ng before the key is revealed', async () => {

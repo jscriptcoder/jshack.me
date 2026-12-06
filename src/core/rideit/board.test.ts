@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { answerBoard, answerTicket, type BoardDeps } from './board.js';
 import { RIDE_FARE, tripAddress } from './fare.js';
 import { TOWNS } from '../generation/world.js';
+import { startingTown } from '../generation/startingTown.js';
 import type { PlayerLocationRow } from '../network/playerLocation.js';
 import { sessionRow, sessionTable, type SessionRow } from '../../test/factories/sessionTable.js';
 
@@ -456,13 +457,22 @@ describe('answerTicket', () => {
     expect(textOf(after!)).not.toContain(tripAddress(PLAYER, 0));
   });
 
-  it('never shows the player their key, nor where they stand', async () => {
+  it('never shows the player their key', async () => {
     const { deps } = makeDeps({ location: { town: FIRST_TOWN, trips: 1 } });
 
-    const page = await ticket(deps);
+    expect(await ticket(deps)).not.toContain(PLAYER);
+  });
 
-    expect(page).not.toContain(PLAYER);
-    expect(textOf(page!)).not.toMatch(new RegExp(`(from|in) ${FIRST_TOWN}`, 'i'));
+  it('tells a traveller the town they last rode to', async () => {
+    const { deps } = makeDeps({ location: { town: SECOND_TOWN, trips: 1 } });
+
+    expect(textOf((await ticket(deps))!)).toContain(`You are in ${SECOND_TOWN}.`);
+  });
+
+  it('tells a player who never travelled the town their key starts them in', async () => {
+    const { deps } = makeDeps({ location: null });
+
+    expect(textOf((await ticket(deps))!)).toContain(`You are in ${startingTown(PLAYER)}.`);
   });
 
   it.each([

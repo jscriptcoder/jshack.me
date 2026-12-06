@@ -320,7 +320,7 @@ const [wifiScanIndex, setWifiScanIndex] = createSignal(0);
 
 /** Re-roll the WiFi scan (backs `env.network.rescanWifi`): bump the scan index for
  *  a fresh draw from the town in range, inject the currently-occupied ESSIDs for organic
- *  discovery, store the roll so aircrack-ng/nmcli read what airodump-ng just showed, and
+ *  discovery, show every network leased there, store the roll so aircrack-ng/nmcli read what airodump-ng just showed, and
  *  return it. */
 const rescanWifi = (range: WifiRange): readonly WifiNetwork[] => {
   const scanIndex = wifiScanIndex() + 1;
@@ -330,6 +330,7 @@ const rescanWifi = (range: WifiRange): readonly WifiNetwork[] => {
     scanIndex,
     town: range.town,
     occupiedEssids: range.occupiedEssids,
+    leasedEssids: range.leasedEssids,
   });
   setWifiNetworks(roll);
   return roll;
@@ -1231,6 +1232,7 @@ const resolveOccupiedEssidsFn = (): Promise<WifiRange> =>
     ? Promise.resolve({
         town: startingTown(requireIdentity().publicKeyHex),
         occupiedEssids: [],
+        leasedEssids: [],
       })
     : resolveOccupiedEssids(networkClientDeps);
 

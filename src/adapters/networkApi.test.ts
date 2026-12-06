@@ -608,21 +608,25 @@ describe('resolveOccupants', () => {
 describe('resolveOccupiedEssids', () => {
   const ESSIDS = ['STARK-WIFI', 'NAKATOMI-PLAZA'];
   const TOWN = 'Millbrook';
+  const LEASED = ['BEAN-THERE-WIFI'];
 
   /** What a scan falls back to when the server cannot be asked: no occupied networks to
    *  inject, and the town the player's key draws, since that is all the client knows. */
   const fallbackFor = (deps: NetworkClientDeps) => ({
     town: startingTown(deps.identity.publicKeyHex),
     occupiedEssids: [],
+    leasedEssids: [],
   });
 
-  it('signs a resolveOccupiedEssids request and returns the served town and names', async () => {
-    const fetchSpy = vi.fn(async () => jsonResponse(200, { ok: true, essids: ESSIDS, town: TOWN }));
+  it('signs a resolveOccupiedEssids request and returns the served town, names and leases', async () => {
+    const fetchSpy = vi.fn(async () =>
+      jsonResponse(200, { ok: true, essids: ESSIDS, leased: LEASED, town: TOWN }),
+    );
     const deps = makeDeps(fetchSpy as unknown as typeof fetch);
 
     const result = await resolveOccupiedEssids(deps);
 
-    expect(result).toEqual({ town: TOWN, occupiedEssids: ESSIDS });
+    expect(result).toEqual({ town: TOWN, occupiedEssids: ESSIDS, leasedEssids: LEASED });
     const verified = await verifyPayload(sentEnvelope(fetchSpy));
     if (!verified.ok) throw new Error('expected verified envelope');
     expect(verified.payload).toMatchObject({ action: 'resolveOccupiedEssids' });
@@ -633,7 +637,7 @@ describe('resolveOccupiedEssids', () => {
     // name list on an error status is never injected into the scan.
     const deps = makeDeps(
       vi.fn(async () =>
-        jsonResponse(500, { ok: true, essids: ESSIDS, town: TOWN }),
+        jsonResponse(500, { ok: true, essids: ESSIDS, leased: LEASED, town: TOWN }),
       ) as unknown as typeof fetch,
     );
 
@@ -643,7 +647,7 @@ describe('resolveOccupiedEssids', () => {
   it('falls back when the body does not confirm ok', async () => {
     const deps = makeDeps(
       vi.fn(async () =>
-        jsonResponse(200, { ok: false, essids: ESSIDS, town: TOWN }),
+        jsonResponse(200, { ok: false, essids: ESSIDS, leased: LEASED, town: TOWN }),
       ) as unknown as typeof fetch,
     );
 
@@ -652,7 +656,9 @@ describe('resolveOccupiedEssids', () => {
 
   it('falls back when the response omits the names', async () => {
     const deps = makeDeps(
-      vi.fn(async () => jsonResponse(200, { ok: true, town: TOWN })) as unknown as typeof fetch,
+      vi.fn(async () =>
+        jsonResponse(200, { ok: true, leased: LEASED, town: TOWN }),
+      ) as unknown as typeof fetch,
     );
 
     expect(await resolveOccupiedEssids(deps)).toEqual(fallbackFor(deps));
@@ -660,7 +666,19 @@ describe('resolveOccupiedEssids', () => {
 
   it('falls back when the response omits the town', async () => {
     const deps = makeDeps(
-      vi.fn(async () => jsonResponse(200, { ok: true, essids: ESSIDS })) as unknown as typeof fetch,
+      vi.fn(async () =>
+        jsonResponse(200, { ok: true, essids: ESSIDS, leased: LEASED }),
+      ) as unknown as typeof fetch,
+    );
+
+    expect(await resolveOccupiedEssids(deps)).toEqual(fallbackFor(deps));
+  });
+
+  it('falls back when the response omits the leases', async () => {
+    const deps = makeDeps(
+      vi.fn(async () =>
+        jsonResponse(200, { ok: true, essids: ESSIDS, town: TOWN }),
+      ) as unknown as typeof fetch,
     );
 
     expect(await resolveOccupiedEssids(deps)).toEqual(fallbackFor(deps));

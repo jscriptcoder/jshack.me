@@ -77,7 +77,7 @@ describe("rideit.io's front page", () => {
  */
 describe("rideit.io's ticket page", () => {
   const ADDRESS = 'jsc0612820023d341ff3ace924e0e4cafda09b51a98';
-  const TICKET_PAGE = ticketPage({ address: ADDRESS, paid: 10 });
+  const TICKET_PAGE = ticketPage({ town: TOWNS[2]!.name, address: ADDRESS, paid: 10 });
   const forms = () => [...parsed(TICKET_PAGE).querySelectorAll('form')];
 
   it('is a whole rideit.io page, its head holding only its title', () => {
@@ -92,6 +92,20 @@ describe("rideit.io's ticket page", () => {
     ).toBe(true);
   });
 
+  it('opens by telling the reader the town they stand in, before the booking', () => {
+    expect(TICKET_PAGE).toContain(
+      `<h1>rideit.io</h1>
+<p>You are in ${TOWNS[2]!.name}.</p>
+<h2>Book a ticket</h2>`,
+    );
+  });
+
+  it('writes the town the reader stands in as text, never as markup', () => {
+    expect(ticketPage({ town: '<b>Ely</b>', address: ADDRESS, paid: 0 })).toContain(
+      '<p>You are in &lt;b&gt;Ely&lt;/b&gt;.</p>',
+    );
+  });
+
   it('quotes the fare, the address it is paid to and how much has arrived, before the towns', () => {
     expect(TICKET_PAGE).toContain(
       `<h2>Book a ticket</h2>\n<p>One fare to anywhere: §25, paid to this ticket's own address:</p>\n<p>${ADDRESS}</p>\n<p>Paid so far: §10 of §25.</p>\n<table>`,
@@ -99,9 +113,9 @@ describe("rideit.io's ticket page", () => {
   });
 
   it('says nothing has arrived at an address nobody paid', () => {
-    expect(parsed(ticketPage({ address: ADDRESS, paid: 0 })).body.textContent).toContain(
-      'Paid so far: §0 of §25.',
-    );
+    expect(
+      parsed(ticketPage({ town: TOWNS[0]!.name, address: ADDRESS, paid: 0 })).body.textContent,
+    ).toContain('Paid so far: §0 of §25.');
   });
 
   it('writes each town as a table row on lines of its own, as curl prints it', () => {
