@@ -76,28 +76,13 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
      same view a root shell gets (`src/core/network/rootTableViews.ts`).
 
   **Friction**
-  - **The gpg key box's vault program.** Root's history shows `<stem>-vault --seal …`, but
-    `<stem>-vault` answers "command not found" and `/usr/local/bin/<stem>-vault --open …`
-    answers "No such file or directory", while `strings` reads that very file. The error is
-    wrong; say it cannot run, or let `--open` work with the passphrase.
   - **Coins have nothing to buy.** The run earned §25,400; the only spend is the §25 fare (see the
     wallet item below).
   - **findit misses hireme for "job"/"jobs".** Only "work", "hire" and "contract" find it.
-  - **`msfconsole --local <cmd>` with a read/list hole and no path** prints the remote usage line
-    (`msfconsole <host> <port> <path>`) instead of `msfconsole --local <cmd> <path>`.
-  - **`chmod 644`** (and `u+x,g+r`) answers a bare `invalid mode`; a one-line hint that modes are
-    symbolic would save a `man`.
   - **lynx link numbers do nothing.** Every link shows `[N]`, but typing the number does not jump
     to it (Enter then follows the highlighted one). Support it or drop the numbers.
 
   **Small inconsistencies**
-  - ftp banner `vsFTPd 3.0.3` where `nmap -sV` on the same port said `vsftpd 3.0.7`.
-  - `nmap` lists ports unsorted (22, 161, 2222, 80, 3306).
-  - `hydra <host> snmp` says "attacking the store's own password" (the redis wording; it is a
-    community string).
-  - ftp `help` says "Commands may be abbreviated" but `ge` is rejected (and `dir` is unknown).
-  - `dig` names the gateway as `SERVER: <gw>#53`, but `dig @<gw> axfr` says it has no DNS
-    service.
   - `help`'s description column starts near column 130, pushed out by the long `mail` synopsis;
     `msfconsole`'s two-line synopsis breaks the alignment.
 
@@ -541,7 +526,7 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   login, a 79-attempt `hydra` run), and an ftp `get` is itemised on its one line. The game
   never sends a line break, so the escape itself is the wire-checks' to prove. The run also
   showed the ftp client greets with `220 (vsFTPd 3.0.3)` whatever release the box runs (it had
-  4.1.2); the banner is a constant in `core/commands/ftp.ts`. ✅ Its neighbour, a field
+  4.1.2); ✅ since v0.493.0 the banner names the version `nmap -sV` reports for the box. ✅ Its neighbour, a field
   spoofing the columns that follow it WITHIN its own line (a path ending `", 0 bytes`), closed
   at v0.404.0: every field a caller typed or a player chose passes `escapeLogField` in its
   formatter, which spells out anything outside `[A-Za-z0-9/._:+~=?&%-]` as `\xNN`, so the

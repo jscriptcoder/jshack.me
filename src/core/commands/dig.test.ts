@@ -396,6 +396,50 @@ describe('dig — zone transfer', () => {
     expect(exitCode).toBe(1);
   });
 
+  it("refuses a transfer at the network's own gateway — it resolves names, but holds no zone", async () => {
+    const gateway = `${generateHomeLan(GRAD_ESSID).subnet}.1`;
+    const recordZoneTransfer = vi.fn(async () => undefined);
+    const env = axfrEnv(GRAD_ESSID, {
+      scan: mockScanApi({ resolveOccupants: async () => [], recordZoneTransfer }),
+    });
+
+    const { lines, exitCode } = await drain(
+      await dig.execute(env, [`@${gateway}`, 'axfr'], new Map()),
+    );
+
+    // `dig <name>` names this very box as the server that answered, so "no DNS service"
+    // would contradict the line a player has just read. It speaks DNS; it refuses AXFR.
+    expect(lines).toEqual([
+      `; <<>> DiG 9.16.0 <<>> AXFR @${gateway}`,
+      ';; global options: +cmd',
+      '',
+      '; Transfer failed.',
+      `;; SERVER: ${gateway}#53`,
+      ';; WHEN: Fri Jan 05 09:07:03 UTC 2024',
+    ]);
+    expect(exitCode).toBe(1);
+    // A gateway runs no name server, so there is no named.log for the attempt to land in.
+    expect(recordZoneTransfer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the network it stands on', `${generateHomeLan(GRAD_ESSID).subnet}.1`],
+    ['the layer it fronts', '10.165.42.1'],
+  ])(
+    'refuses a transfer at the gateway of %s, from a box that reaches both',
+    async (_label, gateway) => {
+      const env = reachEnv(GRAD_ESSID, GRAD_NS_IP);
+
+      const { lines, exitCode } = await drain(
+        await dig.execute(env, [`@${gateway}`, 'axfr'], new Map()),
+      );
+
+      expect(lines).toContain('; Transfer failed.');
+      expect(lines).toContain(`;; SERVER: ${gateway}#53`);
+      expect(exitCode).toBe(1);
+    },
+  );
+
   it('refuses a target that is not a name server on this network', async () => {
     // A transfer aimed at a LAN machine has no zone to hand over. Without this the
     // command would answer with the current network's zone for ANY address typed.

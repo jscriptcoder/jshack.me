@@ -102,6 +102,25 @@ const reachesNameServer = (vantage: Vantage, server: string): boolean =>
   vantage.reaches.some((segment) => server.startsWith(`${segment.subnet}.`)) &&
   nameServerStandsAt(vantage.essid, server);
 
+/** Whether `server` is the gateway of a segment this vantage touches — `.1`, the
+ *  resolver every ordinary lookup there names as its SERVER. */
+const isReachedGateway = (vantage: Vantage, server: string): boolean =>
+  vantage.reaches.some((segment) => server === `${segment.subnet}.1`);
+
+/** The frame `dig` prints around a transfer's body, open or refused alike. */
+const transferFrame = (
+  server: string,
+  body: readonly TerminalLine[],
+  when: EpochMs,
+): readonly TerminalLine[] => [
+  text(`; <<>> DiG ${DIG_VERSION} <<>> AXFR @${server}`),
+  text(';; global options: +cmd'),
+  text(''),
+  ...body,
+  text(`;; SERVER: ${server}#${DNS_PORT}`),
+  text(`;; WHEN: ${formatWhen(when)}`),
+];
+
 const transferZone = (env: CommandEnv, server: string | undefined): CommandResult => {
   const vantage = vantageOf(env.session, env.network);
   if (vantage === null) {
@@ -112,6 +131,16 @@ const transferZone = (env: CommandEnv, server: string | undefined): CommandResul
   }
 
   const essid = vantage.essid;
+  // The gateway answers every lookup on its segment, so it speaks DNS — it just holds no
+  // zone to hand over. Refused as a real server refuses, and untraced: it runs no named
+  // whose log the attempt could land in.
+  if (isReachedGateway(vantage, server)) {
+    return {
+      kind: 'sync',
+      lines: transferFrame(server, [text('; Transfer failed.')], env.now()),
+      exitCode: 1,
+    };
+  }
   // A name server the box cannot reach — on a segment this vantage does not touch, or
   // with no name server there at all — is refused the same way: from where you stand
   // there is nothing to transfer from.
@@ -145,18 +174,7 @@ const transferZone = (env: CommandEnv, server: string | undefined): CommandResul
       ]
     : [text('; Transfer failed.')];
 
-  return {
-    kind: 'sync',
-    lines: [
-      text(`; <<>> DiG ${DIG_VERSION} <<>> AXFR @${server}`),
-      text(';; global options: +cmd'),
-      text(''),
-      ...body,
-      text(`;; SERVER: ${server}#${DNS_PORT}`),
-      text(`;; WHEN: ${formatWhen(env.now())}`),
-    ],
-    exitCode: open ? 0 : 1,
-  };
+  return { kind: 'sync', lines: transferFrame(server, body, env.now()), exitCode: open ? 0 : 1 };
 };
 
 const execute: Command['execute'] = async (env, args) => {

@@ -582,14 +582,35 @@ describe('chmod — u needs a session that can read /etc/passwd', () => {
 
 describe('chmod — what the grammar refuses', () => {
   it.each([
-    ['644', 'octal, which this permission model has no bits for'],
-    ['755', 'octal again, and the one a player types out of habit'],
+    ['644', 'the octal a player types out of habit'],
+    ['755', 'octal again'],
+    ['0644', 'octal with its leading zero'],
+  ])('refuses %s — %s — and shows the symbolic form it wants', async (mode) => {
+    const { env, writeFn } = chmodEnv({ tree: boxWithASecret() });
+
+    const result = await chmod.execute(env, [mode, '/etc/shadow'], NO_FLAGS);
+
+    expect(result.kind).toBe('sync');
+    if (result.kind !== 'sync') return;
+    // This permission model has no bits for octal to name, so the refusal stands; what
+    // the player needs next is the form that does work, not a reread of the synopsis.
+    expect(errorLines(result)).toEqual([
+      `chmod: invalid mode: '${mode}'`,
+      'chmod: modes are symbolic here, e.g. u+x or go-w',
+    ]);
+    expect(result.exitCode).toBe(1);
+    expect(writeFn).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ['a+q', 'a permission letter that names no operation'],
     ['a+', 'an operator with nothing after it'],
     ['+', 'an operator with nothing on either side'],
     ['rwx', 'permissions with no operator at all'],
     ['o=r', 'the = form real chmod has and this one does not'],
     ['x+r', 'a who letter that is not one of ugoa'],
+    ['a+7', 'a digit where a permission letter goes — a typo, not octal'],
+    ['7+x', 'a digit where a who letter goes'],
   ])('refuses %s — %s', async (mode) => {
     const tree = boxWithASecret();
     const { env, writeFn } = chmodEnv({ tree });
@@ -1161,7 +1182,10 @@ describe('chmod — the refusals', () => {
     if (result.kind !== 'sync') return;
     // Two things are wrong and only one is reported. The mode is the one the
     // player can fix without looking anything up.
-    expect(errorLines(result)).toEqual(["chmod: invalid mode: '644'"]);
+    expect(errorLines(result)).toEqual([
+      "chmod: invalid mode: '644'",
+      'chmod: modes are symbolic here, e.g. u+x or go-w',
+    ]);
   });
 });
 

@@ -76,10 +76,12 @@ async function* attack(
   // A door whose secret belongs to the SERVICE has no accounts to enumerate and no
   // login to target. Saying either would send the player hunting for a username that
   // does not exist — and the name they DID type still travels, because the server
-  // answers it rather than filtering by it.
+  // answers it rather than filtering by it. A device's secret is its community string,
+  // not a store's password, and naming the wrong one sends the player to the wrong file.
+  const spec = serviceByName(service);
   yield text(
-    serviceByName(service)?.secretOn !== undefined
-      ? "This service has no logins — attacking the store's own password"
+    spec?.secretOn !== undefined
+      ? `This service has no logins — attacking ${spec.service === 'snmp' ? 'its community string' : "the store's own password"}`
       : username === undefined
         ? 'Enumerating accounts from the target...'
         : `Targeting login: ${username}`,

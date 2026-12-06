@@ -1937,6 +1937,47 @@ const crossPlayerLocalEnv = (opts: {
 };
 
 describe('msfconsole --local', () => {
+  const blindFire = {
+    ok: true,
+    cve: 'CVE-2026-0184',
+    severity: 'high',
+    tier: 'user',
+    needsArg: true,
+  } as const;
+
+  it.each([
+    [
+      'reads a file — name one: usage: msfconsole --local <command> <path>',
+      { ...blindFire, effect: 'file_read' },
+    ],
+    [
+      'lists a directory — name one: usage: msfconsole --local <command> <path>',
+      { ...blindFire, effect: 'dir_list' },
+    ],
+    [
+      'writes a file — name a pair: usage: msfconsole --local <command> <local:remote>',
+      { ...blindFire, effect: 'file_write' },
+    ],
+    [
+      'runs a script — name one: usage: msfconsole --local <command> <path>',
+      { ...blindFire, effect: 'script_exec' },
+    ],
+  ] as const)(
+    'asks a hole fired blind on another box in the --local form it was fired in — %s',
+    async (asked, result) => {
+      const { env } = crossPlayerLocalEnv({ result });
+
+      const { text, exitCode } = await drain(await msfconsole.execute(env, ['su'], localFlags));
+
+      // The server answers the same "needs an argument" either way; the form to retype is
+      // the one the player used, and a host and port this fire never named would be a
+      // command that aims somewhere else entirely.
+      expect(text).toContain(`[-] this exploit ${asked}`);
+      expect(text).not.toContain('<host> <port>');
+      expect(exitCode).toBe(1);
+    },
+  );
+
   it('opens the shell on the network of the box it ran on — elevating moves the user, not the box', async () => {
     const release = rootShellReleaseFor('su', 'libpam');
     const { env, pushed } = localBoxEnv({
