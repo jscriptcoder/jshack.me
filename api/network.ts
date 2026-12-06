@@ -1367,6 +1367,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       nonceStore: noopNonceStore,
       listAllOccupiedEssids,
       findPlayerLocation: findPlayerLocationVia({ supabase, label: 'occupied-essids' }),
+      // A lease outlives occupancy, so these are every network the caller ever joined.
+      listLeasedEssids: async (ownerKey) => {
+        const { data, error } = await supabase
+          .from('network_lan_leases')
+          .select('essid')
+          .eq('owner_key', ownerKey);
+        if (error) console.error('[network] leased-essid list error:', error);
+        return { data: data as readonly OccupiedEssidRow[] | null, error };
+      },
     });
     res.status(status).json(body);
     return;

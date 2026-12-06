@@ -30,6 +30,10 @@
 //     the ticket was used, and both left. The booking log holds one line for them.
 //   - A boarding for the town the player already stands in is a trip like any other.
 //   - Overpaying boards, and the excess stays at the trip address, where nothing moves it.
+//   - The ticket page opens by naming the town its reader stands in.
+//   - The scan's server call answers every network the traveller holds a lease on, and a
+//     stranger none of them. Back in the town they started in, the first scan lists the
+//     network they joined there.
 //
 // Usage (with v2 supabase + vercel dev running on 3100):
 //   npx dotenv -e .env.development.local -- npx tsx scripts/testTravel.ts
@@ -52,6 +56,7 @@ import { ACCESS_LOG_PATH } from '../src/core/logging/accessLog.js';
 import { RIDEIT_LOG_PATH } from '../src/core/logging/rideitLog.js';
 import { derivedPublicIpByEssid } from '../src/core/logging/crossPlayerSourceIp.js';
 import { RIDE_FARE, tripAddress } from '../src/core/rideit/fare.js';
+import { generateWifi } from '../src/core/generation/generateWifi.js';
 import { generateWalletKey, signerOf } from '../src/core/wallet/walletKey.js';
 
 const NETWORK = process.env.NETWORK_ENDPOINT ?? 'http://localhost:3100/api/network';
@@ -278,6 +283,12 @@ check(
     !contentOf(ticket.body).includes(traveller.publicKeyHex),
   `quotes=${String(contentOf(ticket.body).match(/jsc[0-9a-f]{40}/)?.[0])}`,
 );
+check(
+  `it opens by telling the traveller they are in ${START_TOWN}, the town they start in`,
+  contentOf(ticket.body).includes(`<h1>rideit.io</h1>
+<p>You are in ${START_TOWN}.</p>`),
+  `opens=${JSON.stringify(contentOf(ticket.body).match(/<p>You are in [^<]*<\/p>/)?.[0])}`,
+);
 const ticketAgain = await rideit('/ticket');
 check(
   'a second look at the ticket page quotes the same address',
@@ -412,11 +423,27 @@ check(
   scanned.status === 200 && field(scanned.body, 'town') === SECOND_TOWN,
   `status=${scanned.status} town=${String(field(scanned.body, 'town'))}`,
 );
+/** The networks a scan's server call answers the caller holds a lease on. */
+const leasedOf = (body: unknown): readonly string[] => {
+  const leased = field(body, 'leased');
+  return Array.isArray(leased) ? leased.filter((essid) => typeof essid === 'string') : [];
+};
+check(
+  `it answers both networks the traveller holds a lease on, ${START_NETWORK.key} and ${SECOND_NETWORK.key}`,
+  [START_NETWORK.key, SECOND_NETWORK.key].every((essid) => leasedOf(scanned.body).includes(essid)) &&
+    leasedOf(scanned.body).length === 2,
+  `leased=${JSON.stringify(field(scanned.body, 'leased'))}`,
+);
 const stranger = await post(signRequest(visitor, 'resolveOccupiedEssids', {}));
 check(
   'a player who never travelled is answered the town their key draws',
   stranger.status === 200 && typeof field(stranger.body, 'town') === 'string',
   `status=${stranger.status} town=${String(field(stranger.body, 'town'))}`,
+);
+check(
+  "a stranger is answered no lease, never the traveller's",
+  Array.isArray(field(stranger.body, 'leased')) && leasedOf(stranger.body).length === 0,
+  `leased=${JSON.stringify(field(stranger.body, 'leased'))}`,
 );
 
 // === 5. rideit's access log names who boarded and from where, never where to; its
@@ -497,6 +524,38 @@ check(
   'the overpaid fare boarded, and all of it stays at its trip address',
   (await balanceAt(tripTo(2))) === RIDE_FARE + 5,
   `balance=${await balanceAt(tripTo(2))}`,
+);
+
+// === 8. Back home, the first scan lists the network the traveller joined there. ===
+await pay(3, RIDE_FARE);
+const home = await boardFor(START_TOWN);
+const backTicket = await rideit('/ticket');
+check(
+  `a ride back to ${START_TOWN} arrives, and the ticket page says they are in it`,
+  home.status === 200 &&
+    contentOf(home.body).includes(`You have arrived in ${START_TOWN}.`) &&
+    contentOf(backTicket.body).includes(`<p>You are in ${START_TOWN}.</p>`),
+  `status=${home.status} opens=${JSON.stringify(contentOf(backTicket.body).match(/<p>You are in [^<]*<\/p>/)?.[0])}`,
+);
+const backScan = await post(signRequest(traveller, 'resolveOccupiedEssids', {}));
+const firstScanHome = generateWifi({
+  seedPubkeyHex: traveller.publicKeyHex,
+  town: String(field(backScan.body, 'town')),
+  scanIndex: 1,
+  leasedEssids: leasedOf(backScan.body),
+});
+check(
+  `the first scan back in ${START_TOWN} lists ${START_NETWORK.key}, not ${SECOND_NETWORK.key} in ${SECOND_TOWN}`,
+  field(backScan.body, 'town') === START_TOWN &&
+    firstScanHome.some((network) => network.essid === START_NETWORK.key && network.crackable) &&
+    !firstScanHome.some((network) => network.essid === SECOND_NETWORK.key),
+  `town=${String(field(backScan.body, 'town'))} scan=${JSON.stringify(firstScanHome.map((network) => network.essid))}`,
+);
+const rejoined = await post(joinEnvelope(traveller, START_NETWORK.key));
+check(
+  `and a join to ${START_NETWORK.key} is admitted again`,
+  rejoined.status === 200,
+  `status=${rejoined.status} error=${String(field(rejoined.body, 'error'))}`,
 );
 
 await cleanup();

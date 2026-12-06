@@ -23,7 +23,7 @@
 
 import { z } from 'zod';
 import { TOWNS } from '../generation/world.js';
-import type { FindPlayerLocation } from '../network/playerLocation.js';
+import { standingTown, type FindPlayerLocation } from '../network/playerLocation.js';
 import { dropConnectionsThrough, type DropConnectionsDeps } from '../network/unregisterOccupant.js';
 import { exactCount } from '../wallet/exactCount.js';
 import { handleWalletBalance, type WalletBalanceDeps } from '../wallet/handleWalletBalance.js';
@@ -70,10 +70,16 @@ const DECLARED_TOWNS = new Set(TOWNS.map((town) => town.name));
 
 const balanceAnswer = z.object({ balance: exactCount });
 
-type NextTrip = { readonly tripsTaken: number; readonly address: string; readonly paid: number };
+type NextTrip = {
+  /** The town the player stands in, which the trip leaves from. */
+  readonly town: string;
+  readonly tripsTaken: number;
+  readonly address: string;
+  readonly paid: number;
+};
 
-/** The trip the player would take next: the trips they have taken, the address it is paid
- *  to, and the JSC that has arrived there. Null when either read failed, never a trip
+/** The trip the player would take next: where it leaves from, the trips they have taken,
+ *  the address it is paid to, and the JSC that has arrived there. Null when either read failed, never a trip
  *  that says nothing was paid when nobody could tell. */
 const nextTrip = async (playerKey: string, deps: TicketDeps): Promise<NextTrip | null> => {
   const location = await deps.findPlayerLocation(playerKey);
@@ -85,7 +91,12 @@ const nextTrip = async (playerKey: string, deps: TicketDeps): Promise<NextTrip |
     (await handleWalletBalance({ action: 'balance', address }, deps)).body,
   );
   if (!held.success) return null;
-  return { tripsTaken, address, paid: held.data.balance };
+  return {
+    town: standingTown(location.data, playerKey),
+    tripsTaken,
+    address,
+    paid: held.data.balance,
+  };
 };
 
 /** The ticket page for the verified reader, or null when the store could not be read. */

@@ -1049,6 +1049,7 @@ describe('every page of mapit.io, as a reader of it sees it', () => {
 
 describe("rideit.io's ticket page, as a reader of it sees it", () => {
   const TICKET_PAGE = ticketPage({
+    town: TOWNS[0]!.name,
     address: 'jsc0612820023d341ff3ace924e0e4cafda09b51a98',
     paid: 0,
   });

@@ -480,4 +480,102 @@ describe('generateWifi', () => {
       }
     });
   });
+
+  describe('a network the player holds a lease on', () => {
+    const RIDGEMONT_PLAYERS = keysIn(RIDGEMONT, 40);
+    const SCANS = 2000;
+    const LEASED_IN_RIDGEMONT = ['r0/t0/n100', 'CITY-HALL-WIFI', 'r0/t0/n60'];
+
+    const scanOf = (
+      index: number,
+      { leasedEssids = [], occupiedEssids = [] }: Partial<GenerateWifiInput> = {},
+    ): readonly WifiNetwork[] =>
+      scanAtHome({
+        seedPubkeyHex: RIDGEMONT_PLAYERS[index % RIDGEMONT_PLAYERS.length]!,
+        scanIndex: index,
+        leasedEssids,
+        occupiedEssids,
+      });
+
+    const crackableIn = (scan: readonly WifiNetwork[]): readonly string[] =>
+      scan.filter(isCrackable).map((network) => network.essid);
+
+    it('is in every scan of its town, beside the networks the scan draws', () => {
+      for (let index = 0; index < 200; index++) {
+        const drawn = crackableIn(scanOf(index));
+        const shown = crackableIn(scanOf(index, { leasedEssids: LEASED_IN_RIDGEMONT }));
+
+        expect(new Set(shown)).toEqual(new Set([...drawn, ...LEASED_IN_RIDGEMONT]));
+        expect(shown).toHaveLength(new Set(shown).size);
+      }
+    });
+
+    it('is not in the scan of a town it does not stand in', () => {
+      const inKingsford = wifiPoolOf('Kingsford')[0]!;
+
+      for (let index = 0; index < 200; index++) {
+        const alone = scanOf(index);
+
+        expect(
+          scanOf(index, { leasedEssids: [inKingsford, 'MYSQL-LAB-3', 'PLAYER-A-LIVE-NET'] }),
+        ).toEqual(alone);
+      }
+    });
+
+    it('shows as any crackable network, under the BSSID and password of its key', () => {
+      const key = 'r0/t0/n100';
+      const drawn = Array.from({ length: SCANS }, (_, index) => scanOf(index))
+        .flat()
+        .find((network) => network.essid === key);
+      if (drawn === undefined || !drawn.crackable) throw new Error(`no scan draws ${key}`);
+
+      for (let index = 0; index < 200; index++) {
+        const shown = scanOf(index, { leasedEssids: [key] }).filter(
+          (network) => network.essid === key,
+        );
+
+        expect(shown).toEqual([
+          {
+            bssid: bssidFromEssid(key),
+            essid: key,
+            power: expect.any(Number),
+            channel: expect.any(Number),
+            encryption: 'WPA2',
+            crackable: true,
+            password: drawn.password,
+          },
+        ]);
+        expect(shown[0]!.power).toBeGreaterThanOrEqual(-65);
+        expect(shown[0]!.power).toBeLessThanOrEqual(-35);
+      }
+    });
+
+    it('reads the same whatever order the leases are listed in', () => {
+      const leased = wifiPoolOf(RIDGEMONT).slice(40, 50);
+      const reversed = [...leased].reverse();
+
+      for (let index = 0; index < 200; index++) {
+        expect(scanOf(index, { leasedEssids: reversed })).toEqual(
+          scanOf(index, { leasedEssids: leased }),
+        );
+      }
+    });
+
+    it("leaves another player's network as rare as ever, never doubling a leased one", () => {
+      const occupied = ['r0/t0/n101', 'r0/t0/n61', ...LEASED_IN_RIDGEMONT];
+      const injections = Array.from({ length: SCANS }, (_, index) => {
+        const drawn = new Set(crackableIn(scanOf(index, { leasedEssids: LEASED_IN_RIDGEMONT })));
+        const shown = crackableIn(
+          scanOf(index, { leasedEssids: LEASED_IN_RIDGEMONT, occupiedEssids: occupied }),
+        );
+        expect(shown).toHaveLength(new Set(shown).size);
+        return shown.filter((essid) => !drawn.has(essid));
+      });
+
+      const share = injections.filter((injected) => injected.length > 0).length / SCANS;
+      expect(share).toBeGreaterThanOrEqual(0.03);
+      expect(share).toBeLessThanOrEqual(0.07);
+      expect(Math.max(...injections.map((injected) => injected.length))).toBe(1);
+    });
+  });
 });

@@ -168,32 +168,42 @@ export const resolveOccupants = async (
   }
 };
 
-/** What the discovery read answers: the occupied names and the caller's own town.
+/** What the discovery read answers: the occupied names, the caller's own leases and town.
  *  Parsed rather than trusted, so a body that does not read is not a scan's town. */
 const occupiedEssidsResponseSchema = z.object({
   ok: z.literal(true),
   essids: z.array(z.string()),
+  leased: z.array(z.string()),
   town: z.string(),
 });
 
 /**
  * Fetch what is in wifi range for the next scan (backs `env.scan.resolveOccupiedEssids`):
- * the town the player stands in, and the ESSID names anyone currently occupies, for
- * organic discovery. Global and name-only — no occupant identity crosses the wire.
+ * the town the player stands in, the ESSID names anyone currently occupies, for organic
+ * discovery, and the networks the player holds a lease on. The occupied names are global
+ * and name-only — no occupant identity crosses the wire.
  *
  * It never fails the scan. On any non-ok, malformed or thrown response it falls back to
  * what the client knows by itself: the town the player's key draws, with nothing to
- * inject. A traveller then sees their drawn town's networks until the server answers
+ * inject and no lease to show. A traveller then sees their drawn town's networks until the server answers
  * again, and a join to one of those is refused by the server.
  */
 export const resolveOccupiedEssids = async (deps: NetworkClientDeps): Promise<WifiRange> => {
-  const fallback = { town: startingTown(deps.identity.publicKeyHex), occupiedEssids: [] };
+  const fallback = {
+    town: startingTown(deps.identity.publicKeyHex),
+    occupiedEssids: [],
+    leasedEssids: [],
+  };
   try {
     const response = await post(deps, 'resolveOccupiedEssids', {});
     if (!response.ok) return fallback;
     const parsed = occupiedEssidsResponseSchema.safeParse(await response.json());
     return parsed.success
-      ? { town: parsed.data.town, occupiedEssids: parsed.data.essids }
+      ? {
+          town: parsed.data.town,
+          occupiedEssids: parsed.data.essids,
+          leasedEssids: parsed.data.leased,
+        }
       : fallback;
   } catch {
     return fallback;

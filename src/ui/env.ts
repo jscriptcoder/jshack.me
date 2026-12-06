@@ -610,6 +610,7 @@ export const buildCommandEnv = (args: BuildCommandEnvArgs): CommandEnv => ({
         Promise.resolve({
           town: startingTown(args.identity.publicKeyHex),
           occupiedEssids: [],
+          leasedEssids: [],
         })),
   },
   setCwd: args.onCwdChange,

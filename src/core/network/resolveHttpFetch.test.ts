@@ -75,6 +75,7 @@ import {
   unpaidPage,
 } from '../rideit/pages.js';
 import { TOWNS } from '../generation/world.js';
+import { startingTown } from '../generation/startingTown.js';
 import { sessionTable } from '../../test/factories/sessionTable.js';
 import { missionKeyPath } from '../missions/missionSecret.js';
 import { DEPLOYMENT_SECRETS } from '../../test/passwords.js';
@@ -1671,7 +1672,11 @@ describe('rideit.io sells tickets and boards riders', () => {
     findBalance: async () => ({ data: { balance: RIDE_FARE, next_sequence: 1 }, error: null }),
   };
   /** The ticket page Bob reads before his first trip, its fare paid. */
-  const BOB_TICKET = ticketPage({ address: tripAddress(BOB.publicKeyHex, 0), paid: RIDE_FARE });
+  const BOB_TICKET = ticketPage({
+    town: startingTown(BOB.publicKeyHex),
+    address: tripAddress(BOB.publicKeyHex, 0),
+    paid: RIDE_FARE,
+  });
   const request = (fields: Record<string, unknown>) =>
     signRequest(BOB, 'resolveHttpFetch', {
       target: RIDEIT_IP,
@@ -1709,7 +1714,7 @@ describe('rideit.io sells tickets and boards riders', () => {
     });
 
     expect(contentOf(await handleResolveHttpFetch(request({ path: '/ticket' }), deps))).toBe(
-      ticketPage({ address: tripAddress(BOB.publicKeyHex, 2), paid: RIDE_FARE }),
+      ticketPage({ town: TOWN, address: tripAddress(BOB.publicKeyHex, 2), paid: RIDE_FARE }),
     );
   });
 

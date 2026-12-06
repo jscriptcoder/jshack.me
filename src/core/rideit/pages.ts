@@ -4,8 +4,8 @@
  * The front page is a file in the box's document root, like every other site's, so a
  * rooted rideit.io can be defaced. The ticket page and the answers to a boarding are
  * written by the service itself, so a defaced front page never stops anybody riding.
- * None of them says where the reader stands: working that out is the reader's own
- * reconnaissance.
+ * The front page is the same file for everybody, so it cannot say where its reader
+ * stands; the ticket page is written for its reader, and opens by telling them.
  *
  * Plain HTML within what `lynx` renders. It has no drop-down list, so each town is its
  * own small form whose one button boards for it, set in a table row beside the town so
@@ -57,17 +57,20 @@ export const RIDEIT_FRONT_PAGE = page(
 /** How much of the fare has arrived, out of the whole of it. */
 const paidOf = (paid: number): string => `${writeAmount(paid)} of ${writeAmount(RIDE_FARE)}`;
 
-/** The booking form for one reader: the fare, the address their next trip is paid to and
- *  how much has arrived there, then every town in the world's order, each boarding for
- *  itself. */
+/** The booking form for one reader: the town they stand in, the fare, the address their
+ *  next trip is paid to and how much has arrived there, then every town in the world's
+ *  order, each boarding for itself. */
 export const ticketPage = ({
+  town,
   address,
   paid,
 }: {
+  readonly town: string;
   readonly address: string;
   readonly paid: number;
 }): string =>
   page('rideit.io - book a ticket', [
+    `<p>You are in ${escapeHtml(town)}.</p>`,
     '<h2>Book a ticket</h2>',
     `<p>One fare to anywhere: ${writeAmount(RIDE_FARE)}, paid to this ticket's own address:</p>`,
     `<p>${address}</p>`,

@@ -76,13 +76,6 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
      same view a root shell gets (`src/core/network/rootTableViews.ts`).
 
   **Friction**
-  - **Getting home after travel.** Back in Ridgemont, `nmcli connect QUEEN-STREET-HARDWARE <key>`
-    said "not found" until an `airodump-ng` roll showed it: 21 rescans (the first join took 22;
-    Ridgemont has 102 places, about 7 per scan). A network you hold a lease on could always be in
-    range.
-  - **No way to see your current town.** rideit.io's `/ticket` marks every town with `*`, and
-    nothing else says where you are; I found mine by searching findit for my home network's
-    business.
   - **The gpg key box's vault program.** Root's history shows `<stem>-vault --seal …`, but
     `<stem>-vault` answers "command not found" and `/usr/local/bin/<stem>-vault --open …`
     answers "No such file or directory", while `strings` reads that very file. The error is

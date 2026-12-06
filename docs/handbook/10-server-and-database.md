@@ -82,7 +82,7 @@ false}})`, per request. The service role bypasses row-level security.
 | --------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------- |
 | `registerNetwork` (default) | Join a WiFi network: lease your LAN address, write occupancy. Returns `local_ip`.                        | SIG              |
 | `unregisterOccupant`        | Leave a network (delete your occupancy row; the lease stays).                                           | SIG              |
-| `resolveOccupiedEssids`     | Names of networks anyone is connected to (discovery).                                                   | SIG              |
+| `resolveOccupiedEssids`     | Names of networks anyone is connected to (discovery), your own leases and town.                         | SIG              |
 | `resolveOccupants`          | Fellow players on your network, with their LAN addresses.                                               | SIG + OCC        |
 | `resolveOccupantScan`       | `nmap` a fellow player's box.                                                                           | SIG + OCC        |
 | `resolveOccupantFetch`      | `curl`/`lynx` any box on the LAN or a deep layer but your own, from its journal; writes its `access.log`. | SIG + OCC        |
@@ -217,7 +217,8 @@ and constraints are in the migrations.
 
 Most queries use a primary-key prefix. A few scan whole tables, fine at current scale and worth
 revisiting at launch: `rebootMachine`'s update of all sessions on a machine, finding a player's
-current network by `owner_key`, `resolveOccupiedEssids` (every occupancy row).
+current network by `owner_key`, `resolveOccupiedEssids` (every occupancy row, and the caller's
+leases by `owner_key`, not a key prefix).
 
 ### Migration history
 
