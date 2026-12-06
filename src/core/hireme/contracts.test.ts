@@ -28,6 +28,7 @@ import {
   incidentFinal,
   missionKind,
   missionShape,
+  missionTopology,
   patchHole,
   recordsStorage,
   type ChainFinal,
@@ -58,7 +59,12 @@ import { isMissionNumber } from '../missions/missionNetwork.js';
 import { DATADIR_PATH, databaseIn } from '../mysql/datadir.js';
 import { buildMissionKeyBoxFs } from '../generation/missionKeyBoxFs.js';
 import { writeAmount } from '../wallet/amount.js';
-import { FRONT_BOX_SUFFIX, GATEWAY_SUFFIX, KEY_BOX_SUFFIX } from '../missions/pools.js';
+import {
+  FRONT_BOX_SUFFIX,
+  GATEWAY_SUFFIX,
+  KEY_BOX_SUFFIX,
+  TARGET_STEMS,
+} from '../missions/pools.js';
 
 /**
  * A board's three doors: reading it (which tops its offers up), accepting an offer, and
@@ -438,17 +444,21 @@ const keyTermsOf = (missionNumber: number): Extract<MissionTerms, { readonly job
 type Slot = OfferCandidate;
 type StoreReply = { readonly data: unknown; readonly error: unknown };
 
-/** A board held in memory, answering as the store does: posting candidates until offers and
- *  the current job fill three slots, and taking accepts and drops with the word it is told. */
+/** A board held in memory, answering as the store does: posting candidates until offers, the
+ *  current job and the slots dropped jobs still hold fill three, and taking accepts and drops
+ *  with the word it is told. */
 const boardStore = ({
   offers = [],
   current = null,
+  waiting = 0,
   acceptWord = 'accepted',
   dropWord = 'dropped',
   landing = Number.POSITIVE_INFINITY,
 }: {
   readonly offers?: readonly Slot[];
   readonly current?: number | null;
+  /** Slots a contract dropped within the day still holds. */
+  readonly waiting?: number;
   readonly acceptWord?: unknown;
   readonly dropWord?: unknown;
   /** How many candidates land before the rest collide. */
@@ -460,7 +470,7 @@ const boardStore = ({
   const accepts: { number: number; briefing: ContractMail }[] = [];
   const drops: { number: number; line: ContractMail }[] = [];
   const reply = (data: unknown): StoreReply => ({ data, error: null });
-  const slotsFree = () => 3 - held.offers.length - (held.current === null ? 0 : 1);
+  const slotsFree = () => 3 - held.offers.length - (held.current === null ? 0 : 1) - waiting;
 
   const store: BoardStore = {
     postOffers: async ({ handle, candidates }) => {
@@ -471,7 +481,7 @@ const boardStore = ({
         landed += 1;
         held = { ...held, offers: [...held.offers, candidate] };
       }
-      return reply({ offers: held.offers, current: held.current });
+      return reply({ offers: held.offers, current: held.current, waiting });
     },
     accept: async ({ handle, number, briefing }) => {
       expect(handle).toBe(HANDLE);
@@ -490,6 +500,28 @@ const boardStore = ({
   };
   return { store, posts, accepts, drops };
 };
+
+/** Another contract against the same target as `like`: its boxes stand on the same stem. */
+const sameTargetAs = (like: number): number => {
+  const { stem } = missionTopology(like);
+  for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
+    if (candidate === like || !isMissionNumber(candidate)) continue;
+    if (missionTopology(candidate).stem === stem) return candidate;
+  }
+  throw new Error(`no other contract stands on ${stem}`);
+};
+
+/** The first contract from 70,000 up against the target named on `stem`. */
+const onTarget = (stem: string): number => {
+  for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
+    if (isMissionNumber(candidate) && missionTopology(candidate).stem === stem) return candidate;
+  }
+  throw new Error(`no contract stands on ${stem}`);
+};
+
+/** Every number a board posted, over all its reads and draws. */
+const postedNumbers = (posts: readonly (readonly OfferCandidate[])[]): readonly number[] =>
+  posts.flat().map((candidate) => candidate.number);
 
 /** Fresh numbers and refs, in order, as the server's randomness would draw them. */
 const drawsFrom = (numbers: readonly number[]) => {
@@ -525,14 +557,20 @@ const answeredForm = (page: string | null): string => {
     : `${form.getAttribute('action')} ${offer}`;
 };
 
-/** A store that reads the board once and is down from then on. */
-const downAfterFirstRead = (store: BoardStore): BoardStore => {
-  let reads = 0;
+/** A store that reads the board until it has taken an accept or a drop, and is down from
+ *  then on. */
+const downAfterTheJob = (store: BoardStore): BoardStore => {
+  let down = false;
   return {
-    ...store,
-    postOffers: async (asked) => {
-      reads += 1;
-      return reads === 1 ? store.postOffers(asked) : { data: null, error: new Error('down') };
+    postOffers: async (asked) =>
+      down ? { data: null, error: new Error('down') } : store.postOffers(asked),
+    accept: async (asked) => {
+      down = true;
+      return store.accept(asked);
+    },
+    drop: async (asked) => {
+      down = true;
+      return store.drop(asked);
     },
   };
 };
@@ -580,12 +618,20 @@ const drop = (store: BoardStore, form = 'confirm=yes') =>
   answerDrop({ handle: HANDLE, address: BOARD_ADDRESS, form, store, ...drawsFrom([FOURTH]) });
 
 describe('reading a board', () => {
+  it('reads the board before drawing for it, posting nothing on that first read', async () => {
+    const { store, posts } = boardStore();
+
+    await board(store);
+
+    expect(posts[0]).toEqual([]);
+  });
+
   it('posts three drawn offers to an empty board and shows them', async () => {
     const { store, posts } = boardStore();
 
     const text = textOf(await board(store));
 
-    expect(posts[0]).toEqual([
+    expect(posts[1]).toEqual([
       { number: FIRST, ref: 'ref1' },
       { number: SECOND, ref: 'ref2' },
       { number: THIRD, ref: 'ref3' },
@@ -642,9 +688,9 @@ describe('reading a board', () => {
     await board(store);
     await board(first.store);
 
-    // Only one candidate ever lands, so every allowed draw is spent.
-    expect(posts).toHaveLength(5);
-    expect(first.posts).toHaveLength(1);
+    // A read, then draws: only one candidate ever lands, so every allowed draw is spent.
+    expect(posts).toHaveLength(6);
+    expect(first.posts).toHaveLength(2);
   });
 
   it('counts the current contract as one of the three slots', async () => {
@@ -662,7 +708,91 @@ describe('reading a board', () => {
 
     // Two offers and a job fill the board; two offers alone leave it a slot short.
     expect(holding.posts).toHaveLength(1);
-    expect(short.posts).toHaveLength(5);
+    expect(short.posts).toHaveLength(6);
+  });
+
+  it('keeps the slot a dropped contract holds empty, drawing nothing for it', async () => {
+    const { store, posts } = boardStore({
+      offers: [
+        { number: FIRST, ref: 'aaa' },
+        { number: SECOND, ref: 'bbb' },
+      ],
+      waiting: 1,
+    });
+
+    const text = textOf(await board(store));
+
+    expect(posts).toEqual([[]]);
+    expect(text).toContain('Ref: aaa');
+    expect(text).toContain('Ref: bbb');
+  });
+
+  it('shows no offers while three dropped contracts hold every slot', async () => {
+    const { store, posts } = boardStore({ waiting: 3 });
+
+    const text = textOf(await board(store));
+
+    expect(posts).toEqual([[]]);
+    expect(text).toContain('Offers');
+    expect(text).not.toContain('Ref:');
+  });
+
+  it('fills only the slots no dropped contract holds', async () => {
+    const { store, posts } = boardStore({ waiting: 2 });
+
+    const text = textOf(await board(store));
+
+    expect(posts).toHaveLength(2);
+    expect(text).toContain('Ref: ref1');
+    expect(text).not.toContain('Ref: ref2');
+  });
+
+  it('never posts an offer against a target already offered on the board', async () => {
+    const twin = sameTargetAs(FIRST);
+    const { store, posts } = boardStore({ offers: [{ number: FIRST, ref: 'aaa' }] });
+
+    await board(store, drawsFrom([twin, SECOND, THIRD]));
+
+    expect(postedNumbers(posts)).not.toContain(twin);
+    expect(postedNumbers(posts)).toEqual([SECOND, THIRD]);
+  });
+
+  it.each(TARGET_STEMS)(
+    'posts the first draw, against %s, to a board with no offers and no contract',
+    async (stem) => {
+      const first = onTarget(stem);
+      const { store, posts } = boardStore();
+
+      await board(store, drawsFrom([first, SECOND, THIRD]));
+
+      expect(posts[1]?.[0]?.number).toBe(first);
+    },
+  );
+
+  it('never posts an offer against the target of the current contract', async () => {
+    const twin = sameTargetAs(FIRST);
+    const { store, posts } = boardStore({ current: FIRST });
+
+    await board(store, drawsFrom([twin, SECOND, THIRD]));
+
+    expect(postedNumbers(posts)).toEqual([SECOND, THIRD]);
+  });
+
+  it('never posts two offers against one target, drawing again for the slot it skipped', async () => {
+    const twin = sameTargetAs(FIRST);
+    const { store, posts } = boardStore();
+
+    await board(store, drawsFrom([FIRST, twin, SECOND, THIRD]));
+
+    // The first draw skips the twin; the second skips both the twin and the offer it repeats.
+    expect(posts).toEqual([
+      [],
+      [
+        { number: FIRST, ref: 'ref1' },
+        { number: SECOND, ref: 'ref3' },
+      ],
+      [{ number: THIRD, ref: 'ref4' }],
+    ]);
   });
 
   it('shows the board with what landed when every draw collided', async () => {
@@ -2782,7 +2912,7 @@ describe('accepting an offer', () => {
   it('answers nothing when the board cannot be read again after accepting', async () => {
     const { store, accepts } = offered();
 
-    expect(await accept('offer=bbb', downAfterFirstRead(store))).toBeNull();
+    expect(await accept('offer=bbb', downAfterTheJob(store))).toBeNull();
     expect(accepts).toHaveLength(1);
   });
 
@@ -3007,7 +3137,7 @@ describe('dropping the current contract', () => {
   it('answers nothing when the board cannot be read again after dropping', async () => {
     const { store, drops } = boardStore({ current: FOURTH });
 
-    expect(await drop(downAfterFirstRead(store))).toBeNull();
+    expect(await drop(downAfterTheJob(store))).toBeNull();
     expect(drops).toHaveLength(1);
   });
 });

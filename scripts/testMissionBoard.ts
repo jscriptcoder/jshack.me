@@ -12,8 +12,10 @@
 //   - ONE JOB AT A TIME. A second accept is refused busy, a made-up ref is gone, and two accepts
 //     at once take one job and mail one briefing.
 //   - DROPPING. `POST /drop` without `confirm=yes` asks and changes nothing; with it, it
-//     abandons the job, mails the client's line, leaves the address answering, and the next
-//     read fills the board to three offers again.
+//     abandons the job, mails the client's line and leaves the address answering. The job
+//     holds its slot for a day: the board shows two offers until the drop is 24 hours old,
+//     then three, and three drops in a day leave it empty until the first one's day is up.
+//   - ONE TARGET PER BOARD. A board's offers name no target twice.
 //   - A TWO-HOP OFFER SAYS SO. Beside a single-hop offer, a two-hop one reads "retrieve an
 //     internal access key" and quotes a two-hop pay, and its briefing alone says the key is
 //     inside the network.
@@ -174,6 +176,15 @@ const offerLine = (missionNumber: number): string => {
 };
 
 const INSIDE_LINE = 'The key is on a machine inside their network, not on the edge.';
+
+/** Date a dropped job's drop a little over a day back, as if the day had passed. */
+const dayPassedSinceDrop = async (missionNumber: number) => {
+  const { error } = await sr
+    .from('hireme_missions')
+    .update({ closed_at: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString() })
+    .eq('number', missionNumber);
+  if (error) throw new Error(`backdating the drop failed: ${error.message}`);
+};
 
 const inState = (rows: readonly ContractRow[], state: string): readonly ContractRow[] =>
   rows.filter((row) => row.state === state);
@@ -371,9 +382,9 @@ const main = async () => {
     ).join(',')}]`,
   );
   check(
-    'the board shows the current contract, its target and pay, two offers and no address',
+    'the board shows the current contract, its job, target and pay, two offers and no address',
     acceptedContent.includes(
-      `${takenTerms.client.company} — ${takenTerms.targetCompany} — §${takenTerms.pay.toLocaleString('en-US')}`,
+      `${takenTerms.client.company} — ${takenTerms.kind} — ${takenTerms.targetCompany} — §${takenTerms.pay.toLocaleString('en-US')}`,
     ) &&
       refsOn(acceptedContent).length === 2 &&
       !/195\.\d/.test(acceptedContent),
@@ -455,18 +466,60 @@ const main = async () => {
   const scanAfterDrop = await scanOf(takenAddress);
   const afterDropRows = await contractsOf(neo);
   check(
-    'the dropped address still answers, and the board fills to three offers with no contract',
+    'the dropped address still answers, and its slot waits: two offers and no contract',
     portsOf(scanAfterDrop.body).length > 0 &&
       afterDropRows.find((row) => row.number === taken.number)?.state === 'abandoned' &&
-      refsOn(droppedContent).length === 3 &&
+      refsOn(droppedContent).length === 2 &&
       !droppedContent.includes('Current contract'),
     `ports [${portsOf(scanAfterDrop.body).join(',')}], refs ${refsOn(droppedContent).length}`,
+  );
+  await dayPassedSinceDrop(taken.number);
+  const refilled = contentOf((await fetchAt(neoBoard, '/')).body);
+  check(
+    'once the drop is a day old, the board fills to three offers',
+    refsOn(refilled).length === 3,
+    `refs ${refsOn(refilled).length}`,
+  );
+  const refilledStems = inState(await contractsOf(neo), 'offered').map(
+    (row) => missionTopology(row.number).stem,
+  );
+  check(
+    'no two offers on the refilled board name the same target',
+    new Set(refilledStems).size === refilledStems.length,
+    refilledStems.join(', '),
   );
   const dropAgain = await fetchAt(neoBoard, '/drop', 'confirm=yes');
   check(
     'dropping with no job held says so',
     contentOf(dropAgain.body).includes('You have no current contract.'),
     `status ${dropAgain.status}`,
+  );
+
+  // === 7b. THREE DROPS IN A DAY EMPTY THE BOARD. ===
+  const dropper = handleFor('drop');
+  const dropperBoard = await boardFor(dropper);
+  for (let round = 0; round < 3; round += 1) {
+    const [ref] = refsOn(contentOf((await fetchAt(dropperBoard, '/')).body));
+    if (ref === undefined) throw new Error(`no offer left to accept on drop ${round + 1}`);
+    await fetchAt(dropperBoard, '/accept', `offer=${ref}`);
+    await fetchAt(dropperBoard, '/drop', 'confirm=yes');
+  }
+  const emptied = contentOf((await fetchAt(dropperBoard, '/')).body);
+  const dropperAbandoned = inState(await contractsOf(dropper), 'abandoned');
+  check(
+    'three drops in a day leave the board with no offers and no contract',
+    dropperAbandoned.length === 3 &&
+      emptied.includes('Offers') &&
+      refsOn(emptied).length === 0 &&
+      !emptied.includes('Current contract'),
+    `abandoned ${dropperAbandoned.length}, refs ${refsOn(emptied).length}`,
+  );
+  await dayPassedSinceDrop(dropperAbandoned[0]!.number);
+  const oneBack = contentOf((await fetchAt(dropperBoard, '/')).body);
+  check(
+    "once the first drop's day is up, its slot alone refills",
+    refsOn(oneBack).length === 1,
+    `refs ${refsOn(oneBack).length}`,
   );
 
   // === 8. A TWO-HOP OFFER SAYS SO, AND ITS BRIEFING SAYS "INSIDE". ===
