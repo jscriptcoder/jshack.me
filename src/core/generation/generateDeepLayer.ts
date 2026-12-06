@@ -25,7 +25,7 @@
  */
 
 import { createPrng } from './prng.js';
-import { ROUTER_HOSTNAMES } from './gatewayHostname.js';
+import { gatewayHostnames } from './gatewayHostname.js';
 import { machineRole } from './machineRole.js';
 import { HOSTNAME_PREFIXES } from './pools/hostnames.js';
 import type { LanHost, LanHostKind } from './generateHomeLan.js';
@@ -119,12 +119,13 @@ export const generateDeepLayer = (
   // A router fronts a deeper layer, so a child gateway hangs here — dual-homed at the
   // next layer's `.1` — unless the layer is terminal (the chain's depth bound). A
   // switch forwards nothing, so it never hangs a child.
+  const childKind = seedDeepGatewayKind(frontingGateway.machineId, childOctet);
   const childGateway: LanHost | null =
     frontingGateway.kind === 'router' && options.hangsChild
       ? {
           ip: `${subnet}.${childOctet}`,
-          hostname: `${prng.pick(ROUTER_HOSTNAMES)}-${childOctet}`,
-          kind: seedDeepGatewayKind(frontingGateway.machineId, childOctet),
+          hostname: `${prng.pick(gatewayHostnames(childKind))}-${childOctet}`,
+          kind: childKind,
         }
       : null;
   return { subnet, host, childGateway };

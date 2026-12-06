@@ -131,7 +131,7 @@ describe("a town's page on mapit.io", () => {
       'Millbrook Town Council government millbrook.gov',
       'Millbrook Police Department government millbrookpd.gov',
       'Millbrook Public Library public millbrooklibrary.org',
-      "Yates's Café cafe yatesscafe.com",
+      "Yates' Café cafe yatescafe.com",
       'Silverbirch Coffee coffee-bar silverbirchcoffee.com',
       "Warrington's Bakery bakery warringtonsbakery.com",
       'Broad Street Haulage logistics broadstreethaulage.com',
@@ -173,7 +173,7 @@ describe("a town's page on mapit.io", () => {
 
   it('writes a name as its place writes it, ampersand, apostrophe and accent alike, in the page as served', () => {
     expect(served('/ridgemont.html')).toContain('>Brew & Code</a>');
-    expect(served('/millbrook.html')).toContain(">Yates's Café</a>");
+    expect(served('/millbrook.html')).toContain(">Yates' Café</a>");
     expect(cellsOn('/ridgemont.html').map(([name]) => name)).toContain('Brew & Code');
   });
 

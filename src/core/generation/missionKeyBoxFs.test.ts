@@ -649,9 +649,9 @@ describe("a portforward job's target", () => {
   });
 
   it("keeps the same cache store for a number every time, on the job's own stream", () => {
-    // Captured from the generator.
+    // Captured from the generator: a company's application, as every contract runs.
     expect(md5(JSON.stringify(storeIn(buildMissionKeyBoxFs(94))))).toBe(
-      '941012d2d66c52ea58fa9212b4565519',
+      '8df04c926f3b77b8490daf115f9878c5',
     );
   });
 

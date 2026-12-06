@@ -1006,7 +1006,7 @@ describe("a town's page on mapit.io, as a reader of it sees it", () => {
       '[1]Millbrook Town Council       government  millbrook.gov',
       '[2]Millbrook Police Department  government  millbrookpd.gov',
       '[3]Millbrook Public Library     public      millbrooklibrary.org',
-      "[4]Yates's Café                 cafe        yatesscafe.com",
+      "[4]Yates' Café                  cafe        yatescafe.com",
       '[5]Silverbirch Coffee           coffee-bar  silverbirchcoffee.com',
       "[6]Warrington's Bakery          bakery      warringtonsbakery.com",
       '[7]Broad Street Haulage         logistics   broadstreethaulage.com',

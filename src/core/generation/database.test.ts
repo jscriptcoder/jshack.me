@@ -23,6 +23,7 @@ import { CRACK_CHANCE, CRACKABLE_PASSWORDS } from './passwordPools.js';
 import { MYSQL_USERNAMES } from './pools/database.js';
 import { md5 } from './md5.js';
 import { databaseIn } from '../mysql/datadir.js';
+import { isMissionNumber, missionEssid } from '../missions/missionNetwork.js';
 import { SERVICE_CATALOG } from '../services/serviceCatalog.js';
 import {
   ALL_ESSIDS,
@@ -305,6 +306,25 @@ describe('the application a database holds', () => {
       .map(where);
 
     expect(noneOf(wrong)).toEqual(NONE);
+  });
+
+  it('runs a company’s application on every contract network, as the company it is', () => {
+    // A contract's target is a company, so its boxes are an office's: never a till, a
+    // household's media library or a council's case files.
+    const contracts = Array.from({ length: 300 }, (_unused, index) => index * 7919 + 2)
+      .filter(isMissionNumber)
+      .map(missionEssid);
+    const corporate: readonly string[] = ARCHETYPES_BY_CATEGORY.corporate;
+
+    expect(contracts.filter((essid) => networkPersona(essid).category !== 'corporate')).toEqual([]);
+    expect(contracts.filter((essid) => !corporate.includes(networkArchetype(essid)))).toEqual([]);
+    expect(new Set(contracts.map(networkArchetype))).toEqual(new Set(corporate));
+  });
+
+  it('lets a network the world does not declare, and no contract, be any kind of place', () => {
+    const strays = Array.from({ length: 200 }, (_unused, index) => `LAB-NET-${index}`);
+
+    expect(new Set(strays.map((essid) => networkPersona(essid).category)).size).toBeGreaterThan(1);
   });
 
   it('draws every archetype a kind of place can run on some network', () => {

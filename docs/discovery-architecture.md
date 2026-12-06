@@ -230,7 +230,7 @@ lists all three before anything else, and "kingsford police" asks for Kingsford'
 `<meta name="description">` derived from
 the catalog place and category, so "admissions" finds the university and "parking" finds
 the airport. A place the world draws whose name does not say its town says it
-after its name (`Yates's Café, Millbrook: …`, the `{locality}` slot of
+after its name (`Yates' Café, Millbrook: …`, the `{locality}` slot of
 `SITE_DESCRIPTIONS`), so a search for a town and a kind of place finds that town's place;
 the landmarks and the corporations read as they were written. Everything read is on the page, so a player shapes their own
 listing by editing their own `index.html` — **SEO as play**, and players can outrank

@@ -314,8 +314,8 @@ address and `ls /tmp`. **Expect A's file** — but read the staleness warning be
 > defect, not a test artifact — see §6.
 
 **Proves:** one AP gateway per ESSID, shared journal, shared NPC filesystems.
-**Trap:** the prompt reads `root@ap-gw` rather than the scan hostname — a known cosmetic
-mismatch, not a failure. Verify the *tree arrived* (`rules.v4` has its header); an empty
+Since v0.491.0 the prompt reads the gateway's scan hostname (`root@router01`); the run
+records below, from before then, show `root@ap-gw`. Verify the *tree arrived* (`rules.v4` has its header); an empty
 foreign tree means the hop resolved but the fetch did not.
 
 ---

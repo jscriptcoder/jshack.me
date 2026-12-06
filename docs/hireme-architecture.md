@@ -186,8 +186,8 @@ ceiling at v0.422.0, with no raise.
   shell, where `/etc/hireme` was hidden and `access.log` showed both board reads, alice's and
   his. The operator's restore of `boards.hireme.io` closed bob's shell ("Connection to ap-gw closed by
   remote host."), the staged version was gone and alice's board still answered. No defect; a
-  shell on any fixed site prompts `root@ap-gw`, a known cosmetic issue
-  (`e2e-shared-network-verification.md`).
+  shell on any fixed site then prompted `root@ap-gw`, a cosmetic issue fixed at v0.491.0,
+  since when it prompts the site's own name (`root@hireme`).
 
 ## What missions add
 

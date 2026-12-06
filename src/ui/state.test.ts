@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateHomeLan } from '../core/generation/generateHomeLan.js';
 import { machineIdForLanHost } from '../core/generation/lanHostIdentity.js';
+import { chainLinks, type ChainLink } from '../core/generation/lanTopology.js';
+import { computeApGatewayId } from '../core/identity/router.js';
+import { missionEssid } from '../core/missions/missionNetwork.js';
+import { missionTopology } from '../core/missions/missionShape.js';
 import { lanLeaseCacheIn } from '../core/network/lanLeaseCache.js';
 import { getOrCreateIdentity } from '../core/identity/identity.js';
 import { contentHash } from '../core/patches/contentHash.js';
@@ -57,6 +61,13 @@ describe('state.ts module import', () => {
   it('does not throw when imported with no game started', async () => {
     // A fresh import of the module must not eagerly build a session/cwd.
     await expect(import('./state.js')).resolves.toBeDefined();
+  });
+
+  it('names a box nobody has named yet before the game starts', async () => {
+    vi.resetModules();
+    const state = await import('./state.js');
+
+    expect(state.promptHost()).toBe('workstation');
   });
 
   it('does not read game config from storage at import time', async () => {
@@ -309,6 +320,7 @@ describe('booting a terminal fresh', () => {
     source_ip: null,
     kind: 'ssh',
     created_at: '2026-01-01T00:00:00.000Z',
+    essid: ESSID,
   };
 
   const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -785,6 +797,90 @@ describe('resolveBootCheck', () => {
  * it is every writer's rows at any permission, so the box is read as the tree the
  * server builds and prunes, exactly as a box on another network is.
  */
+/**
+ * The prompt names the box the shell stands on as a scan of it does. A gateway's id is a
+ * hash in a storage namespace (`ap-gw-…`), so the name it answers to has to come from
+ * the network that makes it, never from the id.
+ */
+describe('the prompt on a gateway', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const ESSID = 'ferro-cafe';
+  const CONTRACT_ESSID = missionEssid(4242);
+  const gatewayOf = (essid: string) => {
+    const gateway = generateHomeLan(essid).hosts.find((host) => host.ip.endsWith('.1'));
+    if (gateway === undefined) throw new Error(`no gateway generated on ${essid}`);
+    return { essid, machineId: machineIdForLanHost(gateway, essid), hostname: gateway.hostname };
+  };
+  const linkOf = (found: ChainLink | undefined) => {
+    if (found === undefined) throw new Error(`no such gateway generated on ${ESSID}`);
+    return { essid: ESSID, machineId: found.machineId, hostname: found.host.hostname };
+  };
+  const links = chainLinks(ESSID);
+
+  /** Start the game with the shell rehydrated onto `box`, as a reload lands on it. */
+  const startOn = async (box: { readonly essid: string; readonly machineId: string }) => {
+    vi.resetModules();
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+    });
+    const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: { body?: string }) => {
+        const fields = JSON.parse(JSON.parse(init?.body ?? '{}').payload) as Record<
+          string,
+          unknown
+        >;
+        if (fields.action === 'listSessions') {
+          return json({
+            sessions: [
+              {
+                session_id: 'ssh-gateway-1',
+                machine_id: box.machineId,
+                credentials: { username: 'root', userType: 'root' },
+                parent_session_id: null,
+                source_ip: null,
+                kind: 'ssh',
+                created_at: '2026-01-01T00:00:00.000Z',
+                essid: box.essid,
+              },
+            ],
+          });
+        }
+        if (fields.action === 'listPatches') return json({ patches: [] });
+        return json({});
+      }),
+    );
+    const state = await import('./state.js');
+    state.startGame({ machineName: 'box', username: 'tester', rootPassword: 'pw' });
+    return state;
+  };
+
+  it.each([
+    ['an access point', gatewayOf(ESSID)],
+    ['a contract', gatewayOf(CONTRACT_ESSID)],
+    ['an inner router', linkOf(links.find((link) => link.host.kind === 'router'))],
+    ['a switch', linkOf(links.find((link) => link.host.kind === 'switch'))],
+    ['a deeper layer', linkOf(links.find((link) => link.parentMachineId !== null))],
+    [
+      'a fixed site',
+      { essid: 'findit.io', machineId: computeApGatewayId('findit.io'), hostname: 'findit' },
+    ],
+  ])("names %s's gateway as its scan does", async (_kind, box) => {
+    const state = await startOn(box);
+
+    await vi.waitFor(() => expect(state.promptHost()).toBe(box.hostname));
+  });
+
+  it("names a contract's gateway after the company it stands for", () => {
+    expect(gatewayOf(CONTRACT_ESSID).hostname).toBe(`${missionTopology(4242).stem}-gw`);
+  });
+});
+
 describe('the tree of a machine across a machine change', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -817,6 +913,7 @@ describe('the tree of a machine across a machine change', () => {
     source_ip: null,
     kind: 'ssh',
     created_at: '2026-01-01T00:00:00.000Z',
+    essid: ESSID,
   };
 
   /**
@@ -1305,6 +1402,7 @@ describe('an ftp session abandoned by a refresh', () => {
     source_ip: null,
     kind: 'ftp',
     created_at: '2026-01-01T00:00:00.000Z',
+    essid: ESSID,
     ...over,
   });
 

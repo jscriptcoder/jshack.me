@@ -180,9 +180,7 @@ describe('the web findit searches', () => {
     });
     expect(places.map((place) => place.town)).toContain('Oakhurst');
     expect(missed).toEqual([]);
-    expect(rankPages(web, 'Millbrook café').map((page) => page.address)).toContain(
-      'yatesscafe.com',
-    );
+    expect(rankPages(web, 'Millbrook café').map((page) => page.address)).toContain('yatescafe.com');
   });
 
   it('lists every landmark of a town beyond Ridgemont that keeps a site in the top ten for its own name', async () => {

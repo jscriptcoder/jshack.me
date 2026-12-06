@@ -6,6 +6,7 @@ import { buildRemoteHostFs } from './remoteHostFs.js';
 import type { DrawnRole } from './machineRole.js';
 import { roleOfHostname } from './pools/hostnames.js';
 import { computeDeepGatewayId } from '../identity/router.js';
+import { ROUTER_HOSTNAMES, SWITCH_HOSTNAMES } from './gatewayHostname.js';
 import { readOpenPorts } from '../services/pidfile.js';
 
 /**
@@ -122,7 +123,7 @@ describe('generateDeepLayer', () => {
     expect(generateDeepLayer(ESSID, ROUTER_GW)).toEqual({
       subnet: '10.252.148',
       host: { ip: '10.252.148.179', hostname: 'nvr-179', kind: 'machine' },
-      childGateway: { ip: '10.252.148.160', hostname: 'core-rtr-160', kind: 'switch' },
+      childGateway: { ip: '10.252.148.160', hostname: 'access-sw-160', kind: 'switch' },
     });
   });
 });
@@ -187,6 +188,17 @@ describe('generateDeepLayer — the child gateway kind is seeded (router/switch 
     expect(generateDeepLayer(ESSID, gateway).childGateway?.kind).toBe(
       generateDeepLayer(ESSID, gateway).childGateway?.kind,
     );
+  });
+
+  it('names a router child as a router and a switch child as a switch, after its octet', () => {
+    const children = frontingRouters
+      .map((gateway) => generateDeepLayer(ESSID, gateway).childGateway)
+      .filter((child): child is LanHost => child !== null);
+    for (const child of children) {
+      const [, name, octet] = /^(.+)-(\d+)$/.exec(child.hostname) ?? [];
+      expect(octet, child.hostname).toBe(String(octetOf(child.ip)));
+      expect(child.kind === 'switch' ? SWITCH_HOSTNAMES : ROUTER_HOSTNAMES).toContain(name);
+    }
   });
 
   it('keys the kind on the fronting gateway — the switch/router split varies by parent', () => {

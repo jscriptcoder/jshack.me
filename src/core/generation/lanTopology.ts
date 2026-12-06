@@ -19,6 +19,7 @@ import {
   computeDeepGatewayId,
   computeInnerGatewayId,
 } from '../identity/router.js';
+import { parseWorkstationId } from '../identity/workstation.js';
 import { hostMachineId } from './remoteHostId.js';
 import { generateHomeLan, type LanHost } from './generateHomeLan.js';
 import { generateDeepLayer, seedNetworkDepth } from './generateDeepLayer.js';
@@ -150,6 +151,16 @@ export const hostnameForMachineId = (essid: string, machineId: string): string |
     ?.hostname ??
   chainLinks(essid).find((link) => link.machineId === machineId)?.host.hostname ??
   null;
+
+/** The name a box answers to, at its prompt and in the lines written on it, as a scan of
+ *  it shows. A box the shell's network generates is named from that network; otherwise
+ *  the id's leading half is the name (a player's workstation, a deep NPC), and an id with
+ *  no name in it is the only name anyone has for the box. `essid` is the network the
+ *  shell stands in, null on the player's own workstation. */
+export const boxHostname = (machineId: string, essid: string | null): string =>
+  (essid === null ? null : hostnameForMachineId(essid, machineId)) ??
+  parseWorkstationId(machineId)?.name ??
+  machineId;
 
 /** A network a box reaches: its `/24` prefix, the gateway fronting it (null for the
  *  network's own LAN), and the address the box is seen at there. */

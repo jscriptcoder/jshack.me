@@ -54,7 +54,8 @@ import { resolveWriteTarget, type WriteTarget } from '../filesystem/writeTarget.
 import { resolveAbsPath } from '../filesystem/path.js';
 import { stubName } from '../generation/binaries.js';
 import { mayExecute } from '../commands/availability.js';
-import { isOwnWorkstation, parseWorkstationId } from '../identity/workstation.js';
+import { isOwnWorkstation } from '../identity/workstation.js';
+import { boxHostname } from '../generation/lanTopology.js';
 import { connectionClosedLine } from '../commands/leaveRebootedBox.js';
 import { homeDirectory } from '../sessions/homeDirectory.js';
 
@@ -124,10 +125,8 @@ const socketAlive = (session: Session, fs: FsView): boolean =>
 const bootIdMoved = (session: Session, fs: FsView): boolean =>
   session.bootId !== undefined && session.bootId !== readBootId(fs.root());
 
-/** The name a closed leg is announced by: the box's own name, which is the half of
- *  its id a player ever sees, or the whole id for a host that has no other name. */
-const hostOf = (session: Session): string =>
-  parseWorkstationId(session.machineId)?.name ?? session.machineId;
+/** The name a closed leg is announced by: the box's own name, as its prompt showed it. */
+const hostOf = (session: Session): string => boxHostname(session.machineId, session.essid);
 
 /** The legs of this terminal's chain the server has ended, newest first — every
  *  pushed session from the lowest one no longer open up to the top, because a leg

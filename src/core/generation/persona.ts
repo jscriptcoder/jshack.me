@@ -14,6 +14,7 @@ import { FIRST_NAMES_BY_INITIAL, SURNAMES } from './pools/people.js';
 import { NETWORK_CATEGORIES, type NetworkCategory } from './pools/essidCatalog.js';
 import { declaredNetwork, RIDGEMONT } from './world.js';
 import { fixedSite } from './fixedSites.js';
+import { missionNumberFromEssid } from '../missions/missionNetwork.js';
 
 export type NetworkPersona = {
   readonly category: NetworkCategory;
@@ -53,8 +54,10 @@ export const networkPersona = (essid: string): NetworkPersona => {
   // somewhere: its own stream picks a kind of place and a name for it. It stands in
   // Ridgemont: only a lab stack lets a player join a network the world does not declare,
   // and there its town decides nothing.
+  // A contract's network is its target company's, so it is always an office.
   const prng = createPrng(`network-persona-${essid}`);
-  const category = prng.pick(NETWORK_CATEGORIES);
+  const category =
+    missionNumberFromEssid(essid) === null ? prng.pick(NETWORK_CATEGORIES) : 'corporate';
   return { category, place: prng.pick(UNNAMED_PLACES[category]), domain, town: RIDGEMONT };
 };
 

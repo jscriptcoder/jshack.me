@@ -1740,10 +1740,10 @@ describe('a chain broken beneath the box the player is standing on', () => {
     const OWN_KEY = asPlayerKeyHex('a'.repeat(64));
     const THEIR_BOX = asMachineId(computeWorkstationId('skylab', 'b'.repeat(64)));
     const LAN = generateHomeLan(ESSID);
+    const generatedHost = (kind: 'machine' | 'router') =>
+      LAN.hosts.find((host) => host.kind === kind)!;
     const generatedId = (kind: 'machine' | 'router') =>
-      asMachineId(
-        resolveLanHostIdentity(LAN.hosts.find((host) => host.kind === kind)!, ESSID).machineId,
-      );
+      asMachineId(resolveLanHostIdentity(generatedHost(kind), ESSID).machineId);
 
     /** A terminal one hop above the player's own login, standing on `over`'s box. */
     const oneHopOnto = (
@@ -1787,15 +1787,18 @@ describe('a chain broken beneath the box the player is standing on', () => {
 
     // Neither can leave its network, but the player's own box can leave from under them.
     it.each([
-      ['a box the network generates', generatedId('machine')],
-      ["the access point's gateway", generatedId('router')],
-    ])('closes a shell on %s the server no longer holds open', async (_box, machineId) => {
-      const { env, popSession } = oneHopOnto({ machineId }, async () => new Set());
+      ['a box the network generates', 'machine' as const],
+      ["the access point's gateway", 'router' as const],
+    ])('closes a shell on %s the server no longer holds open', async (_box, kind) => {
+      const { env, popSession } = oneHopOnto(
+        { machineId: generatedId(kind) },
+        async () => new Set(),
+      );
 
       const result = expectSync(await runCommandLine(env, 'cat notes.txt', commands));
 
-      // Named as a player sees it: the id without its hash suffix (`desktop-28`).
-      const name = machineId.slice(0, machineId.lastIndexOf('-'));
+      // Named as a scan of it shows it, never by the hash its id is made of.
+      const name = generatedHost(kind).hostname;
       expect(result.lines).toEqual([errorLine(`Connection to ${name} closed by remote host.`)]);
       expect(popSession).toHaveBeenCalledTimes(1);
     });

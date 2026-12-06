@@ -428,10 +428,11 @@ const filledName = (
     ],
     [],
   );
-  const name = words.reduce(
-    (filled, word, index) => filled.replace(`{${slots[index]}}`, word),
-    template,
-  );
+  const name = words
+    .reduce((filled, word, index) => filled.replace(`{${slots[index]}}`, word), template)
+    // A name ending in "s" takes only an apostrophe, as a family's home does: a sign
+    // reading "Norcross's" would spell its wifi NORCROSSS.
+    .replace(/s's\b/g, "s'");
   return { name, words };
 };
 
