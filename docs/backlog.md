@@ -87,11 +87,6 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     `<stem>-vault` answers "command not found" and `/usr/local/bin/<stem>-vault --open …`
     answers "No such file or directory", while `strings` reads that very file. The error is
     wrong; say it cannot run, or let `--open` work with the passphrase.
-  - **Board rerolls are free.** Accept-then-drop refills the board at once, so a player can fish
-    for the best pay (§600 to §5,900 seen). Each accept also mails a briefing, so rerolling left
-    80 mails (`mail delete` now takes ranges).
-  - **The current contract forgets the job.** Once accepted, the board shows client — target —
-    pay but no longer what the job is (the address stays hidden on purpose; the job line need not).
   - **Coins have nothing to buy.** The run earned §25,400; the only spend is the §25 fare (see the
     wallet item below).
   - **findit misses hireme for "job"/"jobs".** Only "work", "hire" and "contract" find it.
@@ -110,7 +105,6 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   - ftp `help` says "Commands may be abbreviated" but `ge` is rejected (and `dir` is unknown).
   - A contract gateway's prompt says `root@ap-gw`, while a scan from inside names it
     `<stem>-gw`.
-  - Two clients' targets named "Draycott …" both had a `draycott-files` box.
   - Corporate contract databases use home or shop templates (`Tables_in_home` with recipes and
     chores beside an esports league's scores; a telecom's `Tables_in_shop`).
   - LAN host names ignore the kind: `switch-core` listed as a router, `dist-rtr` as a switch.

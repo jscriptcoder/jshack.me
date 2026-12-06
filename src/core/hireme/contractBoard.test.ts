@@ -136,11 +136,12 @@ describe('the current contract on a board', () => {
     expect(page.querySelector('form[action="/drop"]')).toBeNull();
   });
 
-  it('shows the client, the target company and the pay, above the offers', () => {
+  it('shows the client, the job, the target company and the pay, above the offers', () => {
     const page = render(
       getBoard({
         current: getTerms({
           client: { company: 'Orchard Labs', handle: 'orchard-sec' },
+          kind: 'retrieve an internal access key',
           pay: 1800,
         }),
       }),
@@ -148,7 +149,9 @@ describe('the current contract on a board', () => {
     const text = textOf(page);
 
     expect(text).toContain('Current contract');
-    expect(text).toContain('Orchard Labs — Halden Logistics — §1,800');
+    expect(text).toContain(
+      'Orchard Labs — retrieve an internal access key — Halden Logistics — §1,800',
+    );
     expect(text.indexOf('Current contract')).toBeLessThan(text.indexOf('Offers'));
   });
 
@@ -247,7 +250,7 @@ describe('how a board reads, top to bottom', () => {
       [
         'Welcome back, neo.',
         'Current contract',
-        'Copper Systems — Halden Logistics — §1,350',
+        'Copper Systems — retrieve an access key — Halden Logistics — §1,350',
         'Or from a terminal:',
         '$ curl -d "confirm=yes" http://194.12.34.56/drop',
         'Offers',
@@ -286,7 +289,7 @@ describe('asking before the current contract is dropped', () => {
     expect(textOf(renderAsk()).replace(/\s+/g, ' ').trim()).toBe(
       [
         'Drop your current contract?',
-        'Copper Systems — Halden Logistics — §1,350',
+        'Copper Systems — retrieve an access key — Halden Logistics — §1,350',
         'Copper Systems will not be in touch again.',
         'Keep it',
       ].join(' '),

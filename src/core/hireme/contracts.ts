@@ -5,11 +5,14 @@
  * SERVER ONLY by discipline, as the board page and the terms are.
  *
  * Every door reads the board first, and reading tops it up: the store burns offers older
- * than a day and posts candidates until the offers and the current job fill three slots,
- * all in one transaction under the handle's lock, then answers with the board as it now
- * stands. The candidates are drawn here, from the server's randomness, and a number or ref
- * somebody already holds is skipped by the store, so a board still short after a read is
- * offered fresh draws until it fills or the draws run out.
+ * than a day and posts candidates until the offers, the current job and the slots dropped
+ * jobs still hold fill three, all in one transaction under the handle's lock, then answers
+ * with the board as it now stands. A dropped job holds its slot for a day, so a contractor
+ * cannot drop their way through the board for better pay. The candidates are drawn here,
+ * from the server's randomness, once the board has been read without any: a candidate
+ * against a target the board already names, offered or held, is skipped here, and a number
+ * or ref somebody already holds is skipped by the store, so a board still short is offered
+ * fresh draws until it fills or the draws run out.
  *
  * Accepting finds the offer by the ref the form posted among the offers just read, builds
  * the briefing from its number, and asks the store to take it; the store checks again under
@@ -114,6 +117,8 @@ type BoardDoor = {
 const boardSchema = z.object({
   offers: z.array(z.object({ number: z.number().int(), ref: z.string() })),
   current: z.number().int().nullable(),
+  /** Slots a job dropped within the day still holds. */
+  waiting: z.number().int(),
 });
 
 type HeldBoard = z.infer<typeof boardSchema>;
@@ -132,21 +137,46 @@ const BUSY = 'Finish or drop your current contract first';
 const GONE = 'That offer is no longer available.';
 const NO_CONTRACT = 'You have no current contract.';
 
-const slotsHeld = (held: HeldBoard): number => held.offers.length + (held.current === null ? 0 : 1);
+const slotsHeld = (held: HeldBoard): number =>
+  held.offers.length + (held.current === null ? 0 : 1) + held.waiting;
+
+/** The targets a board names, offered or held, by the stem their boxes stand on. */
+const targetsOn = (held: HeldBoard): readonly string[] =>
+  [
+    ...held.offers.map((offer) => offer.number),
+    ...(held.current === null ? [] : [held.current]),
+  ].map((missionNumber) => missionTopology(missionNumber).stem);
+
+/** A round of fresh draws, less any against a target the board or an earlier draw names. */
+const drawCandidates = (door: BoardDoor, held: HeldBoard): readonly OfferCandidate[] => {
+  const named = new Set(targetsOn(held));
+  const candidates: OfferCandidate[] = [];
+  for (let draw = 0; draw < BOARD_SLOTS; draw += 1) {
+    const candidate = { number: door.drawNumber(), ref: door.drawRef() };
+    const { stem } = missionTopology(candidate.number);
+    if (named.has(stem)) continue;
+    named.add(stem);
+    candidates.push(candidate);
+  }
+  return candidates;
+};
+
+/** The board after posting the candidates, or null when the store did not say. */
+const postOffers = async (
+  door: BoardDoor,
+  candidates: readonly OfferCandidate[],
+): Promise<HeldBoard | null> => {
+  const reply = await door.store.postOffers({ handle: door.handle, candidates });
+  const read = boardSchema.safeParse(reply.data);
+  return reply.error || !read.success ? null : read.data;
+};
 
 /** The board after topping it up, or null when the store did not say. */
 const readBoard = async (door: BoardDoor): Promise<HeldBoard | null> => {
-  let held: HeldBoard | null = null;
+  let held = await postOffers(door, []);
   for (let draw = 0; draw < MAX_DRAWS; draw += 1) {
-    const candidates = Array.from({ length: BOARD_SLOTS }, () => ({
-      number: door.drawNumber(),
-      ref: door.drawRef(),
-    }));
-    const reply = await door.store.postOffers({ handle: door.handle, candidates });
-    const read = boardSchema.safeParse(reply.data);
-    if (reply.error || !read.success) return null;
-    held = read.data;
-    if (slotsHeld(held) >= BOARD_SLOTS) break;
+    if (held === null || slotsHeld(held) >= BOARD_SLOTS) break;
+    held = await postOffers(door, drawCandidates(door, held));
   }
   return held;
 };

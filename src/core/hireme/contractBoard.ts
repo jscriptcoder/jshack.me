@@ -58,7 +58,7 @@ const hasItsButton = (board: ContractBoard, notice: BoardNotice): boolean =>
     : board.offers.some((offer) => isUnderOffer(notice, offer.ref));
 
 const contractLine = (current: MissionTerms): string =>
-  `<p>${escapeHtml(`${current.client.company} — ${current.targetCompany} — ${writeAmount(current.pay)}`)}</p>`;
+  `<p>${escapeHtml(`${current.client.company} — ${current.kind} — ${current.targetCompany} — ${writeAmount(current.pay)}`)}</p>`;
 
 const currentContract = (board: ContractBoard, current: MissionTerms): readonly string[] => [
   '<h2>Current contract</h2>',

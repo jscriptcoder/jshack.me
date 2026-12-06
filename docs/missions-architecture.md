@@ -475,9 +475,18 @@ boards' server's fetch handler (`resolveHttpFetch.ts`); the doors and their word
 - **Offers are posted lazily, on a board read.** A `GET /` tops the board up until offers plus
   the active job make **three**. Each offer has its own 24 hours from `posted_at`: an older one
   is `burned` on the next read and replaced in the same top-up, so offers turn over one by one,
-  and a completed or dropped job's slot fills on the next read. The read and the top-up are one
+  and a completed job's slot fills on the next read. The read and the top-up are one
   transaction, so two reads at once cannot post six. Anyone reading a leaked board tops it up
   too, which is harmless.
+- **A dropped job holds its slot for 24 hours** from its `closed_at`, so accept-then-drop cannot
+  fish the board for better pay: three drops in a day leave it empty until the first one's day
+  is up. The store counts those slots as held and answers how many are `waiting`, so the board
+  stops drawing for slots no draw can fill (`20261205000000_hireme_drop_waits.sql`).
+- **No two jobs on a board share a target.** The board is read first, posting nothing; then each
+  round of draws skips a candidate whose stem (the target's name) an offer or the current job
+  already has, or an earlier draw in the round took. The stem lives only in the bundle's
+  generator, so the check is the server function's, not the store's: two reads of one board at
+  the same instant could in principle both post against one target.
 - **An offer** is one block: `<Client> — retrieve an access key — <pay>` (`retrieve an internal
   access key` on a two-hop contract), a one-line pitch, its
   ref and an `[ Accept ]` form posting `offer=<ref>` in a hidden field (`curl -d "offer=<ref>"`
@@ -491,8 +500,8 @@ boards' server's fetch handler (`resolveHttpFetch.ts`); the doors and their word
   different jobs can read alike (about once in 620 boards); the briefing tells them apart.
 - **Accepting** turns the offer `accepted` and mails the briefing as system mail, always
   delivered. While a job is active the board shows a **Current contract** block above the offers
-  (client, target company, pay, `[ Drop contract ]`), never the address: a leaked board says who
-  you work for and against whom, not where.
+  (`client — kind — target company — pay`, the kind as the offer said it, and `[ Drop contract ]`),
+  never the address: a leaked board says who you work for, what for and against whom, not where.
 - **Dropping** (`curl -d "confirm=yes" …/drop` or the button) records the job `abandoned`, pays
   nothing and mails one line from the client ("Understood. We will not be in touch again."). The
   network stays reachable; its address may already be out.
@@ -1994,9 +2003,9 @@ against a ceiling of 313,375 B.
   (`clientMail.test.ts`); the root view (`contractsList.test.ts`, `resolveCrossPlayerFs.test.ts`);
   the operator's orders (`hiremeOrders.test.ts`).
 - **Wire-checks** (vs `vercel dev` + local supabase): `scripts/testMissions.ts` (19: the network,
-  both routes, the key, the join refusal, the trace, `rm` sticking); `testMissionBoard.ts` (19:
+  both routes, the key, the join refusal, the trace, `rm` sticking); `testMissionBoard.ts` (26:
   offers, the turnover by back-dating `posted_at`, accept and drop with both races fired
-  together); `testMissionPay.ts` (15: every reply, the race paying once, the hole, the send
+  together, a dropped slot's day by back-dating `closed_at`, one target per board); `testMissionPay.ts` (15: every reply, the race paying once, the hole, the send
   limit); `testMissionContracts.ts` (11: the root view, through real accepts, a drop and a
   completion); one per leak route, each from the scan to the payout and each way a route closes:
   `testMissionLeak.ts` (16), `testMissionFtp.ts` (27), `testMissionMysql.ts` (28),
