@@ -103,12 +103,6 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   - `hydra <host> snmp` says "attacking the store's own password" (the redis wording; it is a
     community string).
   - ftp `help` says "Commands may be abbreviated" but `ge` is rejected (and `dir` is unknown).
-  - A contract gateway's prompt says `root@ap-gw`, while a scan from inside names it
-    `<stem>-gw`.
-  - Corporate contract databases use home or shop templates (`Tables_in_home` with recipes and
-    chores beside an esports league's scores; a telecom's `Tables_in_shop`).
-  - LAN host names ignore the kind: `switch-core` listed as a router, `dist-rtr` as a switch.
-  - ESSID `NORCROSSS-TEA-ROOM`: the possessive of a name ending in s gained a third s.
   - `dig` names the gateway as `SERVER: <gw>#53`, but `dig @<gw> axfr` says it has no DNS
     service.
   - `help`'s description column starts near column 130, pushed out by the long `mail` synopsis;

@@ -68,10 +68,9 @@ const ZONED_ROLES: readonly DrawnRole[] = [
 /** Routing gear is in whatever it is called, and a machine is in if its name says it
  *  serves something.
  *
- *  Read off `kind` for the first, because a router's name is drawn from its own pool
- *  and claims no role at all — one network's `.1` is CALLED `switch-core` and is a
- *  router, and its `firewall01` is a switch, so a filter reading names would file both
- *  wrongly. Read off the NAME for the second, which is the rule the whole world
+ *  Read off `kind` for the first, because a gateway's name is drawn from its kind's
+ *  pool and claims no machine role at all — one network's `.1` is `fw-dmz` and its
+ *  switch `access-sw`, so a filter reading names would drop both. Read off the NAME for the second, which is the rule the whole world
  *  follows: a deep box is named from its fronting gateway's stream, and re-deriving a
  *  role from coordinates would contradict the name a player just read off a scan. */
 const belongsInZone = (host: LanHost): boolean => {
@@ -244,7 +243,7 @@ export const allowsZoneTransfer = (essid: string, ip: Ipv4): boolean =>
  * aimed at, whether it sits on the home LAN or a layer behind it.
  *
  * A dns-role host, which is only ever a machine: routers and switches draw names from
- * their own pool and claim no role at all, so the role IS the machine test — a router
+ * their own pools and claim no role at all, so the role IS the machine test — a router
  * sharing the address serves the LAN, not names. Reuses the same home-LAN scan and deep
  * walk the zone itself is built from, so the servers a transfer answers for and the
  * network the zone describes cannot drift apart. It is what keeps `dig @<anything> axfr`

@@ -139,7 +139,8 @@ import { buildCommandEnv, type BuildCommandEnvArgs } from './env.js';
 import { homeDirectory } from '../core/sessions/homeDirectory.js';
 import { ftpLanding } from '../core/sessions/doorAdmission.js';
 import { getPlayerIdentity } from './identity.js';
-import { isOwnWorkstation, parseWorkstationId } from '../core/identity/workstation.js';
+import { isOwnWorkstation } from '../core/identity/workstation.js';
+import { boxHostname } from '../core/generation/lanTopology.js';
 import { launchVantage } from '../core/sessions/launchVantage.js';
 import {
   createPatchApi,
@@ -1338,10 +1339,14 @@ const resetGame = (): void => {
  *  remote host's name after an `ssh` hop — both recovered from the session's
  *  `machine_id` (`name-suffix`). Falls back to the typed config before
  *  `startGame` (the boot gate ensures that never happens in practice). */
-export const promptHost = (): string =>
-  parseWorkstationId(activeSession()?.machineId ?? '')?.name ??
-  config?.machineName ??
-  'workstation';
+/** The name of the box the shell stands on, as a scan of it shows: a gateway's comes
+ *  from the network that makes it, since its id is a hash with no name in it. */
+export const promptHost = (): string => {
+  const session = activeSession();
+  return session === undefined
+    ? (config?.machineName ?? 'workstation')
+    : boxHostname(session.machineId, session.essid);
+};
 export const promptUsername = (): string => activeSession()?.username ?? config?.username ?? 'user';
 /** Active tier — drives the prompt symbol (`#` for root after `su`, else `$`). */
 export const promptTier = (): UserType => activeSession()?.userType ?? 'user';

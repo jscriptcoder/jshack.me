@@ -155,9 +155,9 @@ const gatewayTarget = (
   fs: gatewayFs,
   machineId: network.router_machine_id,
   // A fixed site is not an access point: it OWNS its public address, with no wifi and no
-  // LAN behind it. So it answers as the server it is, and fronts nothing — a forward
-  // written on it would have nowhere to point.
-  hostname: fixedSite(network.essid)?.hostname ?? seedApGatewayHostname(network.essid),
+  // LAN behind it. So it answers as the server it is (its name is the one on its own
+  // disk), and fronts nothing — a forward written on it would have nowhere to point.
+  hostname: seedApGatewayHostname(network.essid),
   logWriterKey: apGatewayLogWriterKey(network.essid),
   essid: network.essid,
   // An access point's gateway IS a router — `generateHomeLan` builds the `.1` as one —

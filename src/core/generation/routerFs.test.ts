@@ -1027,7 +1027,7 @@ describe('the AP gateway of a network in another town', () => {
       'TOWN-HALL-WIFI': ['80 → .58:80', '2222 → .57:22'],
       'MILLBROOK-PD': ['80 → .9:80', '21 → .218:21', '2121 → .42:2121'],
       'LIBRARY-PUBLIC': ['80 → .71:8000', '21 → .246:21'],
-      'YATESS-CAFE': ['80 → .85:80'],
+      'YATES-CAFE': ['80 → .85:80'],
       'SILVERBIRCH-COFFEE': ['80 → .221:8000'],
       'KENDRICK-AND-SONS-HARDWARE': ['80 → .253:80', '6379 → .253:6379'],
       'LINDLEYS-BOOKS': ['80 → .10:80'],

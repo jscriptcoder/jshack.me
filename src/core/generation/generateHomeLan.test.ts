@@ -3,7 +3,12 @@ import { generateHomeLan, type LanHost } from './generateHomeLan.js';
 import { chainFinal, missionShape } from '../missions/missionShape.js';
 import { missionTerms } from '../missions/missionTerms.js';
 import { assignHomeNetwork } from '../network/homeNetwork.js';
-import { seedApGatewayHostname, seedInnerGatewayHostname } from './gatewayHostname.js';
+import {
+  ROUTER_HOSTNAMES,
+  SWITCH_HOSTNAMES,
+  seedApGatewayHostname,
+  seedInnerGatewayHostname,
+} from './gatewayHostname.js';
 import { DRAWN_ROLES, machineRole } from './machineRole.js';
 import { HOSTNAME_PREFIXES, roleOfHostname } from './pools/hostnames.js';
 import { ESSID_CATALOG } from './pools/essidCatalog.js';
@@ -12,6 +17,8 @@ import { DECLARED_NETWORKS, type DeclaredNetwork } from './world.js';
 import { isDeskMachine } from './npcHome.js';
 import { keepsSnapshots } from './share.js';
 import { chainJob } from '../missions/targetRoles.js';
+import { missionEssid } from '../missions/missionNetwork.js';
+import { FIXED_SITES } from './fixedSites.js';
 
 /**
  * `generateHomeLan` is the pure topology generator behind `nmap <subnet>`. Given an
@@ -53,7 +60,7 @@ const GOLDEN_HOSTS = [
   { ip: '192.168.29.154', hostname: 'www-154', kind: 'machine' },
   { ip: '192.168.29.164', hostname: 'desktop-164', kind: 'machine' },
   { ip: '192.168.29.187', hostname: 'nvr-187', kind: 'machine' },
-  { ip: '192.168.29.213', hostname: 'pfsense01', kind: 'switch' },
+  { ip: '192.168.29.213', hostname: 'poe-sw', kind: 'switch' },
   { ip: '192.168.29.229', hostname: 'nginx-229', kind: 'machine' },
 ];
 
@@ -163,8 +170,42 @@ describe('generateHomeLan', () => {
     const inner = lan.hosts.find((host) => host.kind === 'router' && octetOf(host.ip) !== 1)!;
     const device = lan.hosts.find((host) => host.kind === 'switch')!;
 
-    expect(inner.hostname).toBe(seedInnerGatewayHostname(ESSID, octetOf(inner.ip)));
-    expect(device.hostname).toBe(seedInnerGatewayHostname(ESSID, octetOf(device.ip)));
+    expect(inner.hostname).toBe(seedInnerGatewayHostname(ESSID, octetOf(inner.ip), 'router'));
+    expect(device.hostname).toBe(seedInnerGatewayHostname(ESSID, octetOf(device.ip), 'switch'));
+  });
+
+  it('names the gateway in its log lines as a scan of it does, on every network and every contract', () => {
+    // A server-written line (a scan's, a login's) names the gateway from its ESSID
+    // alone, so that name must be the one the scan shows at `.1`.
+    const essids = [
+      ...DECLARED_NETWORKS.map((network) => network.essid),
+      ...CONTRACT_NUMBERS.slice(0, 200).map(missionEssid),
+      ...FIXED_SITES.map((site) => site.key),
+    ];
+    const differing = essids.filter((essid) => {
+      const lan = generateHomeLan(essid);
+      const scanned = lan.hosts.find((host) => host.ip === `${lan.subnet}.1`)?.hostname;
+      return seedApGatewayHostname(essid) !== scanned;
+    });
+
+    expect(differing).toEqual([]);
+    // A fixed site goes by the name on its own disk.
+    expect(FIXED_SITES.filter((site) => seedApGatewayHostname(site.key) !== site.hostname)).toEqual(
+      [],
+    );
+  });
+
+  it('names every router as a router and every switch as a switch, on every network', () => {
+    const gateways = DECLARED_NETWORKS.flatMap((network) => generateHomeLan(network.essid).hosts);
+    const named = (kind: LanHost['kind']): readonly string[] =>
+      gateways.filter((host) => host.kind === kind).map((host) => host.hostname);
+
+    expect(named('switch').length).toBeGreaterThan(0);
+    expect(named('router').filter((name) => !ROUTER_HOSTNAMES.includes(name))).toEqual([]);
+    expect(named('switch').filter((name) => !SWITCH_HOSTNAMES.includes(name))).toEqual([]);
+    expect(ROUTER_HOSTNAMES.filter((name) => SWITCH_HOSTNAMES.includes(name))).toEqual([]);
+    expect(SWITCH_HOSTNAMES).toContain('switch-core');
+    expect(ROUTER_HOSTNAMES).toContain('dist-rtr');
   });
 
   it('seeds the inner gateway at a unique octet — not .1, not a sibling', () => {
@@ -501,10 +542,10 @@ describe('generateHomeLan for a network sized by its profile', () => {
       generateHomeLan(key).hosts.map((host) => host.hostname);
     expect(sized('deep').filter((network) => network.town === 'Millbrook')).toHaveLength(5);
     expect(hostnamesOf('r0/t1/n0')).toEqual([
-      'firewall01',
+      'core-rtr',
       'android-57',
       'portal-58',
-      'fw-dmz',
+      'sw-floor1',
       'web-120',
       'border-gw',
       'mysql-167',
@@ -515,7 +556,7 @@ describe('generateHomeLan for a network sized by its profile', () => {
       'www-9',
       'mikrotik01',
       'doorbell-42',
-      'mikrotik01',
+      'procurve01',
       'cam-65',
       'sensor-218',
     ]);
@@ -525,7 +566,7 @@ describe('generateHomeLan for a network sized by its profile', () => {
       'laptop-56',
       'printer-57',
       'gw-main',
-      'border-gw',
+      'dist-sw',
       'ns-133',
       'nginx-188',
     ]);
@@ -535,7 +576,7 @@ describe('generateHomeLan for a network sized by its profile', () => {
       'iphone-32',
       'sensor-83',
       'mikrotik01',
-      'opnsense',
+      'catalyst01',
     ]);
     expect(hostnamesOf('r0/t1/n17')).toEqual([
       'core-rtr',
@@ -545,8 +586,8 @@ describe('generateHomeLan for a network sized by its profile', () => {
       'nginx-124',
       'www-170',
       'workstation-184',
-      'vpn-gw',
-      'mikrotik01',
+      'net-gateway',
+      'catalyst01',
     ]);
   });
 });

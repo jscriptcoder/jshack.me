@@ -225,7 +225,7 @@ export const generateHomeLan = (essid: string): HomeLan => {
   const [gatewayOctet, ...siblingOctets] = prng.pickN(usableOctets, count + 1);
   const innerGateway: LanHost = {
     ip: `${subnet}.${gatewayOctet}`,
-    hostname: seedInnerGatewayHostname(essid, gatewayOctet),
+    hostname: seedInnerGatewayHostname(essid, gatewayOctet, 'router'),
     kind: 'router',
   };
   const siblings = machinesAt(essid, subnet, siblingOctets, prng);
@@ -241,7 +241,7 @@ export const generateHomeLan = (essid: string): HomeLan => {
   );
   const innerSwitch: LanHost = {
     ip: `${subnet}.${switchOctet}`,
-    hostname: seedInnerGatewayHostname(essid, switchOctet),
+    hostname: seedInnerGatewayHostname(essid, switchOctet, 'switch'),
     kind: 'switch',
   };
 

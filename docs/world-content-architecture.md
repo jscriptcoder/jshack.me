@@ -159,6 +159,14 @@ always holds the web server its site answers from. Every reader of the shape (sc
 reach, the inner-gateway lookups, the DNS zone, snmp, the gateway's own files) asks the LAN,
 never the profile, so a network with no inner gateway has none anywhere.
 
+A gateway has one name, the one a scan of it shows (`gatewayHostname.ts`): a router's is
+drawn from `ROUTER_HOSTNAMES`, a switch's from `SWITCH_HOSTNAMES`, so a switch is never
+called a router nor a router a switch. A fixed site's gateway goes by the name on its own
+disk, and a contract's by `<stem>-gw`. The prompt on a gateway, the lines written on it and
+the server's log lines about it all use that name (`boxHostname`, `seedApGatewayHostname`):
+a gateway's machine id is a hash with no name in it. A contract's network is always an
+office (`networkPersona`), so its boxes run a company's application.
+
 ## The towns
 
 Every town is a row the world declares and generates (`world.ts`), and so is Ridgemont, a
@@ -251,8 +259,10 @@ homes and Ridgemont's networks have no kind.
   `{filler} Market`), each with one slot filled from the 72 surnames, 36 streets or 60
   fillers of `NAME_WORDS`, so every kind can form 150 names or more (the least, the coffee
   bar, 156). A name whose wifi, domain or word another network already holds is drawn again.
-  The wifi and the domain are spelt from the name without its accents or apostrophes
-  (`Whitlock's Café` is `WHITLOCKS-CAFE`, `whitlockscafe.com`). The templates and lists only
+  A surname ending in s takes only an apostrophe (`Norcross' Tea Room`), as a family's
+  home does. The wifi and the domain are spelt from the name without its accents or
+  apostrophes (`Whitlock's Café` is `WHITLOCKS-CAFE`, `whitlockscafe.com`;
+  `Norcross' Tea Room` is `NORCROSS-TEA-ROOM`). The templates and lists only
   grow at the end, and freeze at launch.
 - **Every name fits its wifi**, not only the names drawn: a test spells every name each
   template can form, a corporation's with each declared town's name after it as its

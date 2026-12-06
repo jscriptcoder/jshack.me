@@ -30,8 +30,7 @@ import {
   resolveCrossPlayerSourceIp,
   type FindHomeNetworkByOwnerKey,
 } from '../logging/crossPlayerSourceIp.js';
-import { parseWorkstationId } from '../identity/workstation.js';
-import { hostnameForMachineId } from '../generation/lanTopology.js';
+import { boxHostname } from '../generation/lanTopology.js';
 import { asGameTime } from '../types.js';
 import type { EndReason } from './endSession.js';
 import { endChainsAbove, type EndedSession, type EndSessionsAbove } from './upstreamLost.js';
@@ -138,14 +137,9 @@ export const boxTraceProvenance = async (
   sourceIp: await resolveSourceIp(deps, target),
 });
 
-/** The box's own name, as `hostname` on it and a scan of it both show. A box the
- *  caller's network generates is named from that network; otherwise the id's leading
- *  half is the name — a player's workstation — and an id with no name in it is the
- *  only name anyone has for the box. */
+/** The box's own name, as its prompt and a scan of it both show. */
 const rebootHostname = (machineId: string, standing: StandingSession | null): string =>
-  (standing === null ? null : hostnameForMachineId(standing.essid, machineId)) ??
-  parseWorkstationId(machineId)?.name ??
-  machineId;
+  boxHostname(machineId, standing?.essid ?? null);
 
 /** Take the box down. `ok: false` is loud on purpose: a reboot that failed to end the
  *  rows, or ended them with nobody told, is the outcome the act exists to prevent. */

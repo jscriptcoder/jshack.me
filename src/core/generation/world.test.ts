@@ -174,7 +174,7 @@ describe('Millbrook', () => {
       ['r0/t1/n0', 'TOWN-HALL-WIFI', 'the town hall', 'millbrook.gov', '87.98.0.2'],
       ['r0/t1/n1', 'MILLBROOK-PD', 'the police station', 'millbrookpd.gov', '87.98.97.142'],
       ['r0/t1/n2', 'LIBRARY-PUBLIC', 'the public library', 'millbrooklibrary.org', '87.98.195.29'],
-      ['r0/t1/n3', 'YATESS-CAFE', "Yates's Café", 'yatesscafe.com', '87.98.36.169'],
+      ['r0/t1/n3', 'YATES-CAFE', "Yates' Café", 'yatescafe.com', '87.98.36.169'],
       ['r0/t1/n4', 'SILVERBIRCH-COFFEE', 'Silverbirch Coffee', 'silverbirchcoffee.com', '87.98.134.56'],
       [
         'r0/t1/n5',
@@ -658,7 +658,7 @@ describe("Millbrook's network sizes", () => {
     ]);
     expect(drew('flat')).toEqual([
       'LIBRARY-PUBLIC',
-      'YATESS-CAFE',
+      'YATES-CAFE',
       'LINDLEYS-BOOKS',
       'BARN-CONVERSION',
       'BEECH-LODGE',
@@ -763,7 +763,7 @@ describe("Millbrook's kinds of business", () => {
 
   it('is pinned (golden): locks the town-business-kinds- stream and its weights', () => {
     expect(businesses().map((business) => `${business.essid} ${business.subtype}`)).toEqual([
-      'YATESS-CAFE cafe',
+      'YATES-CAFE cafe',
       'SILVERBIRCH-COFFEE coffee-bar',
       'KENDRICK-AND-SONS-HARDWARE hardware',
       'LINDLEYS-BOOKS bookshop',
@@ -871,7 +871,9 @@ describe('what a place of care says of itself', () => {
 const namesFor = (subtype: NamedSubtype): readonly string[] =>
   NAME_TEMPLATES[subtype].flatMap((template) => {
     const slot = template.match(/\{(\w+)\}/)?.[1] as keyof typeof NAME_WORDS;
-    return NAME_WORDS[slot].map((word) => template.replace(`{${slot}}`, word));
+    return NAME_WORDS[slot].map((word) =>
+      template.replace(`{${slot}}`, word).replace(/s's\b/, "s'"),
+    );
   });
 
 describe("Millbrook's business names", () => {
@@ -897,6 +899,24 @@ describe("Millbrook's business names", () => {
         business.essid,
       ).not.toContain(business.essid);
     }
+  });
+
+  it("gives a surname ending in s only an apostrophe, as a family's home does", () => {
+    const named = (key: string): readonly [string, string, string | undefined] => {
+      const network = DECLARED_NETWORKS.find((declared) => declared.key === key);
+      return [network?.essid ?? '', network?.place ?? '', network?.site?.domain];
+    };
+    expect(named('r0/t3/n7')).toEqual([
+      'NORCROSS-TEA-ROOM',
+      "Norcross' Tea Room",
+      'norcrosstearoom.com',
+    ]);
+    expect(named('r0/t1/n6')).toEqual(['LINDLEYS-BOOKS', "Lindley's Books", 'lindleysbooks.com']);
+    expect(
+      DECLARED_NETWORKS.filter((network) => /s's\b/.test(network.place)).map(
+        (network) => network.place,
+      ),
+    ).toEqual([]);
   });
 
   it('spells the wifi and the domain from the name, without its accents or apostrophes', () => {
@@ -1199,7 +1219,7 @@ const wordedFillingsOf = (
   used: readonly string[] = [],
 ): readonly (readonly [name: string, words: readonly string[]])[] => {
   const slot = template.match(/\{(\w+)\}/)?.[1] as keyof typeof NAME_WORDS | undefined;
-  if (slot === undefined) return [[template, used]];
+  if (slot === undefined) return [[template.replace(/s's\b/g, "s'"), used]];
   return NAME_WORDS[slot]
     .filter((word) => !used.includes(word))
     .flatMap((word) => wordedFillingsOf(template.replace(`{${slot}}`, word), [...used, word]));
@@ -1641,7 +1661,7 @@ describe('Oakhurst', () => {
       'r0/t3/n4 | GENERAL-HOSPITAL | the hospital | oakhursthospital.org | 87.38.134.56 | deep | hospital | -',
       'r0/t3/n5 | IRONSIDE-COFFEE | Ironside Coffee | ironsidecoffee.com | 87.38.231.196 | lone | coffee-bar | -',
       'r0/t3/n6 | HALLMARK-INSURANCE | Hallmark Insurance | hallmarkinsurance.com | 87.38.73.83 | flat | insurance | -',
-      "r0/t3/n7 | NORCROSSS-TEA-ROOM | Norcross's Tea Room | norcrossstearoom.com | 87.38.170.223 | flat | tea-room | -",
+      "r0/t3/n7 | NORCROSS-TEA-ROOM | Norcross' Tea Room | norcrosstearoom.com | 87.38.170.223 | flat | tea-room | -",
       'r0/t3/n8 | PEBBLE-CAFE | Pebble Café | pebblecafe.com | 87.38.12.110 | flat | cafe | -',
       'r0/t3/n9 | HEARTH-IT-SOLUTIONS | Hearth IT Solutions | hearthitsolutions.com | 87.38.109.250 | deep | it-services | -',
       'r0/t3/n10 | GRANITE-BOOKS | Granite Books | granitebooks.com | 87.38.207.137 | lone | bookshop | -',
@@ -3197,6 +3217,7 @@ describe("the towns' landmarks", () => {
 
   it('moves no network declared before them: each keeps its key, wifi, town, domain and address', () => {
     // Every network of v0.428.0, as one fingerprint: a town's landmarks only ever append.
+    // Two were re-spelt at v0.491.0, when a surname ending in s stopped taking 's.
     const before = DECLARED_NETWORKS.filter(
       (network) => !(isLandmark(network.key) && network.town !== RIDGEMONT),
     ).map((network) =>
@@ -3209,6 +3230,6 @@ describe("the towns' landmarks", () => {
       ].join('|'),
     );
     expect(before).toHaveLength(612);
-    expect(md5(before.join('\n'))).toBe('327ab17411b78de31fb483fde0e15bf1');
+    expect(md5(before.join('\n'))).toBe('462173436d43b125f418bc798034083f');
   });
 });

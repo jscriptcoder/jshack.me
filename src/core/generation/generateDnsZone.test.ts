@@ -197,11 +197,11 @@ describe('which of a network the zone speaks for', () => {
     // (`iphone-62`) and one camera (`cam-138`). Written out rather than derived, so
     // that a change to the draw surfaces here instead of quietly agreeing with itself.
     expect(homeLanRecordsOn('ACME-CORP')).toEqual([
-      { name: 'switch-core', ip: '192.168.45.1' },
+      { name: 'fw-dmz', ip: '192.168.45.1' },
       { name: 'mikrotik01', ip: '192.168.45.40' },
       { name: 'records-52', ip: '192.168.45.52' },
       { name: 'db-192', ip: '192.168.45.192' },
-      { name: 'firewall01', ip: '192.168.45.221' },
+      { name: 'access-sw', ip: '192.168.45.221' },
       { name: 'api-223', ip: '192.168.45.223' },
     ]);
   });
