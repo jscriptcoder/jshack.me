@@ -29,8 +29,8 @@
  * Exit-code conventions:
  *   0   — empty input (no-op) or successful command
  *   2   — parse-time error (tokenizer, pipeline, OR a stage's binder)
- *   126 — a binary named by its path that this tier may not execute
- *   127 — unknown command name, or a path that names no runnable binary
+ *   126 — a file this tier may not execute, or one that holds no program this shell runs
+ *   127 — unknown command name, or a path that names no file
  *   *   — anything else is the (last) command's own exit code
  */
 
@@ -45,7 +45,7 @@ import {
 } from '../commands/types.js';
 import { listenerOn } from '../services/pidfile.js';
 import { readBootId } from '../boot/bootId.js';
-import type { AbsPath } from '../types.js';
+import { asAbsPath, type AbsPath } from '../types.js';
 import { hasTty } from '../sessions/hasTty.js';
 import { tokenize } from './tokenize.js';
 import { parsePipeline, type Stage } from './pipeline.js';
@@ -163,22 +163,21 @@ type Resolved =
   | { readonly ok: true; readonly command: Command }
   | { readonly ok: false; readonly error: CommandResult };
 
-/** Resolve a path-shaped token (`/tmp/tool`, `./tool`) to the command its
- *  binary's content names — never its file name, so a renamed copy is still
- *  what it was. Gated as an installed binary is: a file, executable by this
- *  tier (root bypasses, as it does for `/bin`). Anything that is not a runnable
- *  binary answers `No such file or directory`, whatever the reason. */
-const resolveCarried = (
+/** Resolve the file at `path` — typed as `token` — to the command its binary's content
+ *  names, never its file name, so a renamed copy is still what it was. Gated as an
+ *  installed binary is: a file, executable by this tier (root bypasses, as it does for
+ *  `/bin`). A file this shell has no program for is there but cannot run, which is what
+ *  it says — `strings` is how a player reads what such a file holds. */
+const resolveFile = (
   env: CommandEnv,
   token: string,
+  path: AbsPath,
   pathCommands: ReadonlyMap<string, Command>,
 ): Resolved => {
-  const noSuchFile: Resolved = {
-    ok: false,
-    error: syncError(`bash: ${token}: No such file or directory`, 127),
-  };
-  const node = env.fs.stat(resolveAbsPath(env.fs.cwd(), token));
-  if (node === null || node.kind !== 'file') return noSuchFile;
+  const node = env.fs.stat(path);
+  if (node === null || node.kind !== 'file') {
+    return { ok: false, error: syncError(`bash: ${token}: No such file or directory`, 127) };
+  }
 
   if (!mayExecute(node, env.session.userType)) {
     return { ok: false, error: syncError(`bash: ${token}: Permission denied`, 126) };
@@ -186,22 +185,45 @@ const resolveCarried = (
 
   const tool = stubName(node.content);
   const command = tool === null ? undefined : pathCommands.get(tool);
-  return command === undefined ? noSuchFile : { ok: true, command };
+  return command === undefined
+    ? {
+        ok: false,
+        error: syncError(`bash: ${token}: cannot execute binary file: Exec format error`, 126),
+      }
+    : { ok: true, command };
 };
 
-/** A bare name is looked up in the registry, whose commands find their own
- *  binary in the system directories; a token with a `/` is a path. */
+/** The directories a bare name the shell has no command for is looked for in: the PATH
+ *  every generated box's `/etc/environment` sets, so a program its owner installed in
+ *  `/usr/local/bin` is found the way that box's own shell would find it. */
+const SHELL_PATH: readonly string[] = [
+  '/usr/local/sbin',
+  '/usr/local/bin',
+  '/sbin',
+  '/bin',
+  '/usr/sbin',
+  '/usr/bin',
+];
+
+/** A bare name is looked up in the registry, whose commands find their own binary in the
+ *  system directories, and then along the PATH; a token with a `/` is a path. */
 const resolveCommand = (
   env: CommandEnv,
   token: string,
   commands: ReadonlyMap<string, Command>,
   pathCommands: ReadonlyMap<string, Command>,
 ): Resolved => {
-  if (token.includes('/')) return resolveCarried(env, token, pathCommands);
+  if (token.includes('/')) {
+    return resolveFile(env, token, resolveAbsPath(env.fs.cwd(), token), pathCommands);
+  }
   const command = commands.get(token);
-  return command === undefined
+  if (command !== undefined) return { ok: true, command };
+  const onPath = SHELL_PATH.map((directory) => asAbsPath(`${directory}/${token}`)).find(
+    (path) => env.fs.stat(path)?.kind === 'file',
+  );
+  return onPath === undefined
     ? { ok: false, error: syncError(`bash: ${token}: command not found`, 127) }
-    : { ok: true, command };
+    : resolveFile(env, token, onPath, pathCommands);
 };
 
 /** Resolve a stage to a runnable command + bound flags, or a shell error

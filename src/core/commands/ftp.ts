@@ -25,10 +25,19 @@ import { addressForTarget } from '../network/resolveName.js';
 import { LOOPBACK_IPV4, LOOPBACK_NAMES } from '../network/interfaces.js';
 import { vantageOf } from '../network/vantage.js';
 import { resolveDeepScanHosts } from '../scan/deepScanHosts.js';
-import { readOpenPorts } from '../services/pidfile.js';
+import { readOpenPorts, type OpenPort } from '../services/pidfile.js';
 import { SERVICE_CATALOG } from '../services/serviceCatalog.js';
+import { displayVersion } from '../packages/packageVersions.js';
+import { resolveAccessPointBox } from '../scan/accessPointBox.js';
 import { admitOwnBoxLogin, ownBoxVisitFrom } from './ownBoxLogin.js';
-import type { Command, CommandEnv, CommandResult, PublicAuthResult, Session } from './types.js';
+import type {
+  Command,
+  CommandEnv,
+  CommandResult,
+  PublicAuthResult,
+  PublicScanResolution,
+  Session,
+} from './types.js';
 
 const USAGE = 'usage: ftp [-p port] <host> [user]';
 
@@ -48,9 +57,38 @@ const parsePort = (raw: string | true | undefined): number => {
 /** Ctrl-C at either prompt: nothing was sent, nothing is held. */
 const ABORTED: CommandResult = { kind: 'sync', lines: [], exitCode: 130 };
 
-const greeting = (target: string) => [
+/** The vsftpd version the box's ftp door on `port` runs, as a version scan reports it,
+ *  with the product name a scan prints in front of it taken off: the banner names the
+ *  product itself. `undefined` when the answer holds no such door or no version. */
+const ftpVersionIn = (ports: readonly OpenPort[], port: number): string | undefined => {
+  const version = ports.find(
+    (open) => open.service === SERVICE_CATALOG.ftp.service && open.port === port,
+  )?.version;
+  const product = displayVersion(SERVICE_CATALOG.ftp.package, '');
+  return version?.startsWith(product) === true ? version.slice(product.length) : version;
+};
+
+/** Ask the server about the box the way `nmap` does, so the banner and a version scan
+ *  always agree. Only the banner hangs on the answer: one that does not come names no
+ *  version rather than stopping the login. */
+const askVersion = async (
+  ask: () => Promise<PublicScanResolution | null>,
+  port: number,
+): Promise<string | undefined> => {
+  try {
+    const resolution = await ask();
+    return resolution === null ? undefined : ftpVersionIn(resolution.ports, port);
+  } catch {
+    return undefined;
+  }
+};
+
+const greeting = (target: string, version: string | undefined) => [
   { kind: 'text' as const, content: `Connected to ${target}.` },
-  { kind: 'text' as const, content: '220 (vsFTPd 3.0.3)' },
+  {
+    kind: 'text' as const,
+    content: version === undefined ? '220 (vsFTPd)' : `220 (vsFTPd ${version})`,
+  },
 ];
 
 type Credential = { readonly username: string; readonly password: string };
@@ -76,20 +114,25 @@ const askCredential = async (
 
 /** A rejected credential is the daemon answering (530, after its banner); anything else
  *  never got that far, so it reads as a connection that failed. */
-const refusal = (target: string, error: string): CommandResult =>
+const refusal = (target: string, error: string, version: string | undefined): CommandResult =>
   error === 'invalid_credentials'
     ? {
         kind: 'sync',
-        lines: [...greeting(target), { kind: 'error', content: '530 Login incorrect.' }],
+        lines: [...greeting(target, version), { kind: 'error', content: '530 Login incorrect.' }],
         exitCode: 1,
       }
     : errorResult('ftp: connect: Connection refused');
 
-const accepted = (env: CommandEnv, target: string, session: Session): CommandResult => {
+const accepted = (
+  env: CommandEnv,
+  target: string,
+  version: string | undefined,
+  session: Session,
+): CommandResult => {
   env.ftp.enter(session);
   return {
     kind: 'sync',
-    lines: [...greeting(target), { kind: 'text', content: '230 Login successful.' }],
+    lines: [...greeting(target, version), { kind: 'text', content: '230 Login successful.' }],
     exitCode: 0,
   };
 };
@@ -106,6 +149,7 @@ const networkLogin = async (
   essid: string,
   machineId: string,
   named: string | undefined,
+  version: string | undefined,
   knock: { readonly targetIp: string; readonly port?: number } = { targetIp: target },
 ): Promise<CommandResult> => {
   const credential = await askCredential(env, target, named);
@@ -122,9 +166,9 @@ const networkLogin = async (
     parentSessionId: env.session.id,
     callerMachineId: env.session.machineId,
   });
-  if (!result.ok) return refusal(target, result.error);
+  if (!result.ok) return refusal(target, result.error, version);
 
-  return accepted(env, target, {
+  return accepted(env, target, version, {
     id: sessionId,
     playerKey: env.identity.publicKeyHex,
     machineId: asMachineId(machineId),
@@ -147,6 +191,7 @@ const occupantLogin = async (
   port: number,
   named: string | undefined,
   sourceIp: string | null,
+  version: string | undefined,
   targetIp: string = target,
 ): Promise<CommandResult> => {
   const credential = await askCredential(env, target, named);
@@ -164,9 +209,9 @@ const occupantLogin = async (
     sourceIp,
     callerMachineId: env.session.machineId,
   });
-  if (!result.ok) return refusal(target, result.error);
+  if (!result.ok) return refusal(target, result.error, version);
 
-  return accepted(env, target, {
+  return accepted(env, target, version, {
     id: sessionId,
     playerKey: env.identity.publicKeyHex,
     machineId: asMachineId(result.machineId),
@@ -195,7 +240,8 @@ const lanLogin = async (
   const open = readOpenPorts(baseFs).find((port) => port.service === SERVICE_CATALOG.ftp.service);
   if (open === undefined) return errorResult('ftp: connect: Connection refused');
 
-  return networkLogin(env, target, essid, machineId, named);
+  const version = await askVersion(() => resolveAccessPointBox(env, essid, host), open.port);
+  return networkLogin(env, target, essid, machineId, named, version);
 };
 
 /** Another player's box, behind the port its owner forwarded. Nothing about it is
@@ -234,9 +280,9 @@ const publicLogin = async (
     // A claim, not a credential: the server refuses a caller who holds no session there.
     callerMachineId: env.session.machineId,
   });
-  if (!result.ok) return refusal(target, result.error);
+  if (!result.ok) return refusal(target, result.error, ftpVersionIn(resolution.ports, port));
 
-  return accepted(env, target, {
+  return accepted(env, target, ftpVersionIn(resolution.ports, port), {
     id: sessionId,
     playerKey: env.identity.publicKeyHex,
     machineId: asMachineId(result.machineId),
@@ -259,10 +305,12 @@ const ownBoxLogin = async (
   named: string | undefined,
   fromIp: string,
 ): Promise<CommandResult> => {
-  const open = readOpenPorts(env.fs.root()).some(
+  const ports = readOpenPorts(env.fs.root());
+  const open = ports.some(
     (candidate) => candidate.port === port && candidate.service === SERVICE_CATALOG.ftp.service,
   );
   if (!open) return errorResult('ftp: connect: Connection refused');
+  const version = ftpVersionIn(ports, port);
 
   const credential = await askCredential(env, target, named);
   if (credential === null) return ABORTED;
@@ -273,9 +321,9 @@ const ownBoxLogin = async (
     password: credential.password,
     fromIp,
   });
-  if (userType === null) return refusal(target, 'invalid_credentials');
+  if (userType === null) return refusal(target, 'invalid_credentials', version);
 
-  return accepted(env, target, {
+  return accepted(env, target, version, {
     id: `ftp-${credential.username}-${env.now()}`,
     playerKey: env.identity.publicKeyHex,
     machineId: env.session.machineId,
@@ -310,11 +358,12 @@ const execute: Command['execute'] = async (env, args, flags) => {
   // A box the network generates is placed by the own-LAN door; a player's workstation
   // has no address the network gives it, only its owner's lease, which is the same-LAN
   // door's to read.
+  // No version scan answers for loopback, so its banner names none.
   if (LOOPBACK_NAMES.includes(requested)) {
     const port = parsePort(flags.get('-p'));
     return vantage.address === null
-      ? occupantLogin(env, requested, essid, port, args[1], null, LOOPBACK_IPV4)
-      : networkLogin(env, requested, essid, env.session.machineId, args[1], {
+      ? occupantLogin(env, requested, essid, port, args[1], null, undefined, LOOPBACK_IPV4)
+      : networkLogin(env, requested, essid, env.session.machineId, args[1], undefined, {
           targetIp: LOOPBACK_IPV4,
           port,
         });
@@ -353,10 +402,16 @@ const execute: Command['execute'] = async (env, args, flags) => {
       (entry) => entry.host.ip === target,
     );
     if (onLayer === undefined) continue;
-    if (!onLayer.ports.some((open) => open.service === SERVICE_CATALOG.ftp.service)) {
-      return errorResult('ftp: connect: Connection refused');
-    }
-    return networkLogin(env, target, essid, onLayer.machineId, args[1]);
+    const door = onLayer.ports.find((open) => open.service === SERVICE_CATALOG.ftp.service);
+    if (door === undefined) return errorResult('ftp: connect: Connection refused');
+    return networkLogin(
+      env,
+      target,
+      essid,
+      onLayer.machineId,
+      args[1],
+      ftpVersionIn(onLayer.ports, door.port),
+    );
   }
 
   // A fellow occupant's box on the shared LAN, reached directly — checked BEFORE the
@@ -364,7 +419,12 @@ const execute: Command['execute'] = async (env, args, flags) => {
   // same precedence `ssh` and the scan merge take.
   const occupants = await occupantsHere();
   if (occupants.some((occupant) => occupant.localIp === target)) {
-    return occupantLogin(env, target, essid, parsePort(flags.get('-p')), args[1], vantage.address);
+    const port = parsePort(flags.get('-p'));
+    const version = await askVersion(
+      () => env.scan.resolveOccupant(essid, target, env.session.machineId),
+      port,
+    );
+    return occupantLogin(env, target, essid, port, args[1], vantage.address, version);
   }
 
   return lanLogin(env, target, essid, args[1]);

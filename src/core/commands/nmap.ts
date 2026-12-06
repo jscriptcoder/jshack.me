@@ -140,7 +140,9 @@ const formatPortLine = (entry: OpenPort, withVersion: boolean, portWidth: number
 /** The PORT/STATE/SERVICE table for a host's open ports, preceded by a blank line —
  *  or nothing at all when the host runs no services. Shared by every host report
  *  (the own-LAN single scan and the cross-player public-IP scan) so the two render
- *  identically and can never drift. */
+ *  identically and can never drift. Ascending by port, as nmap prints them: a resolver
+ *  answers in whatever order its records came, and a forward listed above the door it
+ *  sits beside reads as the box's main service. */
 function* portTableLines(
   ports: readonly OpenPort[],
   withVersion: boolean,
@@ -149,7 +151,8 @@ function* portTableLines(
   const portWidth = portWidthFor(ports);
   yield text('');
   yield text(portHeader(withVersion, portWidth));
-  for (const port of ports) yield text(formatPortLine(port, withVersion, portWidth));
+  const ascending = [...ports].sort((first, second) => first.port - second.port);
+  for (const port of ascending) yield text(formatPortLine(port, withVersion, portWidth));
 }
 
 async function* scanRange(

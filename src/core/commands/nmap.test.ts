@@ -852,6 +852,28 @@ describe('nmap — cross-player public-IP scan (slice 1a)', () => {
     expect(text).toContain('80/tcp   open  http');
   });
 
+  it('lists the ports in ascending order whatever order the server answers them in, -sV too', async () => {
+    const resolvePublic = vi.fn(async () => ({
+      found: true,
+      ports: [
+        { port: 8080, service: 'http', version: '2.4.57' },
+        { port: 21, service: 'ftp', version: '3.0.6' },
+        { port: 443, service: 'https', version: '2.4.57' },
+      ],
+    }));
+
+    const { text } = await drain(
+      await nmap.execute(
+        envWithResolve(resolvePublic),
+        [PUBLIC_IP],
+        new Map<string, string | true>([['-sV', true]]),
+      ),
+    );
+
+    const listed = text.split('\n').filter((line) => /^\d+\/tcp/.test(line));
+    expect(listed.map((line) => line.split('/')[0])).toEqual(['21', '443', '8080']);
+  });
+
   it("renders the owner's resolved open ports as the PORT/STATE/SERVICE table", async () => {
     // A non-default port proves the table reflects the OWNER's real pidfile record
     // resolved server-side, not a hardcoded 22 or a local regeneration.
@@ -1188,6 +1210,37 @@ describe('nmap — same-LAN occupant merge', () => {
     expect(text).toContain('6379/tcp');
   });
 
+  it("lists a neighbour's ports in ascending order whatever order the server answers them in", async () => {
+    const { text } = await drain(
+      await nmap.execute(
+        envWithOccupants(
+          async () => [
+            {
+              workstation_machine_id: 'skylab-aaaa',
+              localIp: '192.168.29.42',
+              machineName: 'alice-rig',
+            },
+          ],
+          {
+            resolveOccupant: async () => ({
+              found: true,
+              ports: [
+                { port: 6379, service: 'redis' },
+                { port: 22, service: 'ssh' },
+                { port: 3306, service: 'mysql' },
+              ],
+            }),
+          },
+        ),
+        ['192.168.29.42'],
+        new Map(),
+      ),
+    );
+
+    const listed = text.split('\n').filter((line) => /^\d+\/tcp/.test(line));
+    expect(listed.map((line) => line.split('/')[0])).toEqual(['22', '3306', '6379']);
+  });
+
   it("reports a neighbour whose box will not boot as down", async () => {
     const { text } = await drain(
       await nmap.execute(
@@ -1425,6 +1478,23 @@ describe('nmap — own-LAN inner-gateway scan (5b.1b-i)', () => {
         'Nmap done — 1 host up',
       ].join('\n'),
     );
+  });
+
+  it('lists an inner gateway forward beside its own port in ascending order', async () => {
+    const resolveInnerGateway = vi.fn(async () => ({
+      found: true,
+      ports: [
+        { port: 2222, service: 'ssh' },
+        { port: 22, service: 'ssh' },
+      ],
+    }));
+
+    const { text } = await drain(
+      await nmap.execute(envWithInnerGateway(resolveInnerGateway), [INNER.ip], new Map()),
+    );
+
+    const listed = text.split('\n').filter((line) => /^\d+\/tcp/.test(line));
+    expect(listed.map((line) => line.split('/')[0])).toEqual(['22', '2222']);
   });
 
   const switchOf = (essid: string): LanHost => {

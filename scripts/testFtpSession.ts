@@ -15,6 +15,9 @@
 //     boot sweep says so. The column write is a plain string the handler never reads
 //     back, so nothing but a real round-trip can show it landed.
 //   - A login against a host running NO ftp daemon is refused, and leaves no log row.
+//   - The client's `ftp` greets with the vsftpd version the server's version scan reports
+//     for the box — read off its journal-replayed manifest, so an upgrade shows — driven
+//     through the real command against the live scan and session endpoints.
 //
 // Usage (with v2 supabase + vercel dev running on 3100):
 //   npx dotenv -e .env.development.local -- npx tsx scripts/testFtpSession.ts
@@ -34,8 +37,33 @@ import { leaveNetwork, standOnNetwork } from './standVantage.js';
 import { AUTH_LOG_PATH } from '../src/core/logging/authLog.js';
 import { VSFTPD_LOG_PATH } from '../src/core/logging/vsftpdLog.js';
 import { ALL_GENERATED_PASSWORDS } from '../src/test/passwords.js';
+import { ftp } from '../src/core/commands/ftp.js';
+import type { PublicScanResolution } from '../src/core/commands/types.js';
+import { authCreateServerSession } from '../src/adapters/sessionsApi.js';
+import { packageTimeline } from '../src/core/cve/packageTimeline.js';
+import { gameDayAt } from '../src/core/cve/worldClock.js';
+import { computeWorkstationId } from '../src/core/identity/workstation.js';
+import { buildColdStartConnectivity } from '../src/core/network/interfaces.js';
+import {
+  DPKG_STATUS_OWNER,
+  DPKG_STATUS_PATH,
+  DPKG_STATUS_PERMISSIONS,
+  parseDpkgVersions,
+  readDpkgStatus,
+  withPackageVersion,
+} from '../src/core/packages/dpkgStatus.js';
+import { asEpochMs, asMachineId } from '../src/core/types.js';
+import {
+  mockCommandEnv,
+  mockFtpApi,
+  mockIdentity,
+  mockNetworkViewFromConnectivity,
+  mockScanApi,
+  mockSession,
+} from '../src/test/factories/commandEnv.js';
 
 const SESSIONS = process.env.SESSIONS_ENDPOINT ?? 'http://localhost:3100/api/sessions';
+const NETWORK = process.env.NETWORK_ENDPOINT ?? 'http://localhost:3100/api/network';
 const url = process.env.SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -52,8 +80,11 @@ const check = (name: string, pass: boolean, detail: string) => {
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}  —  ${detail}`);
 };
 
-const post = async (envelope: unknown): Promise<{ status: number; body: unknown }> => {
-  const response = await fetch(SESSIONS, {
+const post = async (
+  envelope: unknown,
+  endpoint: string = SESSIONS,
+): Promise<{ status: number; body: unknown }> => {
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(envelope),
@@ -274,6 +305,104 @@ const main = async (): Promise<void> => {
     'and that box logs nothing — a knock it never heard leaves no trace',
     (await readLog(machineIdForLanHost(doorless, ESSID), VSFTPD_LOG_PATH)) === null,
     'no vsftpd.log row on the doorless host',
+  );
+
+  // --- the banner names the version a version scan reports, an upgrade included ---
+  const { baseFs } = resolveLanHostIdentity(target, ESSID);
+  const shippedManifest = readDpkgStatus(baseFs);
+  const shipped = parseDpkgVersions(shippedManifest).get('vsftpd');
+  const upgraded = packageTimeline('vsftpd', gameDayAt(asEpochMs(Date.now())))
+    .map((release) => release.version)
+    .filter((version) => version !== shipped)
+    .at(-1);
+  if (shipped === undefined || upgraded === undefined) {
+    console.error(`no vsftpd release to move ${target.ip} onto (shipped: ${shipped ?? 'none'})`);
+    process.exit(2);
+  }
+  const { error: seedError } = await sr.from('patches').upsert(
+    {
+      machine_id: targetMachine,
+      path: DPKG_STATUS_PATH,
+      content: withPackageVersion(shippedManifest, 'vsftpd', upgraded),
+      owner: DPKG_STATUS_OWNER,
+      permissions: DPKG_STATUS_PERMISSIONS,
+      node_type: 'file',
+      writer_key: player.publicKeyHex,
+      is_new: false,
+    },
+    { onConflict: 'machine_id,path,writer_key' },
+  );
+  if (seedError) throw new Error(`manifest seed failed: ${seedError.message}`);
+
+  const workstation = asMachineId(computeWorkstationId('rig', player.publicKeyHex));
+  const scanned = await post(
+    signRequest(player, 'resolveSameLanScan', {
+      essid: ESSID,
+      target: target.ip,
+      caller_machine_id: workstation,
+    }),
+    NETWORK,
+  );
+  const scannedFtp = (scanned.body as Partial<PublicScanResolution> | null)?.ports?.find(
+    (port) => port.service === 'ftp',
+  );
+  check(
+    'the version scan reports the upgraded vsftpd off the replayed manifest',
+    scanned.status === 200 && scannedFtp?.version === `vsftpd ${upgraded}`,
+    `status ${scanned.status}, ftp ${JSON.stringify(scannedFtp)} (shipped ${shipped}, upgraded ${upgraded})`,
+  );
+
+  const cold = buildColdStartConnectivity(player.publicKeyHex);
+  const wlan0 = cold.interfaces.get('wlan0');
+  if (wlan0 === undefined || wlan0.kind !== 'wireless') throw new Error('no wlan0');
+  const env = mockCommandEnv({
+    identity: mockIdentity({
+      publicKeyHex: player.publicKeyHex,
+      privateKeyHex: player.privateKeyHex,
+    }),
+    network: mockNetworkViewFromConnectivity({
+      interfaces: new Map(cold.interfaces).set('wlan0', {
+        ...wlan0,
+        association: { essid: ESSID, bssid: 'AA:BB:CC:DD:EE:FF' },
+        ipv4: `${lan.subnet}.50`,
+      }),
+    }),
+    session: mockSession({ id: 'local-shell', machineId: workstation, username: 'player' }),
+    now: () => asEpochMs(Date.now()),
+    prompt: async ({ masked }) => (masked ? account.password : account.username),
+    scan: mockScanApi({
+      resolveSameLan: async (essid, scanTarget, callerMachineId) => {
+        const answer = await post(
+          signRequest(player, 'resolveSameLanScan', {
+            essid,
+            target: scanTarget,
+            caller_machine_id: callerMachineId,
+          }),
+          NETWORK,
+        );
+        const body = answer.body as Partial<PublicScanResolution> | null;
+        return answer.status === 200
+          ? { found: body?.found === true, ports: body?.ports ?? [] }
+          : null;
+      },
+    }),
+    ftp: mockFtpApi({
+      authenticate: (params) =>
+        authCreateServerSession(
+          { identity: player, machineId: workstation, endpoint: SESSIONS },
+          params,
+          'ftp',
+        ),
+      enter: () => undefined,
+    }),
+  });
+  const greeted = await ftp.execute(env, [target.ip], new Map());
+  const greetedLines = greeted.kind === 'sync' ? greeted.lines.map((line) => line.content) : [];
+  check(
+    'the ftp client greets with that version, and logs in',
+    greetedLines.includes(`220 (vsFTPd ${upgraded})`) &&
+      greetedLines.includes('230 Login successful.'),
+    greetedLines.join(' | '),
   );
 
   await clear();

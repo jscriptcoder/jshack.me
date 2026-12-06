@@ -401,7 +401,9 @@ resolves a name only if it contains a letter, in this order:
 
 An unresolved name is passed through unchanged so each command keeps its own error wording. Another
 network's `.lan` names never match. Zone transfers (`dig @<ip> axfr`) need a DNS-role machine at the
-address; whether it allows the transfer is seeded per name server (open three times in four). The full design is in
+address; whether it allows the transfer is seeded per name server (open three times in four). A
+reached segment's gateway (`.1`) answers lookups but holds no zone, so a transfer aimed at it prints
+`; Transfer failed.` and leaves no trace; any other address is `no DNS service on target`. The full design is in
 [`discovery-architecture.md`](../discovery-architecture.md).
 
 ## SNMP

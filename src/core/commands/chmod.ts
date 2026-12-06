@@ -129,7 +129,15 @@ const execute = async (
 
   const mode = parseMode(modeArg);
   if (mode === null) {
-    return refusal(`chmod: invalid mode: '${modeArg}'`);
+    // Octal is the habit a player brings from a real shell, and this permission model
+    // has no bits for it to name: the refusal stands, followed by the form that works.
+    // Any other mistake is a typo, which the echoed mode already shows.
+    return /^\d+$/.test(modeArg)
+      ? refusal(
+          `chmod: invalid mode: '${modeArg}'`,
+          'chmod: modes are symbolic here, e.g. u+x or go-w',
+        )
+      : refusal(`chmod: invalid mode: '${modeArg}'`);
   }
 
   // Re-read the box before composing anything. `env.fs` is what this client

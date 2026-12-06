@@ -151,6 +151,15 @@ const NEEDS_ARG_LINE: Readonly<
   script_exec: `this exploit runs a script — name one: ${USAGE_READ}`,
 };
 
+/** The same asks for a `--local` fire, in the form it was fired in: no host or port to
+ *  name, so retyping the network form would aim the exploit somewhere else entirely. */
+const NEEDS_ARG_LINE_LOCAL: typeof NEEDS_ARG_LINE = {
+  file_read: `this exploit reads a file — name one: ${USAGE_LOCAL_READ}`,
+  dir_list: `this exploit lists a directory — name one: ${USAGE_LOCAL_READ}`,
+  file_write: `this exploit writes a file — name a pair: ${USAGE_LOCAL_WRITE}`,
+  script_exec: `this exploit runs a script — name one: ${USAGE_LOCAL_READ}`,
+};
+
 /** The LOCAL half of a `local:remote` third token, or undefined when the token is not a
  *  pair: first colon, and neither half may be empty.
  *
@@ -325,6 +334,8 @@ type ExploitRenderContext = {
   readonly scriptError: string | undefined;
   readonly localError: 'not_found' | 'permission_denied' | 'is_directory' | undefined;
   readonly sessionId: string;
+  /** How a hole fired blind asks for its argument — in the form the fire was typed in. */
+  readonly needsArgLines: typeof NEEDS_ARG_LINE;
 };
 
 /** What a fire that came to nothing says. A fire too big to send never left, so it can
@@ -375,7 +386,7 @@ async function* renderExploitResult(
         yield errorLine(`msfconsole: ${ctx.arg}: ${LOCAL_READ_DENY[ctx.localError]}`);
         return 1;
       }
-      yield errorLine(`[-] ${NEEDS_ARG_LINE[result.effect]}`);
+      yield errorLine(`[-] ${ctx.needsArgLines[result.effect]}`);
       return 1;
     }
     yield text('[+] Exploit successful!');
@@ -581,6 +592,7 @@ async function* fire(env: CommandEnv, attempt: Attempt): AsyncGenerator<Terminal
     arg: attempt.arg,
     localError: attempt.localError,
     sessionId,
+    needsArgLines: NEEDS_ARG_LINE,
   });
 }
 
@@ -691,7 +703,7 @@ async function* fireLocalFileRead(
   // revealed above; here it names the hole and asks for a target rather than claiming a
   // success it has nothing to show for.
   if (path === undefined) {
-    yield errorLine(`[-] this exploit reads a file — name one: ${USAGE_LOCAL_READ}`);
+    yield errorLine(`[-] ${NEEDS_ARG_LINE_LOCAL.file_read}`);
     return 1;
   }
 
@@ -721,7 +733,7 @@ async function* fireLocalDirList(
   yield* localPreamble(env, command, outcome);
 
   if (path === undefined) {
-    yield errorLine(`[-] this exploit lists a directory — name one: ${USAGE_LOCAL_READ}`);
+    yield errorLine(`[-] ${NEEDS_ARG_LINE_LOCAL.dir_list}`);
     return 1;
   }
 
@@ -823,7 +835,7 @@ async function* fireLocalFileWrite(
   // mistake, since a scan never says a CVE writes. Names the hole, asks for a pair, and
   // leaves nothing behind.
   if (localPath === undefined || remotePath === undefined) {
-    yield errorLine(`[-] this exploit writes a file — name a pair: ${USAGE_LOCAL_WRITE}`);
+    yield errorLine(`[-] ${NEEDS_ARG_LINE_LOCAL.file_write}`);
     return 1;
   }
 
@@ -885,7 +897,7 @@ async function* fireLocalScriptExec(
   // Nothing named to run: the fire that REVEALS the effect, since a scan never says a CVE
   // runs a script. Names the hole, asks for one, and leaves nothing behind.
   if (path === undefined) {
-    yield errorLine(`[-] this exploit runs a script — name one: ${USAGE_LOCAL_READ}`);
+    yield errorLine(`[-] ${NEEDS_ARG_LINE_LOCAL.script_exec}`);
     return 1;
   }
   // The script is the player's OWN file, read at their own shell tier — a file this shell
@@ -1017,6 +1029,7 @@ async function* fireLocalThroughServer(
     arg,
     localError: payload.localError,
     sessionId,
+    needsArgLines: NEEDS_ARG_LINE_LOCAL,
   });
 }
 

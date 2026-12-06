@@ -34,10 +34,22 @@ const carried = ({ content, execute = ALL_TIERS }: CarriedOptions): FileNode =>
 const buildBox = (
   tmp: Readonly<Record<string, FileNode>>,
   libs: readonly string[] = SYSTEM_LIBRARIES,
+  localBin: Readonly<Record<string, FileNode>> = {},
+  onPath: Readonly<Record<string, Readonly<Record<string, FileNode>>>> = {},
 ) =>
   buildDirectory({
+    usr: buildDirectory({
+      local: buildDirectory({
+        bin: buildDirectory(localBin),
+        sbin: buildDirectory(onPath['/usr/local/sbin'] ?? {}),
+      }),
+      bin: buildDirectory(onPath['/usr/bin'] ?? {}),
+      sbin: buildDirectory(onPath['/usr/sbin'] ?? {}),
+    }),
+    sbin: buildDirectory(onPath['/sbin'] ?? {}),
     bin: buildDirectory({
       grep: buildFile(binaryStub('grep'), { owner: 'root', perms: { execute: ALL_TIERS } }),
+      ...onPath['/bin'],
     }),
     lib: buildDirectory(
       Object.fromEntries(libs.map((lib) => [`${lib}.so`, buildFile(binaryStub(`${lib}.so`))])),
@@ -172,12 +184,24 @@ describe('running a carried binary by its path', () => {
   });
 
   it.each([
-    ['nothing at that path', '/tmp/missing', {}],
-    ['a directory', '/tmp', {}],
     ['a file that is not a binary', '/tmp/notes', { notes: carried({ content: 'hello\n' }) }],
     ['a shared library', '/tmp/libpcre.so', { 'libpcre.so': carried({ content: binaryStub('libpcre.so') }) }],
     ['a stub naming a shell builtin', '/tmp/fake', { fake: carried({ content: binaryStub('cd') }) }],
     ['a stub naming no command', '/tmp/odd', { odd: carried({ content: binaryStub('constructor') }) }],
+  ] as const)('says %s is there but cannot run', async (_label, path, tmp) => {
+    const result = await run(buildBox(tmp), path);
+
+    // The file IS there: "No such file" would send a player to look for it again, when
+    // what they need to know is that this shell has no way to run what it holds.
+    expect(result.exitCode).toBe(126);
+    expect(result.lines).toEqual([
+      { kind: 'error', content: `bash: ${path}: cannot execute binary file: Exec format error` },
+    ]);
+  });
+
+  it.each([
+    ['nothing at that path', '/tmp/missing', {}],
+    ['a directory', '/tmp', {}],
   ] as const)('reports %s as no such file', async (_label, path, tmp) => {
     const result = await run(buildBox(tmp), path);
 
@@ -200,6 +224,101 @@ describe('running a carried binary by its path', () => {
     const box = buildBox({ tool: carried({ content: binaryStub('cat') }) });
 
     const result = await run(box, '/tmp/tool /etc/motd | grep welcome');
+
+    expect(contents(result.lines)).toEqual(['welcome aboard']);
+  });
+});
+
+/**
+ * A bare name the shell has no command for is looked for along the box's own PATH, as a
+ * real shell would. A program a box's owner installed — a vault in /usr/local/bin that
+ * root's history names — is found there, and says it cannot run rather than that it does
+ * not exist: `strings` is how a player reads what it holds.
+ */
+describe('running a program on the PATH by its bare name', () => {
+  const vault = (execute: readonly UserType[] = ALL_TIERS): FileNode =>
+    carried({
+      content: [binaryStub('acme-vault'), 'usage: acme-vault --seal <file>'].join('\n'),
+      execute,
+    });
+
+  it('finds it and says it cannot run what it holds', async () => {
+    const box = buildBox({}, SYSTEM_LIBRARIES, { 'acme-vault': vault() });
+
+    const result = await run(box, 'acme-vault --open /root/key.gpg');
+
+    expect(result.exitCode).toBe(126);
+    expect(result.lines).toEqual([
+      { kind: 'error', content: 'bash: acme-vault: cannot execute binary file: Exec format error' },
+    ]);
+  });
+
+  it.each([['/usr/local/sbin'], ['/sbin'], ['/bin'], ['/usr/sbin'], ['/usr/bin']])(
+    "finds it in %s too, as the box's PATH names that directory",
+    async (directory) => {
+      const box = buildBox({}, SYSTEM_LIBRARIES, {}, { [directory]: { 'acme-vault': vault() } });
+
+      const result = await run(box, 'acme-vault');
+
+      expect(result.exitCode).toBe(126);
+      expect(result.lines).toEqual([
+        {
+          kind: 'error',
+          content: 'bash: acme-vault: cannot execute binary file: Exec format error',
+        },
+      ]);
+    },
+  );
+
+  it('says the same when named by its path', async () => {
+    const box = buildBox({}, SYSTEM_LIBRARIES, { 'acme-vault': vault() });
+
+    const result = await run(box, '/usr/local/bin/acme-vault');
+
+    expect(result.exitCode).toBe(126);
+    expect(result.lines).toEqual([
+      {
+        kind: 'error',
+        content: 'bash: /usr/local/bin/acme-vault: cannot execute binary file: Exec format error',
+      },
+    ]);
+  });
+
+  it('refuses a tier the file does not let execute, before saying anything of its content', async () => {
+    const box = buildBox({}, SYSTEM_LIBRARIES, { 'acme-vault': vault(['root']) });
+
+    const result = await run(box, 'acme-vault');
+
+    expect(result.exitCode).toBe(126);
+    expect(result.lines).toEqual([
+      { kind: 'error', content: 'bash: acme-vault: Permission denied' },
+    ]);
+  });
+
+  it('runs a game tool it finds there under another name, as the same file by path would', async () => {
+    const box = buildBox({}, SYSTEM_LIBRARIES, { lookat: carried({ content: binaryStub('cat') }) });
+
+    const result = await run(box, 'lookat /etc/motd');
+
+    expect(result.exitCode).toBe(0);
+    expect(contents(result.lines)).toEqual(['welcome aboard']);
+  });
+
+  it('still answers command not found for a name on no PATH directory', async () => {
+    const box = buildBox({ 'acme-vault': vault() });
+
+    const result = await run(box, 'acme-vault');
+
+    expect(result.exitCode).toBe(127);
+    expect(result.lines).toEqual([
+      { kind: 'error', content: 'bash: acme-vault: command not found' },
+    ]);
+  });
+
+  it('runs the shell command of that name rather than a PATH file that shares it', async () => {
+    const box = buildBox({}, SYSTEM_LIBRARIES, { grep: vault() });
+
+    const result = await run(box, 'grep welcome /etc/motd');
 
     expect(contents(result.lines)).toEqual(['welcome aboard']);
   });

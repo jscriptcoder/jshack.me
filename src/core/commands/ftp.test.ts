@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ftp } from './ftp.js';
+import { nmap } from './nmap.js';
 import { runFtpLine } from './ftpShell.js';
 import {
   mockCommandEnv,
@@ -29,6 +30,7 @@ import { asAbsPath, asEpochMs, asMachineId, asPlayerKeyHex } from '../types.js';
 import type { AbsPath, UserType } from '../types.js';
 import type {
   AuthLogEvent,
+  CommandEnv,
   CommandResult,
   PublicAuthParams,
   FtpTransfer,
@@ -41,6 +43,7 @@ import type {
 } from './types.js';
 import type { OccupantProjection } from '../network/resolveOccupants.js';
 import { SERVICE_CATALOG } from '../services/serviceCatalog.js';
+import { buildEntry, formatDpkgStatus } from '../packages/dpkgStatus.js';
 
 /**
  * `ftp <host>` — the second door. It authenticates against the SAME `/etc/passwd`
@@ -132,6 +135,31 @@ const linesOf = (result: CommandResult): string =>
     .lines.map((line) => line.content)
     .join('\n');
 
+/** The vsftpd version `nmap -sV` shows for the ftp door on `port` of `ip` from this
+ *  shell, as the PORT table prints it after the product name. */
+const scannedFtpVersion = async (
+  env: CommandEnv,
+  ip: string,
+  port = 21,
+): Promise<string | undefined> => {
+  const result = await nmap.execute(env, [ip], new Map([['-sV', true]]));
+  if (result.kind !== 'async') throw new Error(`nmap answered ${result.kind}`);
+  const lines: string[] = [];
+  for await (const line of result.lines) lines.push(line.content);
+  return lines
+    .find((line) => line.startsWith(`${port}/tcp `) && / ftp /.test(line))
+    ?.match(/vsftpd (\S+)/)?.[1];
+};
+
+/** The daemon's `220` line, as the login printed it. */
+const bannerOf = (result: CommandResult): string | undefined =>
+  sync(result)
+    .lines.map((line) => line.content)
+    .find((line) => line.startsWith('220 '));
+
+/** A version scan's port row for the box's vsftpd, upgraded past the version it shipped. */
+const UPGRADED_FTP = { port: 21, service: 'ftp', version: 'vsftpd 3.0.7' } as const;
+
 describe('ftp', () => {
   it('lets the player in and holds the session alongside the shell, moving nothing', async () => {
     const { ftpHost } = pickHosts();
@@ -214,11 +242,15 @@ describe('ftp', () => {
 
   it('greets with the daemon banner before asking for anything', async () => {
     const { ftpHost } = pickHosts();
+    const env = mockCommandEnv({
+      ...ftpEnv(),
+      scan: mockScanApi({ resolveSameLan: async () => ({ found: true, ports: [UPGRADED_FTP] }) }),
+    });
 
-    const greeting = linesOf(await ftp.execute(ftpEnv(), [ftpHost.ip], new Map()));
+    const greeting = linesOf(await ftp.execute(env, [ftpHost.ip], new Map()));
 
     expect(greeting).toContain(`Connected to ${ftpHost.ip}.`);
-    expect(greeting).toContain('220 (vsFTPd 3.0.3)');
+    expect(greeting).toContain('220 (vsFTPd 3.0.7)');
   });
 
   it('tells the target which address the connection came from, never leaving it to guess', async () => {
@@ -585,6 +617,18 @@ describe('the ftp> prompt', () => {
 
     expect(listing).toContain('quit');
     expect(listing).toContain('help');
+  });
+
+  it('opens its listing with the commands, promising no abbreviations it does not take', async () => {
+    const env = shellEnv();
+
+    const listing = linesOf(await runFtpLine(env, 'help'));
+
+    // Real clients open with "Commands may be abbreviated." This one takes only whole
+    // names, so the promise would send a player typing `l` or `dir` into ?Invalid command.
+    expect(listing.startsWith('Commands are:')).toBe(true);
+    expect(listing).not.toContain('abbreviated');
+    expect(linesOf(await runFtpLine(env, 'dir'))).toContain('?Invalid command');
   });
 
   it('refuses a shell command instead of running it', async () => {
@@ -1508,7 +1552,8 @@ describe('ftp from a hop', () => {
 
     expect(result.lines.map((line) => line.content)).toEqual([
       'Connected to localhost.',
-      '220 (vsFTPd 3.0.3)',
+      // A hop's loopback is no address a version scan answers for, so no number is shown.
+      '220 (vsFTPd)',
       '230 Login successful.',
     ]);
     expect(prompt).toHaveBeenCalledWith({ message: 'Name (localhost:alice): ', masked: false });
@@ -1668,6 +1713,41 @@ describe('ftp from a box on a deep layer', () => {
       kind: 'ftp',
       essid: DEEP_ESSID,
     });
+  });
+});
+
+describe('ftp from a box on a deep layer — the banner', () => {
+  const DEEP_ESSID = 'TYRELL-CORP';
+
+  it('names the vsftpd version nmap -sV shows for the deep box from the same shell', async () => {
+    const target = chainLinks(DEEP_ESSID)
+      .map((link) => ({
+        link,
+        deep: resolveDeepScanHosts(DEEP_ESSID, link, buildDirectory({})).hosts.find((entry) =>
+          entry.ports.some((open) => open.service === 'ftp'),
+        ),
+      }))
+      .find((candidate) => candidate.deep !== undefined);
+    if (target?.deep === undefined) throw new Error(`${DEEP_ESSID} has no deep ftp host`);
+    const env = mockCommandEnv({
+      identity: mockIdentity({ publicKeyHex: asPlayerKeyHex(PUBKEY) }),
+      network: mockNetworkView({ isOnline: () => false, interfaces: () => [] }),
+      session: mockSession({
+        id: 'ssh-deep-1',
+        machineId: asMachineId(target.link.machineId),
+        userType: 'root',
+        essid: DEEP_ESSID,
+      }),
+      now: () => asEpochMs(NOW),
+      prompt: async ({ masked }) => (masked ? 'hunter2' : 'alice'),
+      ftp: mockFtpApi({ authenticate: async () => ({ ok: true, userType: 'guest' }) }),
+    });
+
+    const scanned = await scannedFtpVersion(env, target.deep.host.ip);
+    const result = await ftp.execute(env, [target.deep.host.ip], new Map());
+
+    expect(scanned).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(bannerOf(result)).toBe(`220 (vsFTPd ${scanned})`);
   });
 });
 
@@ -1937,6 +2017,28 @@ describe('ftp to the box the shell stands on, at home', () => {
       },
     );
 
+  it('names the vsftpd version its own manifest holds, upgrades included', async () => {
+    const env = ownBoxEnv(
+      {},
+      {
+        fs: mockFsViewFromTree(
+          withFiles(ownBoxTree(), [
+            ['/var/lib/dpkg/status', buildFile(formatDpkgStatus([buildEntry('vsftpd', '3.0.7')]))],
+          ]),
+          { userType: 'user' },
+        ),
+        prompt: async ({ masked }) => (masked ? OWN_BOX.guestPassword : 'guest'),
+        ftp: mockFtpApi({ enter: () => undefined }),
+      },
+    );
+
+    const result = await ftp.execute(env, ['localhost'], new Map());
+
+    // The same manifest read `nmap -sV` makes of the box the shell stands on — answered
+    // here, as the own box always is, with no round trip.
+    expect(bannerOf(result)).toBe('220 (vsFTPd 3.0.7)');
+  });
+
   it('lets anonymous into the own box at guest tier where its config says so', async () => {
     const entered = vi.fn<(session: Session) => void>();
 
@@ -1980,7 +2082,7 @@ describe('ftp to the box the shell stands on, at home', () => {
     expect(result.exitCode).toBe(0);
     expect(result.lines.map((line) => line.content)).toEqual([
       'Connected to localhost.',
-      '220 (vsFTPd 3.0.3)',
+      '220 (vsFTPd)',
       '230 Login successful.',
     ]);
     expect(entered).toHaveBeenCalledWith({
@@ -2064,7 +2166,7 @@ describe('ftp to the box the shell stands on, at home', () => {
     expect(result.exitCode).toBe(1);
     expect(result.lines.map((line) => line.content)).toEqual([
       'Connected to localhost.',
-      '220 (vsFTPd 3.0.3)',
+      '220 (vsFTPd)',
       '530 Login incorrect.',
     ]);
     expect(entered).not.toHaveBeenCalled();
@@ -2162,5 +2264,143 @@ describe('ftp to the box the shell stands on, at home', () => {
       )
       .catch(() => undefined);
     expect(onLog).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The daemon's `220` banner names the vsftpd version a version scan reports for the same
+ * box, so a player who read `vsftpd 3.0.7` in `nmap -sV` is greeted by the server they
+ * scanned. ftp asks the server about the box the way `nmap` does, before the Name prompt;
+ * when that answer does not come, the banner names no version rather than a wrong one.
+ */
+describe('the ftp banner names the version nmap -sV reports', () => {
+  it('on the own network, upgrades included, asked before the Name prompt', async () => {
+    const { ftpHost } = pickHosts();
+    const asked: string[] = [];
+    const resolveSameLan = vi.fn(async () => {
+      asked.push('scan');
+      return { found: true, ports: [UPGRADED_FTP] };
+    });
+    const env = mockCommandEnv({
+      ...ftpEnv({
+        prompt: async ({ masked }) => {
+          asked.push(masked ? 'password' : 'name');
+          return masked ? 'hunter2' : 'alice';
+        },
+      }),
+      scan: mockScanApi({ resolveSameLan }),
+    });
+
+    const scanned = await scannedFtpVersion(env, ftpHost.ip);
+    const result = await ftp.execute(env, [ftpHost.ip], new Map());
+
+    expect(scanned).toBe('3.0.7');
+    expect(bannerOf(result)).toBe('220 (vsFTPd 3.0.7)');
+    expect(resolveSameLan).toHaveBeenLastCalledWith(ESSID, ftpHost.ip, 'skylab-deadbeef');
+    expect(asked.slice(-3)).toEqual(['scan', 'name', 'password']);
+  });
+
+  it.each([
+    ['answers nothing', async () => null],
+    [
+      'fails outright',
+      async () => {
+        throw new Error('server down');
+      },
+    ],
+  ])('names no version, and still logs in, when the server %s', async (_label, resolveSameLan) => {
+    const { ftpHost } = pickHosts();
+    const env = mockCommandEnv({ ...ftpEnv(), scan: mockScanApi({ resolveSameLan }) });
+
+    const result = await ftp.execute(env, [ftpHost.ip], new Map());
+
+    expect(bannerOf(result)).toBe('220 (vsFTPd)');
+    expect(linesOf(result)).toContain('230 Login successful.');
+  });
+
+  it('names no version when the port answers with another service', async () => {
+    const { ftpHost } = pickHosts();
+    const door = readOpenPorts(buildRemoteHostFs(ESSID, ftpHost)).find(
+      (open) => open.service === 'ftp',
+    );
+    if (door === undefined) throw new Error('the ftp host serves no ftp');
+    const env = mockCommandEnv({
+      ...ftpEnv(),
+      scan: mockScanApi({
+        resolveSameLan: async () => ({
+          found: true,
+          ports: [{ port: door.port, service: 'ssh', version: 'OpenSSH 9.2' }],
+        }),
+      }),
+    });
+
+    const result = await ftp.execute(env, [ftpHost.ip], new Map());
+
+    expect(bannerOf(result)).toBe('220 (vsFTPd)');
+  });
+
+  it('at a public address, the version behind the forward', async () => {
+    const env = mockCommandEnv({
+      ...ftpEnv(),
+      scan: mockScanApi({
+        resolvePublic: async () => ({
+          found: true,
+          ports: [
+            { port: 21, service: 'ftp', version: 'vsftpd 3.0.6' },
+            { ...UPGRADED_FTP, port: 2121 },
+          ],
+        }),
+      }),
+      ftp: mockFtpApi({
+        authenticatePublic: async () => ({
+          ok: true,
+          userType: 'guest',
+          machineId: 'workstation-a1b2c3d4',
+          essid: 'THEIR-WIFI',
+        }),
+        enter: () => undefined,
+      }),
+    });
+
+    const scanned = await scannedFtpVersion(env, '87.0.113.7', 2121);
+    const result = await ftp.execute(env, ['87.0.113.7'], new Map([['-p', '2121']]));
+
+    expect(scanned).toBe('3.0.7');
+    // The door knocked on is the forward's, so its version — not the other ftp row's.
+    expect(bannerOf(result)).toBe('220 (vsFTPd 3.0.7)');
+  });
+
+  it("on a fellow occupant's box, the version their own journal holds", async () => {
+    const occupantIp = `${generateHomeLan(ESSID).subnet}.241`;
+    const resolveOccupant = vi.fn(async () => ({ found: true, ports: [UPGRADED_FTP] }));
+    const env = mockCommandEnv({
+      ...ftpEnv(),
+      scan: mockScanApi({
+        resolveOccupants: async () => [
+          {
+            workstation_machine_id: 'alice-rig-cafef00d',
+            localIp: occupantIp as OccupantProjection['localIp'],
+            machineName: 'alice-rig',
+          },
+        ],
+        resolveOccupant,
+      }),
+      ftp: mockFtpApi({
+        authenticateSameLan: async () => ({
+          ok: true,
+          userType: 'guest',
+          machineId: 'alice-rig-cafef00d',
+          essid: ESSID,
+        }),
+        enter: () => undefined,
+      }),
+    });
+
+    const scanned = await scannedFtpVersion(env, occupantIp);
+    const result = await ftp.execute(env, [occupantIp], new Map());
+
+    expect(scanned).toBe('3.0.7');
+    expect(bannerOf(result)).toBe('220 (vsFTPd 3.0.7)');
+    expect(resolveOccupant).toHaveBeenLastCalledWith(ESSID, occupantIp, 'skylab-deadbeef');
   });
 });

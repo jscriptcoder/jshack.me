@@ -428,8 +428,19 @@ describe('hydra against a door with no accounts', () => {
       await hydra.execute(env, ['192.168.4.31', 'redis'], new Map()),
     );
 
-    expect(text).toContain('This service has no logins');
+    expect(text).toContain("This service has no logins — attacking the store's own password");
     expect(text).not.toContain('Enumerating accounts');
+  });
+
+  it('names a device community string as what it attacks, not a store password', async () => {
+    const { env } = hydraEnv({
+      result: { ok: true, port: 161, cracked: [], wordlistFound: true },
+    });
+
+    const { text } = await drain(await hydra.execute(env, ['192.168.4.31', 'snmp'], new Map()));
+
+    expect(text).toContain('This service has no logins — attacking its community string');
+    expect(text).not.toContain('store');
   });
 
   it('says the same when a login was named, instead of pretending to target it', async () => {

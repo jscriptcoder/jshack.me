@@ -206,7 +206,7 @@ const FTP_COMMANDS: readonly { readonly name: string; readonly description: stri
 ];
 
 const helpLines = (): readonly TerminalLine[] => [
-  text('Commands may be abbreviated. Commands are:'),
+  text('Commands are:'),
   text(''),
   ...FTP_COMMANDS.map((command) => text(`  ${command.name.padEnd(8)}${command.description}`)),
 ];

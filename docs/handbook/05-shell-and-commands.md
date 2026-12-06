@@ -163,7 +163,12 @@ the game commands `identity`, `new-game`, `theme`, `effects`, `author`, `xterm`.
 builtins; they are real `/bin` binaries a player can delete.
 
 A second registry, `carriedCommandRegistry`, serves binaries run by path (`/tmp/tool`). The tool is
-identified by the binary's **content**, not its filename, so a renamed copy is still what it was.
+identified by the binary's **content**, not its filename, so a renamed copy is still what it was. A
+bare name the first registry does not hold is looked for along the box's own `PATH`
+(`/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin`) and resolved the same way. Either
+way, a file the tier may not execute is `Permission denied` (126), a file whose content names no game
+tool (a mission's vault program, a text file) is `cannot execute binary file: Exec format error`
+(126), and a path that names no file is `No such file or directory` (127).
 
 `commandRegistry.get('curl')` is the gated wrapper, not the module's `curl` export. Tests assert
 behaviour, never identity, and a test that goes through the registry must first install the binary
