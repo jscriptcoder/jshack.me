@@ -33,6 +33,11 @@
  * page the first one opened. While it waits, the status line says so in place of the
  * key hints, as real lynx's does.
  *
+ * A link can also be followed by its number, the `[n]` the page shows in front of it:
+ * a digit typed outside a field asks for the number on the bottom line, and Enter
+ * follows that link exactly as Enter on a selected one does. Escape takes the question
+ * back without leaving the browser.
+ *
  * The trail of visited pages lives here, beside the selection it restores, and it
  * starts empty every time the browser opens — a reader who quit and came back has
  * begun reading, not resumed it.
@@ -81,6 +86,11 @@ const FIRST_SELECTABLE = 1;
  *  it again. */
 const WAITING_STATUS = 'HTTP request sent; waiting for response.';
 
+/** What the bottom line asks while a link number is being typed — real lynx's words. */
+const followPrompt = (digits: string): string => `Follow link number: ${digits}`;
+
+const isDigit = (key: string): boolean => /^[0-9]$/.test(key);
+
 /** A page the reader has left, and what they had selected when they left it. */
 type Visited = { readonly url: string; readonly selected: number };
 
@@ -105,6 +115,8 @@ export const Lynx = (props: LynxProps) => {
   const [steppedOut, setSteppedOut] = createSignal(false);
   /** Whether a request is out and its answer not yet back. */
   const [waiting, setWaiting] = createSignal(false);
+  /** The link number typed so far, or null while none is being asked for. */
+  const [linkNumber, setLinkNumber] = createSignal<string | null>(null);
 
   // The overlay fills the screen the moment it opens, so it takes the keyboard
   // straight away — a reader should be able to quit without clicking first.
@@ -231,6 +243,38 @@ export const Lynx = (props: LynxProps) => {
     restOn(previous.selected);
   };
 
+  /** Follow the link the page numbers `digits`, or say there is none. */
+  const followNumber = async (digits: string) => {
+    const links = selectables().filter((segment) => segment.kind === 'link');
+    const link = links[Number(digits) - 1];
+    if (link === undefined) {
+      setAlert(`No link number ${Number(digits)} on this page`);
+      return;
+    }
+    await go(link.url);
+  };
+
+  /** A key while a link number is being typed. Every key is the prompt's: one that
+   *  means nothing to it does nothing, rather than moving the page under the question. */
+  const numberKey = (event: KeyboardEvent, digits: string) => {
+    if (isDigit(event.key)) {
+      setLinkNumber(`${digits}${event.key}`);
+      return;
+    }
+    if (event.key === 'Backspace') {
+      setLinkNumber(digits.length > 1 ? digits.slice(0, -1) : null);
+      return;
+    }
+    if (event.key === 'Escape') {
+      setLinkNumber(null);
+      return;
+    }
+    if (event.key === 'Enter') {
+      setLinkNumber(null);
+      void followNumber(digits);
+    }
+  };
+
   /** Change what `field`, the one being edited, holds. */
   const edit = (field: Field, change: (value: string) => string) => {
     setTyped((all) => ({ ...all, [selected()]: change(valueOf(field)) }));
@@ -267,6 +311,18 @@ export const Lynx = (props: LynxProps) => {
     const field = fieldBeingEdited();
     if (field !== null && editKey(event, field)) {
       event.preventDefault();
+      return;
+    }
+    const digits = linkNumber();
+    if (digits !== null) {
+      event.preventDefault();
+      numberKey(event, digits);
+      return;
+    }
+    if (isDigit(event.key)) {
+      event.preventDefault();
+      setAlert(null);
+      setLinkNumber(event.key);
       return;
     }
     if (quits(event)) {
@@ -317,6 +373,7 @@ export const Lynx = (props: LynxProps) => {
       : [
           ...(selectables().length === 0 ? [] : ['↑↓ Select']),
           ...enterDoes(),
+          ...(selectables().some((segment) => segment.kind === 'link') ? ['0-9 Link #'] : []),
           ...(visited().length === 0 ? [] : ['← Back']),
           'q Quit',
         ]
@@ -412,6 +469,9 @@ export const Lynx = (props: LynxProps) => {
       <Switch fallback={<div class="px-2 py-1 text-[var(--theme-text-dim)]">{hint()}</div>}>
         <Match when={waiting()}>
           <div class="px-2 py-1">{WAITING_STATUS}</div>
+        </Match>
+        <Match when={linkNumber()}>
+          {(digits) => <div class="px-2 py-1">{followPrompt(digits())}</div>}
         </Match>
         <Match when={alert()}>
           {(message) => <div class="px-2 py-1 text-[var(--theme-error)]">{message()}</div>}

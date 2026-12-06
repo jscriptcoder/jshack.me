@@ -284,13 +284,14 @@ describe('following a link', () => {
   // answers a search for the keys it kept.
   it('says how to move once there is somewhere to move to, and stays quiet when there is not', () => {
     renderLynx({ content: LINKED_PAGE });
-    expect(screen.getByText('↑↓ Select ⏎ Follow q Quit')).toBeInTheDocument();
+    expect(screen.getByText('↑↓ Select ⏎ Follow 0-9 Link # q Quit')).toBeInTheDocument();
 
     cleanup();
     renderLynx();
 
     expect(screen.getByText('q Quit')).toBeInTheDocument();
     expect(screen.queryByText(/Follow/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Link #/)).not.toBeInTheDocument();
   });
 
   it('does not wander off the page on a key that means nothing here', () => {
@@ -510,11 +511,11 @@ describe('going back', () => {
 
   it('names the way back only once there is somewhere to go back to', async () => {
     renderSite();
-    expect(screen.getByText('↑↓ Select ⏎ Follow q Quit')).toBeInTheDocument();
+    expect(screen.getByText('↑↓ Select ⏎ Follow 0-9 Link # q Quit')).toBeInTheDocument();
 
     await press('Enter');
 
-    expect(screen.getByText('↑↓ Select ⏎ Follow ← Back q Quit')).toBeInTheDocument();
+    expect(screen.getByText('↑↓ Select ⏎ Follow 0-9 Link # ← Back q Quit')).toBeInTheDocument();
   });
 
   it('opens with no history, so a page is never the tail of a session already left', async () => {
@@ -526,6 +527,179 @@ describe('going back', () => {
     await press('ArrowLeft');
 
     expect(onFollow).not.toHaveBeenCalled();
+  });
+});
+
+describe('following a link by its number', () => {
+  it('asks for the number on the bottom line once a digit is typed', async () => {
+    renderSite();
+
+    await press('2');
+
+    expect(screen.getByText('Follow link number: 2')).toBeInTheDocument();
+    expect(screen.queryByText(/q Quit/)).not.toBeInTheDocument();
+  });
+
+  it('adds each digit typed to the number', async () => {
+    renderSite();
+
+    await press('1');
+    await press('2');
+
+    expect(screen.getByText('Follow link number: 12')).toBeInTheDocument();
+  });
+
+  it('follows the link of that number on Enter', async () => {
+    const { onFollow } = renderSite();
+
+    await press('2');
+    await press('Enter');
+
+    expect(onFollow).toHaveBeenCalledWith(STATUS);
+    expect(screen.getByText('All green.')).toBeInTheDocument();
+    expect(screen.queryByText(/Follow link number/)).not.toBeInTheDocument();
+  });
+
+  it('comes back to the link that was selected before the number was typed', async () => {
+    const { onFollow } = renderSite();
+    fireEvent.keyDown(browser(), { key: 'ArrowDown' });
+
+    await press('1');
+    await press('Enter');
+    await press('ArrowLeft');
+
+    expect(onFollow).toHaveBeenLastCalledWith(HOME);
+    expect(selectedLink()?.textContent).toBe('[2]the status');
+  });
+
+  it('closes the prompt on Escape, following nothing and staying in the browser', async () => {
+    const { onFollow, onExit } = renderSite();
+
+    await press('1');
+    await press('Escape');
+
+    expect(onFollow).not.toHaveBeenCalled();
+    expect(onExit).not.toHaveBeenCalled();
+    expect(screen.getByText('↑↓ Select ⏎ Follow 0-9 Link # q Quit')).toBeInTheDocument();
+  });
+
+  it('takes a digit back on Backspace, and closes the prompt with the last one', async () => {
+    const { onFollow } = renderSite();
+    await press('1');
+    await press('2');
+    await press('3');
+
+    await press('Backspace');
+    expect(screen.getByText('Follow link number: 12')).toBeInTheDocument();
+    await press('Backspace');
+    expect(screen.getByText('Follow link number: 1')).toBeInTheDocument();
+
+    await press('Backspace');
+    expect(screen.queryByText(/Follow link number/)).not.toBeInTheDocument();
+    expect(screen.getByText('↑↓ Select ⏎ Follow 0-9 Link # q Quit')).toBeInTheDocument();
+    expect(onFollow).not.toHaveBeenCalled();
+  });
+
+  it('gives the keys back to the browser once the last digit is taken back', async () => {
+    renderSite();
+    await press('1');
+    await press('Backspace');
+
+    await press('ArrowDown');
+
+    expect(selectedLink()?.textContent).toBe('[2]the status');
+  });
+
+  // A function key's name ends in a digit; it is not one.
+  it.each([['F1'], ['F2']])('asks for no number on %s', async (key) => {
+    renderSite();
+
+    await press(key);
+
+    expect(screen.queryByText(/Follow link number/)).not.toBeInTheDocument();
+  });
+
+  it('does nothing with any other key while the number is being typed', async () => {
+    const { onFollow, onExit } = renderSite();
+    await press('1');
+
+    await press('q');
+    await press('ArrowDown');
+    await press('ArrowLeft');
+    await press('x');
+
+    expect(onExit).not.toHaveBeenCalled();
+    expect(onFollow).not.toHaveBeenCalled();
+    expect(selectedLink()?.textContent).toBe('[1]the notes');
+    expect(screen.getByText('Follow link number: 1')).toBeInTheDocument();
+  });
+
+  it.each([['7'], ['0']])(
+    'follows nothing for %s, a number no link has, and says so',
+    async (digit) => {
+      const { onFollow } = renderSite();
+      fireEvent.keyDown(browser(), { key: 'ArrowDown' });
+
+      await press(digit);
+      await press('Enter');
+
+      expect(onFollow).not.toHaveBeenCalled();
+      expect(screen.getByText(`No link number ${digit} on this page`)).toBeInTheDocument();
+      expect(selectedLink()?.textContent).toBe('[2]the status');
+    },
+  );
+
+  it('keeps the page when the link of that number cannot be reached, and says why', async () => {
+    renderSite({ unreachable: [STATUS] });
+
+    await press('2');
+    await press('Enter');
+
+    expect(screen.getByText(`lynx: (7) Failed to connect to ${STATUS}`)).toBeInTheDocument();
+    expect(screen.getByText(HOME)).toBeInTheDocument();
+  });
+
+  it('forgets what the last follow said once a number is asked for', async () => {
+    renderSite({ unreachable: [STATUS] });
+    await press('2');
+    await press('Enter');
+
+    await press('1');
+    await press('Escape');
+
+    expect(screen.queryByText(/Failed to connect/)).not.toBeInTheDocument();
+    expect(screen.getByText('↑↓ Select ⏎ Follow 0-9 Link # q Quit')).toBeInTheDocument();
+  });
+
+  it('sends nothing more while the last request is still waiting for its answer', async () => {
+    const onFollow = vi.fn(() => new Promise<FollowOutcome>(() => undefined));
+    renderLynx({ content: LINKED_PAGE, onFollow });
+
+    await press('1');
+    await press('Enter');
+    await press('2');
+    await press('Enter');
+
+    expect(onFollow).toHaveBeenCalledTimes(1);
+  });
+
+  it('types a digit into the field being edited, and asks for a number once out of it', async () => {
+    const { onFollow } = renderSite({
+      pages: {
+        [HOME]: '<body><form><input name="q"></form><p><a href="/notes.html">notes</a></p></body>',
+        [NOTES]: SITE[NOTES] ?? '',
+      },
+    });
+
+    await press('7');
+    expect(screen.getByRole('textbox')).toHaveTextContent('[7_]');
+    expect(screen.queryByText(/Follow link number/)).not.toBeInTheDocument();
+
+    await press('Escape');
+    await press('1');
+    await press('Enter');
+
+    expect(onFollow).toHaveBeenCalledWith(NOTES);
   });
 });
 

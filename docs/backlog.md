@@ -79,12 +79,6 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   - **Coins have nothing to buy.** The run earned §25,400; the only spend is the §25 fare (see the
     wallet item below).
   - **findit misses hireme for "job"/"jobs".** Only "work", "hire" and "contract" find it.
-  - **lynx link numbers do nothing.** Every link shows `[N]`, but typing the number does not jump
-    to it (Enter then follows the highlighted one). Support it or drop the numbers.
-
-  **Small inconsistencies**
-  - `help`'s description column starts near column 130, pushed out by the long `mail` synopsis;
-    `msfconsole`'s two-line synopsis breaks the alignment.
 
 - **A scheduled guardian.** The guardian's rounds (`scripts/guardian.ts`, run by the
   `/guardian` skill) happen only when the owner invokes them, so players have no day to time an

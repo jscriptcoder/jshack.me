@@ -167,6 +167,24 @@ describe('formatManPage', () => {
 });
 
 describe('man', () => {
+  // `help` cuts a long synopsis down to a reminder; the manual is where the whole
+  // of it lives, every line included.
+  it.each([
+    [
+      'mail',
+      'mail [read <n>] | send <to> <subject> [-A <file>] | reply <n> [-A <file>] | delete <n>... | save <n> [path] | passwd | login | logout',
+    ],
+    [
+      'msfconsole',
+      'msfconsole <host> <port> [path | local:remote]\n       msfconsole --local <command>',
+    ],
+  ])('prints the whole synopsis of %s', async (name, synopsis) => {
+    const result = await man.execute(mockCommandEnv(), [name], NO_FLAGS);
+    if (result.kind !== 'sync') throw new Error('man answers synchronously');
+
+    expect(contentsOf(result.lines)).toContain(`    ${synopsis}`);
+  });
+
   it('renders the manual page for a registered command (man ls)', async () => {
     const result = await man.execute(mockCommandEnv(), ['ls'], NO_FLAGS);
 

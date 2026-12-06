@@ -108,8 +108,10 @@ import {
  *  sender column and save report went 591 B past the ceiling, which rose 800; then the shell's
  *  wording tidy (ftp's banner asking the box's vsftpd version, a PATH search for bare names and
  *  their Exec format error, dig's gateway refusal, sorted nmap ports, msfconsole's --local
- *  asks, the snmp and chmod lines) added 419 B, 404 B past the ceiling, which rose 419. */
-const BUNDLE_CEILING_BYTES = 315_194;
+ *  asks, the snmp and chmod lines) added 419 B, 404 B past the ceiling, which rose 419; then
+ *  lynx following a typed link number and help's cut synopses went 213 B past the ceiling,
+ *  which rose 250. */
+const BUNDLE_CEILING_BYTES = 315_444;
 
 /** About a tenth of that before world content, so a loaded machine's noise cannot fail
  *  the check while a content change that makes boxes ten times dearer still does. */

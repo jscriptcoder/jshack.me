@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { echo } from './echo.js';
 import { formatCommandList, help } from './help.js';
+import { mail } from './mail.js';
+import { msfconsole } from './msfconsole.js';
 import type { Command, TerminalLine } from './types.js';
 import { mockCommandEnv } from '../../test/factories/commandEnv.js';
 
@@ -114,6 +117,63 @@ describe('formatCommandList', () => {
     ]);
   });
 
+  it('shows only the first line of a synopsis written over two', () => {
+    const lines = formatCommandList([
+      buildCommand({
+        name: 'tool',
+        category: 'general',
+        manual: { synopsis: 'tool <host>\n     tool --local <cmd>', description: 'ignored' },
+      }),
+    ]);
+
+    expect(contentsOf(lines)).toContain('   tool <host>  desc for tool');
+    expect(contentsOf(lines).join('\n')).not.toContain('--local');
+  });
+
+  // Forty characters is where a synopsis stops being a reminder and starts being
+  // the manual; the whole of it is one `man` away.
+  it.each([
+    ['shows a synopsis of exactly forty characters whole', 'x'.repeat(40), 'x'.repeat(40)],
+    [
+      'cuts a synopsis of forty-one characters to forty, the last an ellipsis',
+      'y'.repeat(41),
+      `${'y'.repeat(39)}…`,
+    ],
+    ['cuts a long synopsis to the same forty', 'z'.repeat(130), `${'z'.repeat(39)}…`],
+  ])('%s', (_title, synopsis, shown) => {
+    const lines = formatCommandList([
+      buildCommand({
+        name: 'tool',
+        category: 'general',
+        manual: { synopsis, description: 'ignored' },
+      }),
+    ]);
+
+    expect(lines).toEqual([
+      { kind: 'text', content: '' },
+      { kind: 'text', content: ' General' },
+      { kind: 'dim', content: ` ${'─'.repeat(shown.length + 44)}` },
+      { kind: 'text', content: `   ${shown}  desc for tool` },
+      { kind: 'text', content: '' },
+      { kind: 'dim', content: ' Use man <command> for detailed help.' },
+    ]);
+  });
+
+  it('lines descriptions up past the cut synopsis, not past the whole of it', () => {
+    const contents = contentsOf(
+      formatCommandList([
+        buildCommand({
+          name: 'long',
+          category: 'general',
+          manual: { synopsis: 'w'.repeat(130), description: 'ignored' },
+        }),
+        buildCommand({ name: 'ab', category: 'general' }),
+      ]),
+    );
+
+    expect(contents).toContain(`   ab${' '.repeat(38)}  desc for ab`);
+  });
+
   it('ends with the man hint footer', () => {
     const lines = formatCommandList([buildCommand({ name: 'echo', category: 'general' })]);
     const last = lines[lines.length - 1];
@@ -163,6 +223,19 @@ describe('help', () => {
     expect(rowOf('chmod')).toBeGreaterThan(filesystem);
     // Encrypting a file is a thing done TO a file, whatever it protects it from.
     expect(rowOf('gpg')).toBeGreaterThan(filesystem);
+  });
+
+  it("starts every description in one column, mail's and msfconsole's included", async () => {
+    const result = await help.execute(mockCommandEnv(), [], NO_FLAGS);
+    if (result.kind !== 'sync') throw new Error('help answers synchronously');
+    const contents = contentsOf(result.lines);
+
+    expect(contents).toContain(`   mail [read <n>] | send <to> <subject> […  ${mail.description}`);
+    expect(contents).toContain(
+      `   ${'msfconsole <host> <port> [path | local:remote]'.slice(0, 39)}…  ${msfconsole.description}`,
+    );
+    expect(contents).toContain(`   ${'echo [arg...]'.padEnd(40)}  ${echo.description}`);
+    expect(contents.join('\n')).not.toContain('--local <command>');
   });
 
   // Four of the five things a wallet will do are a message to the ledger, so it
