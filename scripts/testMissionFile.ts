@@ -37,7 +37,7 @@ import {
 } from '../src/core/wordlist/defaultWordlist.js';
 import { deserializeTree, type SerializedDirectory } from '../src/core/filesystem/treeCodec.js';
 import type { Directory, FileNode } from '../src/core/filesystem/types.js';
-import { missionShape } from '../src/core/missions/missionShape.js';
+import { missionShape, missionStealth } from '../src/core/missions/missionShape.js';
 import { missionTerms } from '../src/core/missions/missionTerms.js';
 import {
   missionFileContent,
@@ -105,7 +105,8 @@ const RUN = Date.now().toString(36).slice(-6);
  *  is on every player's list. */
 const fileJobNumber = (from: number): number => {
   for (let candidate = from; candidate < from + 60000; candidate += 1) {
-    if (!isMissionNumber(candidate)) continue;
+    // A job that must be done unseen is blown by the logins this check makes.
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     const shape = missionShape(candidate);
     if (missionFileItem(candidate).noun !== 'signed contract') continue;
     if (shape.kind === 'file' && shape.frontBox === null && shape.keyBox.route === 'hydra') {

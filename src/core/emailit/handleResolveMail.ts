@@ -67,6 +67,7 @@ import { generatedLanBox } from '../network/generatedLanBox.js';
 import { materializeApGatewayFs } from '../network/materializeRouterFs.js';
 import { computeApGatewayId } from '../identity/router.js';
 import { canBoot } from '../boot/bootFiles.js';
+import { readUnseen } from '../missions/stealth.js';
 import { requireMissionSecret } from '../missions/missionSecret.js';
 import { listedMessageSchema, mailAttachmentSchema, openedMessageSchema } from './inbox.js';
 
@@ -317,6 +318,7 @@ export const handleResolveMail = async (
       readTargetBox: targetBoxReader(deps),
       readRouter: routerReader(deps),
       readFrontBox: frontBoxReader(deps),
+      readUnseen: (missionNumber) => readUnseen(deps, missionNumber),
     });
     if (answer === null) return MAIL_FAILED;
     if (answer !== 'replied') return refused(answer);

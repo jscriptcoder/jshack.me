@@ -116,6 +116,7 @@ import {
   incidentHoles,
   missionKind,
   missionShape,
+  missionStealth,
   missionTopology,
   patchHole,
   type ChainFinal,
@@ -173,7 +174,18 @@ export type ClientMailStore = {
     readonly handle: string;
     readonly reply: ContractMail;
   }) => StoreReply;
+  /** Close the job numbered `number` as dropped, paying nothing and delivering the reply:
+   *  `dropped` or `no_contract`. */
+  readonly drop: (request: {
+    readonly handle: string;
+    readonly number: number;
+    readonly reply: ContractMail;
+  }) => StoreReply;
 };
+
+/** Whether the machines a job needed rooted read as though nobody was ever in, whether
+ *  somebody was seen, or whether they could not be read. */
+export type UnseenRead = 'unseen' | 'seen' | 'error';
 
 /** The box a tamper, sabotage, backdoor, infiltrate, credential, destroy, wipe, chain, cleanup or
  *  lock-them-out job is about, a chain or two-hop cleanup or lock-them-out job's front box, or a
@@ -196,6 +208,7 @@ const openedSchema = z.discriminatedUnion('outcome', [
 ]);
 
 const completeOutcomeSchema = z.enum(['completed', 'already_done', 'no_contract']);
+const dropOutcomeSchema = z.enum(['dropped', 'no_contract']);
 const replyOutcomeSchema = z.literal('replied');
 
 /** The key's alphabet has no I, L, O or U; no symbol may run on past the last group. */
@@ -294,6 +307,7 @@ const WRONG_KEY = 'That key opens nothing of ours.';
 const NOT_THEM = "That's not who broke in. Wrong, no money.";
 const WRONG_FILE = "That's not the file we asked for.";
 const CLOSED = 'That job is already closed.';
+const SEEN = 'They know someone was in. The deal is off.';
 const NO_CONTRACT = 'We have no contract with you.';
 
 /** The body without the lines it quotes. */
@@ -696,6 +710,7 @@ export const answerClientMail = async ({
   readTargetBox,
   readRouter,
   readFrontBox,
+  readUnseen,
 }: {
   readonly login: {
     readonly handle: string;
@@ -719,6 +734,9 @@ export const answerClientMail = async ({
   /** The front box of the chain job, or the two-hop white-hat job, numbered so, as it stands
    *  now. */
   readonly readFrontBox: (missionNumber: number) => Promise<TargetBoxRead>;
+  /** Whether the logs of every machine the job numbered so needed rooted read as they were
+   *  born. Asked only of a job that must be done unseen, once it would otherwise pay. */
+  readonly readUnseen: (missionNumber: number) => Promise<UnseenRead>;
 }): Promise<ClientMailAnswer | null> => {
   const opened = await store.open(login);
   const read = openedSchema.safeParse(opened.data);
@@ -896,6 +914,23 @@ export const answerClientMail = async ({
     }
     const miss = closeDoorMiss(router.fs, decision.number);
     if (miss !== null) return sendReply(store, login.handle, replyAbout(terms, miss));
+  }
+  // The job is done; on one that had to be done unseen, the client now looks for whoever did
+  // it. One look: anybody's line, a log gone, or a machine down, and the deal is off for good.
+  if (missionStealth(decision.number)) {
+    const unseen = await readUnseen(decision.number);
+    if (unseen === 'error') return null;
+    if (unseen === 'seen') {
+      const dropped = await store.drop({
+        handle: login.handle,
+        number: decision.number,
+        reply: replyAbout(terms, SEEN),
+      });
+      const dropOutcome = dropOutcomeSchema.safeParse(dropped.data);
+      if (dropped.error || !dropOutcome.success) return null;
+      if (dropOutcome.data === 'dropped') return 'replied';
+      return sendReply(store, login.handle, noContractFrom(client));
+    }
   }
   const received = RECEIVED[decision.kind];
   const signOff =

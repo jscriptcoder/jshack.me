@@ -29,6 +29,7 @@ import {
   missionGrade,
   missionKind,
   missionShape,
+  missionStealth,
   missionTopology,
   patchHole,
   recordsStorage,
@@ -80,14 +81,14 @@ const BOARD_ADDRESS = '194.12.34.56';
  *  two are two-hop contracts, the last two single-hop. */
 const FIRST = 100001;
 const SECOND = 100022;
-const THIRD = 70006;
+const THIRD = 70029;
 const FOURTH = 70011;
 
 /** The first tamper contract from 70,000 up drawing `setting` and `action`, on one hop or
  *  on two. */
 const tamperNumber = (setting: RecordSetting, action: RecordAction, twoHop: boolean): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate)) continue;
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     const shape = missionShape(candidate);
     if (
       shape.kind === 'tamper' &&
@@ -108,7 +109,7 @@ const machineOf = (missionNumber: number): string =>
 /** The first sabotage contract from 70,000 up asking for `machine` down, on one hop or on two. */
 const sabotageNumber = (twoHop: boolean, machine = 'CCTV recorder'): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate)) continue;
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind !== 'sabotage' || (shape.frontBox !== null) !== twoHop) continue;
     if (machineOf(candidate) === machine) return candidate;
@@ -122,7 +123,7 @@ const SABOTAGE_TWO_HOP = sabotageNumber(true);
 /** The first file contract from 70,000 up, on one hop or on two. */
 const fileNumber = (twoHop: boolean): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate)) continue;
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind === 'file' && (shape.frontBox !== null) === twoHop) return candidate;
   }
@@ -135,7 +136,7 @@ const FILE_TWO_HOP = fileNumber(true);
 /** The first infiltrate contract from 70,000 up, on one hop or on two. */
 const infiltrateNumber = (twoHop: boolean): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate)) continue;
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind === 'infiltrate' && (shape.frontBox !== null) === twoHop) return candidate;
   }
@@ -278,7 +279,7 @@ const backdoorMachineOf = (missionNumber: number): string =>
 /** The first backdoor contract from 70,000 up on `machine`, on one hop or on two. */
 const backdoorNumber = (twoHop: boolean, machine = 'build server'): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate)) continue;
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind !== 'backdoor' || (shape.frontBox !== null) !== twoHop) continue;
     if (backdoorMachineOf(candidate) === machine) return candidate;
@@ -296,7 +297,7 @@ const credentialMachineOf = (missionNumber: number): string =>
 /** The first credential contract from 70,000 up on `machine`, on one hop or on two. */
 const credentialNumber = (twoHop: boolean, machine = 'backup server'): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate)) continue;
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind !== 'credential' || (shape.frontBox !== null) !== twoHop) continue;
     if (credentialMachineOf(candidate) === machine) return candidate;
@@ -311,7 +312,7 @@ const CREDENTIAL_TWO_HOP = credentialNumber(true);
  *  on two. */
 const destroyNumber = (twoHop: boolean, noun = 'signed contract'): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate)) continue;
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind !== 'destroy' || (shape.frontBox !== null) !== twoHop) continue;
     if (missionFileItem(candidate).noun === noun) return candidate;
@@ -325,7 +326,7 @@ const DESTROY_TWO_HOP = destroyNumber(true);
 /** The first portforward contract from 70,000 up on the machine called `noun`. */
 const portforwardNumber = (noun: string): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate)) continue;
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     if (missionShape(candidate).kind !== 'portforward') continue;
     if (portforwardJob(candidate).machine.noun === noun) return candidate;
   }
@@ -335,7 +336,7 @@ const portforwardNumber = (noun: string): number => {
 /** The first close-the-door contract from 70,000 up on the machine called `noun`. */
 const closeDoorNumber = (noun: string): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate)) continue;
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     if (missionShape(candidate).kind !== 'closedoor') continue;
     if (closeDoorJob(candidate).machine.noun === noun) return candidate;
   }
@@ -695,8 +696,10 @@ describe('reading a board', () => {
     await board(store);
     await board(first.store);
 
-    // A read, then draws: only one candidate ever lands, so every allowed draw is spent.
-    expect(posts).toHaveLength(6);
+    // A read, then seven rounds of draws: only one candidate ever lands, so every allowed round
+    // is spent. Seven, so a board offering single-box work alone still fills about as surely as
+    // it did before some of that work had to be done unseen.
+    expect(posts).toHaveLength(8);
     expect(first.posts).toHaveLength(2);
   });
 
@@ -715,7 +718,7 @@ describe('reading a board', () => {
 
     // Two offers and a job fill the board; two offers alone leave it a slot short.
     expect(holding.posts).toHaveLength(1);
-    expect(short.posts).toHaveLength(6);
+    expect(short.posts).toHaveLength(8);
   });
 
   it('keeps the slot a dropped contract holds empty, drawing nothing for it', async () => {
@@ -978,6 +981,47 @@ describe('accepting an offer', () => {
         `Somewhere on it is the key to ${terms.keyOpens}. It looks like this:`,
         '',
         '  ACCESS-XXXX-XXXX-XXXX',
+        '',
+        'Reply to this address with the key and your wallet address.',
+        'No key, no money. No wallet, no money.',
+        '',
+        `-- ${terms.client.company}`,
+        '',
+      ].join('\n'),
+    );
+  });
+
+  // The condition is said and what it costs, never how the client will know: no log, path or tool.
+  it('tells the contractor of a job that must be done unseen, before how to be paid', async () => {
+    const unseen = (() => {
+      for (let candidate = 70_000; candidate < 3_000_000; candidate++) {
+        if (
+          isMissionNumber(candidate) &&
+          missionKind(candidate) === 'key' &&
+          missionStealth(candidate) &&
+          missionTopology(candidate).frontBoxOctet === null
+        ) {
+          return candidate;
+        }
+      }
+      throw new Error('no single-hop stealth key job');
+    })();
+    const { store, accepts } = boardStore({ offers: [{ number: unseen, ref: 'sss' }] });
+    const terms = keyTermsOf(unseen);
+
+    await accept('offer=sss', store);
+
+    expect(accepts[0]!.briefing.body).toBe(
+      [
+        terms.pitch,
+        '',
+        `The target is ${terms.targetCompany}. Their network is at ${missionAddressForNumber(unseen)}.`,
+        '',
+        `Somewhere on it is the key to ${terms.keyOpens}. It looks like this:`,
+        '',
+        '  ACCESS-XXXX-XXXX-XXXX',
+        '',
+        'Nobody there can know anyone was in. If they find out, the deal is off.',
         '',
         'Reply to this address with the key and your wallet address.',
         'No key, no money. No wallet, no money.',
@@ -1427,7 +1471,7 @@ describe('accepting an offer', () => {
     /** The first wipe contract from 70,000 up drawing `setting`, on one hop or on two. */
     const wipeNumber = (setting: RecordSetting, twoHop: boolean): number => {
       for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-        if (!isMissionNumber(candidate)) continue;
+        if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
         const shape = missionShape(candidate);
         if (shape.kind !== 'wipe' || (shape.frontBox !== null) !== twoHop) continue;
         if (missionSetting(candidate) === setting) return candidate;
@@ -3019,6 +3063,7 @@ describe('accepting an offer', () => {
       for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
         if (
           isMissionNumber(candidate) &&
+          !missionStealth(candidate) &&
           missionKind(candidate) === 'chain' &&
           chainFinal(candidate) === final &&
           wanted(candidate)

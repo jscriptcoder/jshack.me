@@ -46,7 +46,7 @@ import {
   WORDLIST_PATH,
   formatWordlist,
 } from '../src/core/wordlist/defaultWordlist.js';
-import { missionShape } from '../src/core/missions/missionShape.js';
+import { missionShape, missionStealth } from '../src/core/missions/missionShape.js';
 import { missionLeakPath } from '../src/core/missions/missionLeak.js';
 import { missionKey, missionKeyPath } from '../src/core/missions/missionSecret.js';
 import { missionTerms } from '../src/core/missions/missionTerms.js';
@@ -129,7 +129,9 @@ const webNumber = (from: number): number => {
       missionShape(candidate).keyBox.route === 'web' &&
       missionShape(candidate).storage === 'file' &&
       // One hop: the gateway forwards straight onto the key box this check reaches.
-      missionShape(candidate).frontBox === null
+      missionShape(candidate).frontBox === null &&
+      // A job that must be done unseen is blown by the lines this check leaves in the logs.
+      !missionStealth(candidate)
     ) {
       return candidate;
     }

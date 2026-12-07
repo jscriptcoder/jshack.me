@@ -49,6 +49,7 @@ import {
 } from '../src/core/wordlist/defaultWordlist.js';
 import {
   missionShape,
+  missionStealth,
   type MissionRoute,
   type MissionStorage,
 } from '../src/core/missions/missionShape.js';
@@ -128,7 +129,9 @@ const numberWith = (route: MissionRoute, storage: MissionStorage, from: number):
       missionShape(candidate).keyBox.route === route &&
       missionShape(candidate).storage === storage &&
       // One hop: the gateway forwards straight onto the key box this check reaches.
-      missionShape(candidate).frontBox === null
+      missionShape(candidate).frontBox === null &&
+      // A job that must be done unseen is blown by the lines this check leaves in the logs.
+      !missionStealth(candidate)
     ) {
       return candidate;
     }

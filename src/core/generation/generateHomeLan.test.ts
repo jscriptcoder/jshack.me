@@ -718,10 +718,9 @@ describe('generateHomeLan for a contract network', () => {
       (missionNumber) => missionShape(missionNumber).kind === 'backdoor',
     );
     const suffixOf = (missionNumber: number): string => {
-      const machine = missionTerms(missionNumber).kind.replace(
-        /^plant a backdoor on (a|an internal) /,
-        '',
-      );
+      const machine = missionTerms(missionNumber)
+        .kind.replace(/, unseen$/, '')
+        .replace(/^plant a backdoor on (a|an internal) /, '');
       return suffixByMachine[machine] ?? `unknown machine ${machine}`;
     };
 
@@ -799,10 +798,9 @@ describe('generateHomeLan for a contract network', () => {
       (missionNumber) => missionShape(missionNumber).kind === 'credential',
     );
     const suffixOf = (missionNumber: number): string => {
-      const machine = missionTerms(missionNumber).kind.replace(
-        /^steal the root login for (a|an internal) /,
-        '',
-      );
+      const machine = missionTerms(missionNumber)
+        .kind.replace(/, unseen$/, '')
+        .replace(/^steal the root login for (a|an internal) /, '');
       return suffixByMachine[machine] ?? `unknown machine ${machine}`;
     };
 
@@ -850,7 +848,9 @@ describe('generateHomeLan for a contract network', () => {
       (missionNumber) => missionShape(missionNumber).kind === 'portforward',
     );
     const suffixOf = (missionNumber: number): string => {
-      const machine = missionTerms(missionNumber).kind.replace(/^open a way into a /, '');
+      const machine = missionTerms(missionNumber)
+        .kind.replace(/, unseen$/, '')
+        .replace(/^open a way into a /, '');
       return suffixByMachine[machine] ?? `unknown machine ${machine}`;
     };
 

@@ -21,6 +21,7 @@ import {
   keyBoxKind,
   missionKind,
   missionShape,
+  missionStealth,
   patchHole,
   type MissionBox,
   type MissionBoxRef,
@@ -524,6 +525,7 @@ export const showReport = (
     `  Target:   ${terms.targetCompany}, ${hosts.map((suffix) => `${shape.stem}-${suffix}`).join(' / ')}`,
     `  Pay:      ${writeAmount(terms.pay)}`,
     `  Template: ${frontBox === null ? 'single-hop' : 'two-hop'}`,
+    ...(missionStealth(missionNumber) ? ['  Stealth:  yes'] : []),
     ...kindLine(missionNumber, shape.kind),
     // A close-the-door job hands over the router, so its login heads the report beside it.
     ...(shape.kind === 'closedoor'

@@ -30,6 +30,7 @@ import {
   incidentFinal,
   missionGrade,
   missionShape,
+  missionStealth,
   missionTopology,
   recordsStorage,
 } from '../missions/missionShape.js';
@@ -135,8 +136,10 @@ const dropOutcomeSchema = z.enum(['dropped', 'no_contract']);
 const BOARD_SLOTS = 3;
 
 /** How many rounds of fresh draws a short board is offered. Collisions are rare enough that
- *  running out leaves a board briefly short, never broken. */
-const MAX_DRAWS = 5;
+ *  running out leaves a board briefly short, never broken. Seven, because an unknown
+ *  contractor's board keeps only single-box work that need not be done unseen, about 54% of
+ *  draws: 21 draws leave it short about once in 40,000 reads (measured over 20,000 boards). */
+const MAX_DRAWS = 7;
 
 const BUSY = 'Finish or drop your current contract first';
 const GONE = 'That offer is no longer available.';
@@ -461,6 +464,20 @@ const jobLines = (
     ...(inside ? insideLines('The key is') : []),
     'Reply to this address with the key and your wallet address.',
     'No key, no money. No wallet, no money.',
+  ];
+};
+
+/** What a job's terms ask beyond its work, said before the last two lines every job ends with,
+ *  how to write back and what no proof costs. The condition is said, and what breaking it costs,
+ *  never how the client will know. */
+const withConditions = (missionNumber: number, lines: readonly string[]): readonly string[] => {
+  if (!missionStealth(missionNumber)) return lines;
+  const howPaid = lines.slice(-2);
+  return [
+    ...lines.slice(0, -2),
+    'Nobody there can know anyone was in. If they find out, the deal is off.',
+    '',
+    ...howPaid,
   ];
 };
 
@@ -854,7 +871,7 @@ const briefingOf = (
       '',
       `The target is ${terms.targetCompany}. Their network is at ${missionAddressForNumber(missionNumber)}.`,
       '',
-      ...jobLines(missionNumber, terms, inside),
+      ...withConditions(missionNumber, jobLines(missionNumber, terms, inside)),
       '',
       `-- ${terms.client.company}`,
       '',

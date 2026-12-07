@@ -952,6 +952,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           logFailure('mail client reply', error);
           return { data: data as unknown, error };
         },
+        // A job seen being done unseen closes as a drop would, the reply landing with it.
+        drop: async ({ handle, number, reply }) => {
+          const { data, error } = await supabase.rpc('hireme_drop', {
+            drop_handle: handle,
+            drop_number: number,
+            mail_sender: reply.sender,
+            mail_subject: reply.subject,
+            mail_body: reply.body,
+          });
+          logFailure('mail client drop', error);
+          return { data: data as unknown, error };
+        },
       },
       // Read here, at the boundary; the handler refuses a client mail without it.
       missionSecret: process.env.MISSION_KEY_SECRET,

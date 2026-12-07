@@ -8,9 +8,10 @@ import { md5 } from '../generation/md5.js';
 import type { OwnerPatchRow } from '../network/materializeWorkstationFs.js';
 import type { ClientMailStore } from '../missions/clientMail.js';
 import { missionTerms } from '../missions/missionTerms.js';
-import { missionKind, missionShape } from '../missions/missionShape.js';
+import { missionKind, missionShape, missionStealth } from '../missions/missionShape.js';
+import { missionKey } from '../missions/missionSecret.js';
 import { missionFileContent } from '../missions/missionFileItem.js';
-import { missionEssid } from '../missions/missionNetwork.js';
+import { isMissionNumber, missionEssid } from '../missions/missionNetwork.js';
 import { missionFilesForBox } from '../missions/missionLeak.js';
 import { portforwardJob } from '../missions/portforwardJob.js';
 import { buildApGatewayBaseFs } from '../generation/routerFs.js';
@@ -98,6 +99,7 @@ const makeDeps = (
     })),
     complete: vi.fn<ClientMailStore['complete']>(async () => ({ data: 'completed', error: null })),
     reply: vi.fn<ClientMailStore['reply']>(async () => ({ data: 'replied', error: null })),
+    drop: vi.fn<ClientMailStore['drop']>(async () => ({ data: 'dropped', error: null })),
   };
   const findNetworkByPublicIp = vi.fn(async (publicIp: string) => ({
     data:
@@ -1239,5 +1241,84 @@ describe('emailit.io is told what is wanted', () => {
 
     expect((await handleResolveMail(unnamed, deps)).status).toBe(400);
     expect(openInbox).not.toHaveBeenCalled();
+  });
+});
+
+describe('a mail on a job that must be done unseen', () => {
+  const STEALTH_JOB = (() => {
+    for (let candidate = 70_000; candidate < 3_000_000; candidate++) {
+      if (
+        isMissionNumber(candidate) &&
+        missionKind(candidate) === 'key' &&
+        missionStealth(candidate) &&
+        missionShape(candidate).frontBox === null
+      ) {
+        return candidate;
+      }
+    }
+    throw new Error('no single-hop stealth key job');
+  })();
+  const client = missionTerms(STEALTH_JOB).client;
+  const essid = missionEssid(STEALTH_JOB);
+  const lan = generateHomeLan(essid);
+  const keyBoxHost = lan.hosts.find(
+    (host) => host.ip === `${lan.subnet}.${missionShape(STEALTH_JOB).keyBox.octet}`,
+  )!;
+  const KEY_BOX_ID = resolveLanHostIdentity(keyBoxHost, essid).machineId;
+
+  /** The handler's deps with the key box's journal holding `authLog` as its auth.log, if any. */
+  const depsWith = (authLog: string | null) =>
+    makeDeps({
+      clientOpened: { outcome: 'opened', jobs: [{ number: STEALTH_JOB, state: 'accepted' }] },
+      findPatches: async ({ machine_id }) => ({
+        data:
+          machine_id === KEY_BOX_ID && authLog !== null
+            ? [
+                {
+                  path: '/var/log/auth.log',
+                  content: authLog,
+                  owner: 'root',
+                  permissions: null,
+                  node_type: 'file',
+                  updated_at: '2026-12-07T17:02:11.000Z',
+                  writer_key: `ap:${essid}`,
+                },
+              ]
+            : [],
+        error: null,
+      }),
+    });
+  const proofRequest = () =>
+    inboxRequest({
+      op: 'send',
+      to: client.handle,
+      subject: 'the job',
+      body: `${missionKey(STEALTH_JOB, 'handler-test-secret')}\n`,
+    });
+
+  it('drops the job when a line was left on the box', async () => {
+    const { deps, clientMail } = depsWith(
+      'Dec  7 17:02:11 box sshd[1]: Accepted password for root from 195.1.2.3 port 5 ssh2\n',
+    );
+
+    expect(await handleResolveMail(proofRequest(), deps)).toEqual({
+      status: 200,
+      body: { ok: true },
+    });
+    expect(clientMail.complete).not.toHaveBeenCalled();
+    expect(clientMail.drop).toHaveBeenCalledWith(
+      expect.objectContaining({ handle: 'neo', number: STEALTH_JOB }),
+    );
+  });
+
+  it('completes the job when the logs were emptied after', async () => {
+    const { deps, clientMail } = depsWith('');
+
+    await handleResolveMail(proofRequest(), deps);
+
+    expect(clientMail.drop).not.toHaveBeenCalled();
+    expect(clientMail.complete).toHaveBeenCalledWith(
+      expect.objectContaining({ number: STEALTH_JOB, pay: missionTerms(STEALTH_JOB).pay }),
+    );
   });
 });

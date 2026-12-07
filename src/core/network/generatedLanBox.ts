@@ -27,6 +27,8 @@ export type GeneratedLanBox =
       readonly host: LanHost;
       readonly machineId: string;
       readonly fs: Directory;
+      /** The box as it was born: its base with any server-laid files, before the journal. */
+      readonly born: Directory;
     }
   | { readonly kind: 'absent' }
   | { readonly kind: 'error'; readonly cause: 'patches' | 'mission_files' };
@@ -49,5 +51,5 @@ export const generatedLanBox = async (
   const fs = materializeMachineFs(laidFs, patches.data);
   // A bricked box cannot come up, so the forward reaches a dead host — whatever its
   // document root still holds.
-  return canBoot(fs).ok ? { kind: 'up', host, machineId, fs } : { kind: 'absent' };
+  return canBoot(fs).ok ? { kind: 'up', host, machineId, fs, born: laidFs } : { kind: 'absent' };
 };

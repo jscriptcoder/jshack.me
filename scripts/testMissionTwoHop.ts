@@ -53,6 +53,7 @@ import {
 } from '../src/core/wordlist/defaultWordlist.js';
 import {
   missionShape,
+  missionStealth,
   missionTopology,
   type MissionBoxRef,
   type MissionRoute,
@@ -132,7 +133,14 @@ const ROUTES: readonly MissionRoute[] = ['hydra', 'msfconsole', 'web', 'ftp', 'm
 const numbersByRoute = (from: number): ReadonlyMap<MissionRoute, number> => {
   const found = new Map<MissionRoute, number>();
   for (let candidate = from; candidate < from + 60000 && found.size < ROUTES.length; candidate++) {
-    if (!isMissionNumber(candidate) || missionTopology(candidate).frontBoxOctet === null) continue;
+    // A job that must be done unseen is blown by the logins this check makes.
+    if (
+      !isMissionNumber(candidate) ||
+      missionStealth(candidate) ||
+      missionTopology(candidate).frontBoxOctet === null
+    ) {
+      continue;
+    }
     const { kind, keyBox, frontBox, storage } = missionShape(candidate);
     if (kind !== 'key' || frontBox?.route !== 'web' || storage !== 'file') continue;
     if (keyBox.route === null || found.has(keyBox.route)) continue;

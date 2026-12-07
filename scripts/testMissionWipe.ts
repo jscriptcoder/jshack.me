@@ -54,6 +54,7 @@ import {
 } from '../src/core/wordlist/defaultWordlist.js';
 import {
   missionShape,
+  missionStealth,
   type MissionShape,
   type MissionStorage,
 } from '../src/core/missions/missionShape.js';
@@ -132,7 +133,8 @@ const wipeNumbers = (
 ): readonly number[] => {
   const found: number[] = [];
   for (let candidate = from; candidate < from + 80000 && found.length < count; candidate += 1) {
-    if (!isMissionNumber(candidate)) continue;
+    // A job that must be done unseen is blown by the logins this check makes.
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     if (missionSetting(candidate) !== setting) continue;
     const shape = missionShape(candidate);
     if (shape.kind === 'wipe' && wanted(shape)) found.push(candidate);
