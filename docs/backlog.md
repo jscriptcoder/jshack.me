@@ -79,6 +79,17 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   (v0.488.0–v0.494.0, PRs #811–#817; see `project-status.md`). Coins having nothing to buy stays
   with the wallet follow-ups below, for the buyit.io grill.
 
+- **Missions stealth-and-deadlines close-out findings (2026-12-08, v0.501.0) — open, not yet
+  decided.** The browser run over both terms turned up two small things, neither caused by them:
+  - **A `>` onto an existing file changes its mode.** On a contract box `auth.log` lists as
+    `-rwxr--r--` (an executable log, itself odd); after `echo > /var/log/auth.log` as root it
+    lists as `-rw-------`. Bash keeps a file's mode when it truncates it. The client's log test
+    reads contents only, so the emptied log still passes.
+  - **The terminal's clock reads local time; a deadline reads UTC.** The header showed 00:11 while
+    the board said `Due 01:10 UTC · 1h 59m left`, and a mail's `Date:` carries `+0100`. The time
+    left ties them, so nothing is wrong, but a player reading the clock alone sees one hour, not
+    two.
+
 - **Missions-recognition close-out findings (2026-12-07, v0.499.0) — open, not yet decided.** The
   browser run over standing and the roll turned up two small things, neither caused by them:
   - **The roll reads `* 1.` in lynx.** `/contractors` is a `<ul>` whose lines carry their own
@@ -181,7 +192,7 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     leaking the database password instead of root's word, both set aside when the database was made
     reachable from outside.
   - **More templates**: deep chains and switches (an inner gateway, a second layer), the library
-    route (one library pinned to a critical release), a job that cares about stealth, deadlines.
+    route (one library pinned to a critical release).
     Each carries its own pay range above exfiltrate's 500–2,000 JSC, as two hops' 2,000–4,000 does.
   - **Two-hop twists**, set aside in the two-hop grill (2026-11-09): a gpg contract's passphrase
     kept on a third box behind the key box (a twist on a third of contracts, not a template of its
@@ -190,13 +201,14 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   - **Tamper twists**, set aside in the tamper grill (2026-11-11): **adding a record**, which
     needs an `INSERT` or a file-only add; **two copies**, the record also in a nightly CSV export
     or a `.bak`, with the client checking both; **stealth**, a `changes.log` or `audit_log` table
-    the client also wants clean (a job that cares about stealth, above); **a white-hat fix**,
+    the client also wants clean (the unseen term reads only `/var/log`; below); **a white-hat fix**,
     restoring a corrupted value (legacy's `db_fix`); and **direct clients** per setting, and more
     settings. (Wiping a table, set aside in the sabotage grill, shipped as wipe jobs at v0.473.0.)
   - **Backdoor twists**, set aside in the backdoor grill (2026-11-16): **a client that connects
     from outside**, which needs a breakable gateway and a forward the contractor adds (both exist
-    since the portforward jobs, v0.467.0, so this is now a backdoor and a forward in one job); **a listener that must survive** a later check (deadlines,
-    above); and **a hidden listener** that must not show in `ps` or a log (stealth, above). The
+    since the portforward jobs, v0.467.0, so this is now a backdoor and a forward in one job); **a listener that must survive** a later check (set aside
+    by deadlines, below); and **a hidden listener** that must not show in `ps` or a log (set aside
+    by stealth, below). The
     white-hat mirror, an implant to find and kill that someone else left (legacy's `malware`),
     shipped as cleanup jobs (v0.479.0).
   - **Infiltrate twists**, set aside in the infiltrate grill (2026-11-16): **a planted file that
@@ -242,9 +254,18 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     job its board offers, shows on the board, and puts it on hireme.io's public `/contractors`
     roll (`missions-architecture.md`, "Recognition"; `project-status.md`, item 66). Left out on
     purpose: **a standing per hat**, black and white, waiting for a second, darknet operator;
-    **what a stealth or deadline failure costs**, for their own grills; **the grade of each later
+    **what a stealth or deadline failure costs**, since settled: it counts as a drop; **the grade of each later
     template**, set in its own grill; **an opt-out** from the roll and **a page per handle**; and
     **mail when a rank changes**, since the player finds out by playing.
+  - **Stealth and deadlines — SHIPPED (v0.500.0–v0.501.0, 2026-12-07).** About a quarter of
+    black-hat jobs must be done unseen (`/var/log` on every box in scope as born) and about a
+    quarter of all jobs in time (2 hours, 4 on two hops); each pays half again and is a grade
+    harder, and a failure counts as a drop (`missions-architecture.md`, "Stealth and deadlines";
+    `project-status.md`, item 67). Set aside: **a box born with a live log of its own**, so the
+    contractor must cut only their own lines; **a hidden listener** that must not show in `ps`;
+    **the tamper job's `audit_log` table**; **the gateway's logs**; **white-hat stealth**; **a
+    listener that must survive a later check** (pay after a delay); **a late fee** instead of the
+    job lost; **an extension**.
   - **Places posting vacancies** that say how they run (the old `hireit.io` idea), and a second,
     darknet operator.
   - **Look-alike offers.** An offer's line shows only client, kind, pay and pitch, so two jobs read

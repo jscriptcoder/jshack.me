@@ -455,6 +455,24 @@ hours, then read the board. Name each offer's grade offline with `missionGrade(n
 (`core/missions/missionShape.ts`). A grade 3 job is about one draw in nine, so a trusted board
 can take several turnovers to show one.
 
+**Then: an unseen or timed job** (verified 2026-12-08, v0.501.0). Pick the numbers offline with
+`missionStealth(n)` and `missionDeadlineHours(n)` (`core/missions/missionShape.ts`) beside
+`missionShape(n)`; a grade 3 two-hop unseen job needs a trusted board, so stage the standing as
+above. Offer a number on the board with the service role (`insert into hireme_missions (number,
+handle, state, ref) values (<n>, '<h>', 'offered', '<ref>')`), then `curl -d "offer=<ref>"
+http://<board>/accept`: the briefing then carries the terms, as an operator `accept` does not.
+
+| To show | Do | Trap |
+| --- | --- | --- |
+| An unseen job blown | Log in as usual and mail the key | The login's own `auth.log` line is the trace; nothing else is needed |
+| An unseen job clean | As root, `echo > /var/log/auth.log` on the inside box, `exit`, then the same on the front box, `exit`, then mail | `ls -la /var/log` first: every other log is born empty. The emptied file then lists `-rw-------` where it read `-rwxr--r--`; the client reads contents only, so it still pays |
+| A deadline in time | `lynx http://<board>/` shows `Due HH:MM UTC · 1h 59m left` | The terminal's clock is local time, the deadline UTC |
+| A deadline missed | `update hireme_missions set accepted_at = accepted_at - interval '121 minutes', due_at = due_at - interval '121 minutes' where number = <n>`, then read the board | The read closes it: the contract is gone and one "Too late. The deal is off." is in `mail` |
+
+A handle an earlier run signed up is still taken locally (`signup` answers `That handle is taken`,
+and an `apply` to it mails that OLD box), so check `select handle from email_accounts where handle
+like '<h>%'` and pick a fresh one first.
+
 **Clean up.** `hireme.ts drop <handle>` only ABANDONS the contract — the network stays reachable
 for good by design. True removal is a service-role `delete()` of the `hireme_missions` row (plus
 the mailbox and the key box / gateway `patches` rows a run leaves), the way the wire-check's

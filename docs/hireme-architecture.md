@@ -111,8 +111,8 @@ server** answers at every board's address.
 - **The board is answered at `/`** for a GET, any query ignored, from a function: the handle
   holding the address asked (`payload.target`), then the board page: title
   `hireme.io - contractor board`, "Welcome back, neo.", the handle escaped, then the standing line
-  (`Standing: known · 5 contracts completed`, since v0.498.0), the current contract and the
-  offers (since v0.439.0; [`missions-architecture.md`](./missions-architecture.md)
+  (`Standing: known · 5 contracts completed`, since v0.498.0), the current contract (with its
+  due time on a job that has one, since v0.501.0) and the offers (since v0.439.0; [`missions-architecture.md`](./missions-architecture.md)
   §5, where `POST /accept` and `POST /drop` are answered too). A root's `index.html` never
   replaces a board. Another path is a file from the box's empty web root, so a 404; any other POST
   is the usual 405. No handle on the second read is `host_unreachable`; a failed read is a 500

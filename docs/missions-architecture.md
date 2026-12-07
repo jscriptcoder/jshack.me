@@ -41,7 +41,8 @@ a hole patched ("Patch-it jobs", v0.482.0, PR #804, 2026-11-24), and the fifth, 
 record put back ("Restore-the-record jobs", v0.483.0, PR #805, 2026-11-25), and the sixth,
 an intruder named ("Forensics jobs", v0.484.0, PR #806, 2026-11-26), and the seventh, an intruder
 shut out and their damage undone ("Incident-response jobs", v0.485.0–v0.486.0, PRs #807–#808,
-2026-12-02).
+2026-12-02), and two terms a client can set, a job done unseen or done in time ("Stealth and
+deadlines", v0.500.0–v0.501.0, PRs #823–#824, 2026-12-07).
 It sits
 on top of the contractor boards
 ([`hireme-architecture.md`](./hireme-architecture.md)), emailit.io
@@ -445,7 +446,9 @@ with a pointer to it.
 **`hireme_missions`** (`20261101000000_hireme_missions.sql`, `20261102000000_hireme_contracts.sql`):
 `number` (primary key, CHECKed to a mission number), `handle` (references `email_accounts`),
 `state`, `ref` (an offer's random name, unique per handle; the operator's rows have none),
-`posted_at`, `accepted_at`, `closed_at`. A partial unique index on `handle` where the state is
+`posted_at`, `accepted_at`, `closed_at`, and on a job with a deadline `due_at` and the late
+mail's `late_sender`, `late_subject` and `late_body` (`20261210000000_hireme_deadlines.sql`).
+A partial unique index on `handle` where the state is
 `accepted` keeps one active job per handle. RLS on with no policies, so only the service role
 that `api/` uses reads it.
 
@@ -455,7 +458,7 @@ that `api/` uses reads it.
 | `burned`    | an offer the 24-hour turnover replaced | never         |
 | `accepted`  | `POST /accept`                         | yes           |
 | `completed` | the right key mailed by the contractor | yes, for good |
-| `abandoned` | `POST /drop`                           | yes, for good |
+| `abandoned` | `POST /drop`, a blown or late job      | yes, for good |
 
 **An address is reachable if and only if its number was ever accepted.** Completion is recorded
 by state alone; which wallet a job paid is kept only in the mint's own ledger row.
@@ -463,7 +466,7 @@ by state alone; which wallet a job paid is kept only in the mint's own ledger ro
 Every write is a store function, STRICT, `EXECUTE` for `service_role` alone, under a lock on the
 handle's `email_accounts` row, answering one word, as `hireme_apply` does: `hireme_post_offers`,
 `hireme_accept`, `hireme_drop`, `hireme_proof_open`, `hireme_complete` and `hireme_client_reply`
-(`20261103000000_hireme_completion.sql`). Numbers and refs are drawn by the caller with
+(`20261103000000_hireme_completion.sql`), and `hireme_close_overdue`, which the first four call. Numbers and refs are drawn by the caller with
 `node:crypto`'s `randomInt`, as board addresses are.
 
 ## 5. The board: offers, accept, drop
@@ -533,12 +536,12 @@ A finished job earns its contractor standing, and the standing decides what the 
   at 8 and up.
 - **A job has a grade**, a pure function of its number like its kind and pay (`missionGrade`,
   `core/missions/missionShape.ts`): **1** a single box, **2** any other two-hop job, **3** a
-  chain or incident-response job. Over random numbers grade 1 is about 63%, grade 2 about 26%,
-  grade 3 about 11%.
+  chain or incident-response job, and one more for each term the client sets (done unseen,
+  done in time; "Stealth and deadlines"), up to 3. Over random numbers grade 1 is about 40%.
 - **The rank decides which jobs a board offers, never their terms.** `drawCandidates` skips a
   candidate above the rank's grade (1 for unknown, 2 for known, 3 for trusted) as it skips a
-  repeated target, so a draw is spent and the round goes on. An unknown board keeps about five
-  draws in eight and still fills three slots within `MAX_DRAWS` rounds but about once in 10,000
+  repeated target, so a draw is spent and the round goes on. An unknown board keeps about two
+  draws in five and still fills three slots within `MAX_DRAWS` rounds but about once in 44,000
   reads, and then fills on the next. Offers already posted stay when the rank moves either way;
   only the next top-up follows it. The operator's `hireme.ts post` stays ungated, a staging tool.
 - **The store counts**: `hireme_post_offers` answers `completed` and `dropped` beside the offers,
@@ -561,6 +564,48 @@ A finished job earns its contractor standing, and the standing decides what the 
   hireme's `access.log`. There is no opt-out and no page per handle: a famous contractor is a
   known mailbox to crack, and behind it a board worth taking over.
 
+## Stealth and deadlines
+
+Two terms a client can set on a job, beside its work (v0.500.0–v0.501.0, PRs #823–#824,
+2026-12-07): it must be done **unseen**, or done **in time**. Each is a pure function of the job's
+number on its own PRNG stream, so it is part of the job's terms the way its kind and pay are, and a
+job can carry both.
+
+- **Unseen** (`missionStealth`, `core/missions/missionShape.ts`): about a quarter of black-hat
+  jobs, never one whose work is itself an attack the target sees (sabotage, or a chain that ends
+  in one), and never white-hat work. The briefing adds "Nobody there can know anyone was in. If
+  they find out, the deal is off." When the work checks out, the client's door reads `/var/log` on
+  every machine the job needed rooted (the router on a portforward job, otherwise the target and,
+  on two hops, the front box) against that machine as it was born (`logsAsBorn`,
+  `core/missions/stealth.ts`): the same files, each holding what it held. Anything else, a line,
+  a missing or extra log, a machine that no longer boots, closes the job as dropped through
+  `hireme_drop` with "They know someone was in. The deal is off.", and nothing is paid. Logs are
+  read only after the work checks out, so a miss leaves the job open. The way through is to empty
+  what the logins wrote, as root, on each box: `echo > /var/log/auth.log` on the inside box, then
+  again on the front box after leaving it.
+- **In time** (`missionDeadlineHours`): about a quarter of all jobs, black-hat and white-hat,
+  independent of the first draw: **2 hours** on a single-box job, **4** on a two-hop one.
+  Accepting stores `due_at`, the server's clock plus the hours, counted once so the briefing names
+  the very moment the store holds: "You have until 23:12 UTC on 7 December. After that, the deal
+  is off." The board's current contract shows `Due 23:12 UTC · 1h 59m left`, the minutes floored
+  and never below 0 (`core/hireme/dueTime.ts`). The deadline is stored, never scheduled: a job
+  still held past it is closed by `hireme_close_overdue(handle)`
+  (`20261210000000_hireme_deadlines.sql`), which the next board read, accept, drop or proof mail
+  calls first under the handle's lock. It turns the row `abandoned` with `closed_at = due_at`, so
+  it counts as a drop and holds its slot a day from the deadline, and lands the client's "Too
+  late. The deal is off." under `Contract: <target>` in the same transaction, once. The late mail
+  is composed by the server at accept (`lateMailOf`) and stored on the row, since the store cannot
+  word a client's reply. A proof mail that finds its job closed late gets that word alone.
+- **Terms**: the kind gains `, unseen` and then `, within N hours`; each condition pays half the
+  base again, rounded up to the 50 (`ceil(pay × (1 + n/2) / 50) × 50`, so both pay double); each
+  is a grade harder, up to 3. `hireme.ts show` prints `Stealth:  yes` and `Deadline: 2 hours`.
+- **The board fills** within `MAX_DRAWS` = 11 rounds: an unknown contractor's board keeps only
+  single-box jobs with neither condition, about 40% of draws, and is short about once in 44,000
+  reads (measured over 400,000 boards).
+- **Nothing warns** that a login leaves a line, which logs the client reads, or that the clock
+  runs on a held job: the player finds out by playing. The terminal's clock reads local time and
+  the deadline UTC; the time left on the board is what ties them.
+
 ## 6. The briefing and the client's door
 
 - **A client writes from a reserved emailit.io handle of its own** (`copper-ops`,
@@ -570,7 +615,8 @@ A finished job earns its contractor standing, and the standing decides what the 
   pitch, the target company, the mission address, what the key opens, the key's form, that the
   reply goes to this address with the key and a wallet address, and "No key, no money. No wallet,
   no money." A two-hop briefing adds that the key is on a machine inside their network, not on
-  the edge. Never the way in, the path or the key's file.
+  the edge. A job with terms says each before the last two lines (unseen, then the deadline).
+  Never the way in, the path or the key's file.
 - **A client has no inbox.** `handleResolveMail` hands a send to a client handle to the client's
   door (`answerClientMail`, `core/missions/clientMail.ts`) instead of to `email_send`. The mail is
   read when it is sent, answered with system mail in the sender's inbox, and kept nowhere. The send
@@ -584,8 +630,10 @@ A finished job earns its contractor standing, and the standing decides what the 
 
   | The mail                                                        | The reply (subject `Contract: <target>`)                                             | What changes              |
   | --------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------- |
+  | Any mail once the accepted job's time has run out               | "Too late. The deal is off." (landed as the job closed)                              | abandoned at its deadline |
   | No accepted job with this client, and not a completed job's key | "We have no contract with you." (subject `No contract`)                              | nothing                   |
   | An accepted job, no key                                         | "No key, no money. Send the key."                                                    | nothing                   |
+  | An unseen job's key, the logs not as born                       | "They know someone was in. The deal is off."                                         | abandoned, nothing minted |
   | The accepted job's key, with a wallet                           | "Key received. §1,350 sent to jsc…. Pleasure doing business."                        | completed, the pay minted |
   | The accepted job's key, no wallet                               | "Key received. You sent no wallet, so there is nothing to pay. No wallet, no money." | completed, nothing minted |
   | A completed job's key                                           | "That job is already closed."                                                        | nothing                   |
@@ -1675,8 +1723,8 @@ only one of them is `critical`.
   When that release gets a hole of its own, its fix takes one or two days to ship, and until then
   apt moves no older release either: it says no fix is out yet and how many days are left. Over
   the year from game day 134 each of the four hole packages is held up on 58 to 71 days, never
-  more than two in a row. A job has no deadline, so the wait costs nothing, and a hand edit of the
-  manifest pays meanwhile. Kept on purpose: letting apt move onto a holed release would change
+  more than two in a row. A job with no deadline loses nothing by the wait, and a hand edit of the
+  manifest pays meanwhile, the way through on one that must be done in time. Kept on purpose: letting apt move onto a holed release would change
   patching on every machine in the game.
 
 - `hireme.ts show` prints `Kind: patch, <machine>, <package> <version>`, each box's
@@ -2055,7 +2103,10 @@ against a ceiling of 313,375 B.
   lowering the rank); `testContractorsRoll.ts` (7: the roll's order, a standing-0 handle left
   off, twenty at most, a planted file ignored, a form refused, the front page's link, the log);
   `testMissionPay.ts` (15: every reply, the race paying once, the hole, the send
-  limit); `testMissionContracts.ts` (11: the root view, through real accepts, a drop and a
+  limit); `testMissionStealth.ts` (8: a login left in the logs drops the job, emptied logs pay,
+  an emptied log stays emptied, a destroy job's logs unread while the file stands);
+  `testMissionDeadline.ts` (10: the due time held and briefed, a read past it closing the job
+  once, the slot held a day, a late key and a late drop, a key in time paid, two reads at once); `testMissionContracts.ts` (11: the root view, through real accepts, a drop and a
   completion); one per leak route, each from the scan to the payout and each way a route closes:
   `testMissionLeak.ts` (16), `testMissionFtp.ts` (27), `testMissionMysql.ts` (28),
   `testMissionSnmp.ts` (35); `testMissionDecoys.ts` (15: every decoy kind worked to its empty
@@ -2368,7 +2419,7 @@ database login the briefing hands over); `testMissionLockout.ts` (20: a job acce
 
 Deferred, in `backlog.md` under "missions — deferred": believable filler behind real doors and
 decoys alike; further templates (deep chains, switches, the gpg passphrase on a third box, the
-library route, stealth, deadlines, a harder leak); a lead to the key box on the front box, as a
+library route, a harder leak); a lead to the key box on the front box, as a
 seventh inside route; a second, darknet operator; and for tamper
 jobs, adding a record, a second copy the client also checks, an audit log to keep clean, a
 white-hat fix, and clients and settings of their own. Set aside by the black-hat kinds: a hidden

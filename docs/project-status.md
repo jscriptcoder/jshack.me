@@ -2089,6 +2089,40 @@ agreed order:
     plan is retired.
     **Pick up here (2026-12-07):** the owner's choice from `backlog.md`; the next missions
     follow-ups by the grill's order are stealth and deadlines.
+67. ✅ **Missions stealth and deadlines (v0.500.0–v0.501.0, PRs #823–#824, merged 2026-12-07).**
+    The next two missions follow-ups, grilled together into one plan: two terms a client can set
+    on a job. As built ([`missions-architecture.md`](./missions-architecture.md), "Stealth and
+    deadlines"):
+    - **Unseen** (`missionStealth`): about a quarter of black-hat jobs, never a takedown. Once the
+      work checks out, the client's door reads `/var/log` on every box the job needed rooted
+      against that box as born (`logsAsBorn`, `core/missions/stealth.ts`); anything else drops
+      the job through `hireme_drop` with "They know someone was in. The deal is off." No
+      migration.
+    - **In time** (`missionDeadlineHours`): about a quarter of all jobs, 2 hours on one box and 4
+      on two hops. Accepting stores `due_at`, which the briefing names in UTC and the board counts
+      down (`Due 23:12 UTC · 1h 59m left`). The deadline is stored, never scheduled:
+      `hireme_close_overdue`, called under the handle's lock by the next board read, accept, drop
+      or proof mail, closes the job as a drop at its deadline and lands "Too late. The deal is
+      off." once (`20261210000000_hireme_deadlines.sql`).
+    - **Terms**: each condition is named in the kind, pays half the base again (rounded up to the
+      50) and is a grade harder, up to 3. `MAX_DRAWS` went 5 → 7 → 11 so an unknown board still
+      fills.
+
+    The migration went to dev and prod before the merge; the old `hireme_accept` signature was
+    dropped, so accepting on prod failed for the minutes between the push and the deploy, a gap
+    the owner chose. Mutation gates: stealth 186 of 192 killed (one timeout), deadlines 189 of 194,
+    every survivor equivalent or on an unchanged line. Wire-checks: `testMissionStealth` 8/8,
+    `testMissionDeadline` 10/10, the other mission, hireme and mail checks green. **Close-out
+    (2026-12-08, v0.501.0):** one browser run with a fresh player staged trusted, four contracts
+    offered with the service role and worked through the board. An unseen key job whose login
+    stayed in `auth.log` got "They know someone was in. The deal is off." and nothing; a two-hop
+    unseen job paid §5,950 after `echo > /var/log/auth.log` on the inside box, then the front
+    box; a two-hour job showed its deadline in the briefing and lynx, and paid §1,450 in time; a
+    two-hour job moved past its deadline closed on the next board read, its contract gone and
+    "Too late. The deal is off." in the inbox once. Two small findings, neither caused by the
+    slices, are in `backlog.md` ("Missions stealth-and-deadlines close-out findings"). Announced
+    on valleynews.io `/dev` (story 35). The plan is retired.
+    **Pick up here (2026-12-08):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan
