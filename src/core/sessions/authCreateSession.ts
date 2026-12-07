@@ -42,7 +42,13 @@ import type { Directory } from '../filesystem/types.js';
 import { derivePid } from '../logging/syslog.js';
 import { apGatewayLogWriterKey } from '../logging/apGatewayLogWriter.js';
 import { appendMachineLogLines, type AppendLog } from '../patches/appendMachineLog.js';
-import { admitToDoor } from './doorAdmission.js';
+import {
+  admitToDoor,
+  credentialIn,
+  keyFingerprintOf,
+  logsAttempt,
+  MAX_PRIVATE_KEY_LENGTH,
+} from './doorAdmission.js';
 import { resolveCallerVantage, type CallerVantageDeps } from './callerVantage.js';
 import { asGameTime, type UserType } from '../types.js';
 import type { NonceStore } from '../signedRequest/nonceStore.js';
@@ -125,6 +131,9 @@ const authCreateSessionSchema = z
     // into the same 401 as wrong, the way unknown-user already does.
     username: z.string().min(1).optional(),
     password: z.string().optional(),
+    // A private key file's contents, offered in place of a password at the doors sshd
+    // answers. Checked like a password and never stored.
+    private_key: z.string().max(MAX_PRIVATE_KEY_LENGTH).optional(),
     parent_session_id: z.string().min(1).nullable().optional(),
     // The box the shell is standing on — the server reads WHERE the caller is from it,
     // and derives the source address itself. Absent means the caller's own workstation.
@@ -152,6 +161,8 @@ type LoginAttempt = {
   readonly username: string;
   readonly fromIp: string;
   readonly outcome: 'success' | 'failure';
+  /** The key an accepted login offered, absent for a password. */
+  readonly keyFingerprint?: string | undefined;
   /** How the door being knocked on records an attempt — the same catalog column
    *  hydra's sweep writes through, so a login and a sweep against one service can
    *  never disagree about which file the defender should be reading. */
@@ -172,6 +183,7 @@ const logLoginAttempt = async (
     hostname: attempt.host.hostname,
     time: asGameTime(stamp),
     pid: derivePid(stamp),
+    ...(attempt.keyFingerprint === undefined ? {} : { keyFingerprint: attempt.keyFingerprint }),
   };
   const lines = formatLoginLines(attempt.sweepLog, record);
   try {
@@ -450,24 +462,30 @@ export const handleAuthCreateSession = async (
   }
 
   const spec = reached.spec;
-  if (payload.username === undefined || payload.password === undefined) {
+  const credential = credentialIn(payload);
+  if (payload.username === undefined || credential === null) {
     return { status: 401, body: { error: 'invalid_credentials' } };
   }
 
-  const userType = admitToDoor(payload.kind, hostFs, payload.username, payload.password);
+  const userType = admitToDoor(payload.kind, hostFs, payload.username, credential);
+  const keyFingerprint = keyFingerprintOf(credential);
 
   // The host is resolved by now, so the attempt CAN be logged — every door records
   // both accepted and rejected logins. (A 404 above logs nothing — there is no
-  // machine, or no daemon, to log on.)
-  await logLoginAttempt(deps, {
-    essid: payload.essid,
-    machineId,
-    host,
-    username: payload.username,
-    fromIp: fromIp ?? 'unknown',
-    outcome: userType === null ? 'failure' : 'success',
-    sweepLog: spec.sweepLog,
-  });
+  // machine, or no daemon, to log on.) A refused key is the exception, as with real
+  // sshd: the client goes on to ask for a password, and that attempt is the one logged.
+  if (logsAttempt(credential, userType)) {
+    await logLoginAttempt(deps, {
+      essid: payload.essid,
+      machineId,
+      host,
+      username: payload.username,
+      fromIp: fromIp ?? 'unknown',
+      outcome: userType === null ? 'failure' : 'success',
+      keyFingerprint,
+      sweepLog: spec.sweepLog,
+    });
+  }
 
   if (userType === null) {
     return { status: 401, body: { error: 'invalid_credentials' } };

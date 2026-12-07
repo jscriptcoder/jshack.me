@@ -74,6 +74,7 @@ export const SYSTEM_UTILITY_NAMES = [
   'nano',
   'strings',
   'ssh',
+  'ssh-keygen',
   'ping',
   'ifconfig',
   'curl',

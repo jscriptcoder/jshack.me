@@ -95,6 +95,14 @@ describe('binary stubs', () => {
     });
   });
 
+  it.each(boxes)('ship /bin/ssh-keygen beside ssh on %s, runnable by anyone', (_label, root) => {
+    // A key is made on whichever box the shell stands on, so every box carries the tool.
+    const node = new Map(filesIn(child(root, 'bin'))).get('ssh-keygen');
+
+    expect(node?.kind === 'file' ? stubName(node.content) : null).toBe('ssh-keygen');
+    expect(node?.perms.execute).toEqual(['root', 'user', 'guest']);
+  });
+
   it.each(boxes)('name each library on %s as the .so it is, never as a tool', (_label, root) => {
     const libraries = filesIn(child(root, 'lib'));
 

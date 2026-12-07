@@ -27,7 +27,13 @@ import { STATUS_BY_VERIFY_REASON } from '../signedRequest/httpStatus.js';
 import { lanAddressesByOwner, type LanLeaseRow } from '../network/lanAddress.js';
 import { materializeWorkstationFs, type OwnerPatchRow } from '../network/materializeWorkstationFs.js';
 import { canBoot } from '../boot/bootFiles.js';
-import { admitToDoor } from './doorAdmission.js';
+import {
+  admitToDoor,
+  credentialIn,
+  keyFingerprintOf,
+  logsAttempt,
+  MAX_PRIVATE_KEY_LENGTH,
+} from './doorAdmission.js';
 import { formatLoginLines, type SweepLog } from '../services/serviceCatalog.js';
 import { LOOPBACK_IPV4 } from '../network/interfaces.js';
 import { derivePid } from '../logging/syslog.js';
@@ -92,6 +98,9 @@ const authCreateSessionSameLanSchema = z
     // user. A password door still requires both.
     username: z.string().min(1).optional(),
     password: z.string().optional(),
+    // A private key file's contents, offered in place of a password at the doors sshd
+    // answers. Checked like a password and never stored.
+    private_key: z.string().max(MAX_PRIVATE_KEY_LENGTH).optional(),
     port: z.number().int().positive().optional(),
     // Absent means ssh, so every shipped caller keeps working untouched.
     kind: z.enum(DOOR_KINDS).default('ssh'),
@@ -124,6 +133,8 @@ const logSameLanAuth = async (
     readonly outcome: 'success' | 'failure';
     readonly user: string;
     readonly fromIp: string;
+    /** The key an accepted login offered, absent for a password. */
+    readonly keyFingerprint?: string | undefined;
   },
 ): Promise<void> => {
   const stamp = deps.now();
@@ -134,6 +145,7 @@ const logSameLanAuth = async (
     hostname: target.hostname,
     time: asGameTime(stamp),
     pid: derivePid(stamp),
+    ...(attempt.keyFingerprint === undefined ? {} : { keyFingerprint: attempt.keyFingerprint }),
   });
   try {
     await appendMachineLogLines(
@@ -258,28 +270,39 @@ export const handleAuthCreateSessionSameLan = async (
     };
   }
 
-  if (payload.username === undefined || payload.password === undefined) {
+  const credential = credentialIn(payload);
+  if (payload.username === undefined || credential === null) {
     return { status: 401, body: { error: 'invalid_credentials' } };
   }
 
   // Validate against A's own tree. Unknown user and wrong password are one 401 — the
   // response never reveals which accounts exist.
-  const userType = admitToDoor(payload.kind, workstationFs, payload.username, payload.password);
+  const userType = admitToDoor(payload.kind, workstationFs, payload.username, credential);
+  const keyFingerprint = keyFingerprintOf(credential);
 
   // The box is resolved and reachable, so the attempt CAN be logged — sshd records both
   // accepted and rejected logins. (Every 404 above logs nothing — no reachable box to
   // log on.) Written under A's owner key on A's workstation; the source is where B
   // stands on the LAN, server-derived from the verified caller.
-  await logSameLanAuth(
-    deps,
-    {
-      ownerKey: target.owner_key,
-      machineId: target.workstation_machine_id,
-      hostname: target.workstation_machine_name,
-      sweepLog: reached.spec.sweepLog,
-    },
-    { outcome: userType === null ? 'failure' : 'success', user: payload.username, fromIp },
-  );
+  // A refused key is the one attempt left unlogged, as with real sshd: the client goes on
+  // to ask for a password, and that attempt is the one the box records.
+  if (logsAttempt(credential, userType)) {
+    await logSameLanAuth(
+      deps,
+      {
+        ownerKey: target.owner_key,
+        machineId: target.workstation_machine_id,
+        hostname: target.workstation_machine_name,
+        sweepLog: reached.spec.sweepLog,
+      },
+      {
+        outcome: userType === null ? 'failure' : 'success',
+        user: payload.username,
+        fromIp,
+        keyFingerprint,
+      },
+    );
+  }
 
   if (userType === null) {
     return { status: 401, body: { error: 'invalid_credentials' } };

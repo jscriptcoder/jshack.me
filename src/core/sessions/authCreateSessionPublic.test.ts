@@ -36,6 +36,7 @@ import type { FindActiveSession } from '../patches/authorizeMachineAccess.js';
 import type { AppendLog } from '../patches/appendMachineLog.js';
 import type { NonceStore } from '../signedRequest/nonceStore.js';
 import { plaintextFor } from '../../test/passwords.js';
+import { authorizedKeysRows, testKeyPair } from '../../test/factories/sshKeys.js';
 
 /**
  * `handleAuthCreateSessionPublic` is the cross-player ssh-login gate: it routes by
@@ -745,6 +746,73 @@ describe('handleAuthCreateSessionPublic', () => {
   // lives in the line content (source IP). A gateway-served port logs on the GATEWAY
   // record (its ESSID-seeded hostname); a forwarded port logs on the machine the forward
   // reached (its machine name). Every 404 host_unreachable logs nothing.
+  describe('a key login', () => {
+    const trusting = (publicKey: string) => async () => ({
+      data: authorizedKeysRows({ home: '/root', lines: [publicKey] }),
+      error: null,
+    });
+
+    it("opens the gateway on a key root's authorized_keys lists, and the line names the key", async () => {
+      const attacker = generateIdentity();
+      const key = testKeyPair();
+      const { deps, insertSession, appendLog } = makeDeps({ patches: trusting(key.publicKey) });
+
+      const result = await handleAuthCreateSessionPublic(
+        envelope(attacker, { username: 'root', private_key: key.privateKey }),
+        deps,
+      );
+
+      expect(result.status).toBe(200);
+      expect(insertSession.mock.calls[0]![0].credentials).toEqual({
+        username: 'root',
+        userType: 'root',
+      });
+      expect(appendLog.mock.calls[0]![0].text).toBe(
+        `${formatSshdAuthLine({
+          outcome: 'success',
+          user: 'root',
+          fromIp: ATTACKER_PUBLIC_IP,
+          hostname: seedApGatewayHostname(ESSID),
+          time: asGameTime(FIXED_NOW),
+          pid: derivePid(FIXED_NOW),
+          keyFingerprint: key.fingerprint,
+        })}\n`,
+      );
+    });
+
+    it('refuses a key nobody listed, and the gateway keeps no line of it', async () => {
+      const attacker = generateIdentity();
+      const { deps, insertSession, appendLog } = makeDeps({
+        patches: trusting(testKeyPair(1).publicKey),
+      });
+
+      const result = await handleAuthCreateSessionPublic(
+        envelope(attacker, { username: 'root', private_key: testKeyPair(2).privateKey }),
+        deps,
+      );
+
+      expect(result).toEqual({ status: 401, body: { error: 'invalid_credentials' } });
+      expect(insertSession).not.toHaveBeenCalled();
+      expect(appendLog).not.toHaveBeenCalled();
+    });
+
+    it('refuses a file that is no key, and the gateway keeps no line of it', async () => {
+      const attacker = generateIdentity();
+      const { deps, insertSession, appendLog } = makeDeps({
+        patches: trusting(testKeyPair(1).publicKey),
+      });
+
+      const result = await handleAuthCreateSessionPublic(
+        envelope(attacker, { username: 'root', private_key: 'not a key at all\n' }),
+        deps,
+      );
+
+      expect(result).toEqual({ status: 401, body: { error: 'invalid_credentials' } });
+      expect(insertSession).not.toHaveBeenCalled();
+      expect(appendLog).not.toHaveBeenCalled();
+    });
+  });
+
   describe('cross-player connection trace', () => {
     it("appends ONE auth.log 'Accepted' line on the GATEWAY record for a :22 login", async () => {
       const attacker = generateIdentity();

@@ -54,6 +54,8 @@ import {
 } from './types.js';
 import type { AbsPath, UserType } from '../types.js';
 import type { Directory, FilePermissions } from '../filesystem/types.js';
+import { offeredKey } from './offeredKey.js';
+import type { DoorCredential } from '../sessions/doorAdmission.js';
 
 const USAGE = 'usage: scp [-p port] <local-file> <user>@<host>:<path>';
 
@@ -288,7 +290,7 @@ const unreachable = (host: string, port: number): string =>
  *  which is why everything after this point is one piece of code. */
 type Reach = {
   readonly port: number;
-  readonly login: (sessionId: string, password: string) => Promise<Login>;
+  readonly login: (sessionId: string, credential: DoorCredential) => Promise<Login>;
 };
 
 /** A login's answer. Across the network the box is always on SOME network; the
@@ -343,13 +345,13 @@ const reachLan = (
     ok: true,
     reach: {
       port: door.port,
-      login: async (sessionId, password) => {
+      login: async (sessionId, credential) => {
         const authenticated = await env.scp.authenticate({
           sessionId,
           essid,
           targetIp: remote.host,
           username: remote.user,
-          password,
+          credential,
           parentSessionId: env.session.id,
           // The box the transfer is run from, so the server places it on that box's
           // network and traces it to that box's address — not the player's home.
@@ -392,13 +394,13 @@ const reachPublic = async (
     ok: true,
     reach: {
       port,
-      login: (sessionId, password) =>
+      login: (sessionId, credential) =>
         env.scp.authenticatePublic({
           sessionId,
           target: remote.host,
           port,
           username: remote.user,
-          password,
+          credential,
           parentSessionId: env.session.id,
           sourceIp,
           // The box this transfer is being RUN from, which is what the target
@@ -427,11 +429,11 @@ const reachOwnBox = (
     ok: true,
     reach: {
       port: door.port,
-      login: async (_sessionId, password) => {
+      login: async (_sessionId, credential) => {
         const userType = await admitOwnBoxLogin(env, {
           door: 'scp',
           user: remote.user,
-          password,
+          credential,
           fromIp,
         });
         return userType === null
@@ -454,13 +456,13 @@ const reachDeep = (
   port: number,
 ): Reach => ({
   port,
-  login: async (sessionId, password) => {
+  login: async (sessionId, credential) => {
     const authenticated = await env.scp.authenticate({
       sessionId,
       essid,
       targetIp: remote.host,
       username: remote.user,
-      password,
+      credential,
       parentSessionId: env.session.id,
       callerMachineId: env.session.machineId,
     });
@@ -481,13 +483,13 @@ const reachOccupant = (
   sourceIp: string | null,
 ): Reach => ({
   port,
-  login: (sessionId, password) =>
+  login: (sessionId, credential) =>
     env.scp.authenticateSameLan({
       sessionId,
       essid,
       targetIp: remote.host,
       username: remote.user,
-      password,
+      credential,
       port,
       parentSessionId: env.session.id,
       sourceIp,
@@ -511,14 +513,14 @@ const reachHop = (
   if (vantage.address === null) return reachOccupant(env, onLoopback, vantage.essid, port, null);
   return {
     port,
-    login: async (sessionId, password) => {
+    login: async (sessionId, credential) => {
       const authenticated = await env.scp.authenticate({
         sessionId,
         essid: vantage.essid,
         targetIp: LOOPBACK_IPV4,
         port,
         username: remote.user,
-        password,
+        credential,
         parentSessionId: env.session.id,
         callerMachineId: env.session.machineId,
       });
@@ -627,6 +629,8 @@ const connectAndTransfer = async (params: {
   readonly env: CommandEnv;
   readonly remote: RemoteOperand;
   readonly portFlag: string | true | undefined;
+  /** The private key offered before any password, or null to ask for one. */
+  readonly key: string | null;
   readonly transfer: (session: Session, remotePath: AbsPath) => Promise<Transfer>;
 }): Promise<CommandResult> => {
   const { env } = params;
@@ -634,17 +638,31 @@ const connectAndTransfer = async (params: {
   const { remote, reached } = await reachTarget(env, params.remote, params.portFlag);
   if (!reached.ok) return failure(reached.line);
 
-  let password: string;
-  try {
-    password = await env.prompt({
-      message: `${remote.user}@${remote.host}'s password: `,
-      masked: true,
-    });
-  } catch {
-    return ABORTED;
-  }
-
   const sessionId = `scp-${remote.user}-${env.now()}`;
+
+  // The key goes first, before anything is asked or streamed: an accepted key needs no
+  // password, a refused one is followed by the prompt, and any other answer (the door
+  // gone, the network down) is the transfer's answer with nothing typed.
+  const byKey =
+    params.key === null ? null : await reached.reach.login(sessionId, { privateKey: params.key });
+  if (byKey !== null && !byKey.ok && byKey.error !== 'invalid_credentials') {
+    return failure(unreachable(remote.host, reached.reach.port));
+  }
+  let login: () => Promise<Login>;
+  if (byKey?.ok === true) {
+    login = async () => byKey;
+  } else {
+    let password: string;
+    try {
+      password = await env.prompt({
+        message: `${remote.user}@${remote.host}'s password: `,
+        masked: true,
+      });
+    } catch {
+      return ABORTED;
+    }
+    login = () => reached.reach.login(sessionId, { password });
+  }
 
   return streamedResult(
     (async function* stream(): AsyncGenerator<TerminalLine, number> {
@@ -652,7 +670,7 @@ const connectAndTransfer = async (params: {
       // rather than narrating it afterwards.
       yield text(`Connecting to ${remote.host}...`);
 
-      const authenticated = await reached.reach.login(sessionId, password);
+      const authenticated = await login();
       if (!authenticated.ok) {
         // No row was created, so there is nothing to close behind us.
         yield errorLine(
@@ -714,6 +732,7 @@ const execute: Command['execute'] = async (env, args, flags) => {
   // account's home is known.
   const remoteName = basename(resolveAbsPath(asAbsPath('/'), remote.path));
   const portFlag = flags.get('-p');
+  const key = offeredKey(env, flags.get('-i'));
 
   // The LOCAL half first, before a port is looked at or a password asked for: a
   // mistake on the player's own box is theirs, and it must not cost them a line in
@@ -725,6 +744,7 @@ const execute: Command['execute'] = async (env, args, flags) => {
       env,
       remote,
       portFlag,
+      key,
       transfer: (session, remotePath) => take(env, session, remotePath, landing.path),
     });
   }
@@ -735,6 +755,7 @@ const execute: Command['execute'] = async (env, args, flags) => {
     env,
     remote,
     portFlag,
+    key,
     transfer: (session, remotePath) => carry(env, session, remotePath, source),
   });
 };
@@ -747,9 +768,9 @@ export const scp: Command = {
   availability: { kind: 'localhost-only' },
   // Rides sshd, and prompts for the same password nobody can type here.
   withoutTty: 'scp: must be run from a terminal',
-  flags: { '-p': 'string' },
+  flags: { '-p': 'string', '-i': 'string' },
   manual: {
-    synopsis: 'scp [-p port] <local-file> <user>@<host>:<path>',
+    synopsis: 'scp [-p port] [-i key] <local-file> <user>@<host>:<path>',
     description:
       'Copy one file from the machine you are standing on to a remote host, using an ' +
       'account on that host. Prompts for the password, transfers the file, and hands ' +
@@ -759,13 +780,18 @@ export const scp: Command = {
       'exist; create it with "mkdir -p" first if it does not. Run inside a remote ' +
       'shell, the transfer travels from that box over the network you are on there: it ' +
       'reaches what that box reaches, and the host records that box’s address. ' +
-      '"localhost" is the box your shell is on.',
+      '"localhost" is the box your shell is on. A key is offered before any password, ' +
+      'as ssh offers one: ~/.ssh/id_ed25519, or the file "-i" names.',
     arguments: [
       { name: 'local-file', description: 'The file to copy, on your own machine', required: true },
       {
         name: 'user@host:path',
         description: 'The account, host and destination path, e.g. root@192.168.1.5:/root/list.txt',
         required: true,
+      },
+      {
+        name: '-i key',
+        description: 'A private key file to offer instead of ~/.ssh/id_ed25519.',
       },
     ],
     examples: [

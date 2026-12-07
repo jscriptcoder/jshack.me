@@ -67,6 +67,7 @@ import type {
 import type { SessionSummary } from '../core/sessions/listSessions.js';
 import type { EndReason } from '../core/sessions/endSession.js';
 import type { DoorKind } from '../core/sessions/authCreateSession.js';
+import type { DoorCredential } from '../core/sessions/doorAdmission.js';
 
 const DEFAULT_ENDPOINT = '/api/sessions';
 
@@ -137,6 +138,12 @@ export const createServerSession = async (
 const isUserType = (value: unknown): value is UserType =>
   value === 'root' || value === 'user' || value === 'guest';
 
+/** A login's credential as the request carries it: a private key in place of a password. */
+const credentialFields = (credential: DoorCredential) =>
+  'privateKey' in credential
+    ? { private_key: credential.privateKey }
+    : { password: credential.password };
+
 /** Authenticate an ssh login server-side: the server regenerates the remote host's
  *  filesystem, validates the password against its `/etc/passwd`, and on success
  *  persists the `kind:'ssh'` session row and returns the server-derived userType.
@@ -154,7 +161,7 @@ export const authCreateServerSession = async (
       essid: params.essid,
       target_ip: params.targetIp,
       username: params.username,
-      password: params.password,
+      ...credentialFields(params.credential),
       parent_session_id: params.parentSessionId,
       // No address goes out: the server derives where the login came from, off the box
       // the shell is standing on when one is named and the caller's own lease otherwise.
@@ -193,7 +200,7 @@ export const authCreateServerSessionPublic = async (
       session_id: params.sessionId,
       target: params.target,
       username: params.username,
-      password: params.password,
+      ...credentialFields(params.credential),
       port: params.port,
       parent_session_id: params.parentSessionId,
       source_ip: params.sourceIp,
@@ -240,7 +247,7 @@ export const authCreateServerSessionSameLan = async (
       essid: params.essid,
       target_ip: params.targetIp,
       username: params.username,
-      password: params.password,
+      ...credentialFields(params.credential),
       port: params.port,
       parent_session_id: params.parentSessionId,
       source_ip: params.sourceIp,
@@ -580,7 +587,7 @@ export const authCreateServerSessionInnerGateway = async (
       essid: params.essid,
       target: params.target,
       username: params.username,
-      password: params.password,
+      ...credentialFields(params.credential),
       port: params.port,
       parent_session_id: params.parentSessionId,
       source_ip: params.sourceIp,

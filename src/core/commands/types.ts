@@ -28,6 +28,7 @@ import type { ThemeId } from '../theme/themes.js';
 import type { FlagSpec } from '../shell/bindFlags.js';
 import type { TransferRecord } from '../wallet/handleWalletHistory.js';
 import type { TransferRefusal } from '../wallet/handleWalletTransfer.js';
+import type { DoorCredential } from '../sessions/doorAdmission.js';
 
 // ---- Identity & session (read-only snapshots in CommandEnv) ----
 
@@ -485,6 +486,8 @@ export type AuthLogEvent =
       readonly fromIp: string;
       readonly outcome: 'success' | 'failure';
       readonly hostname: string;
+      /** The fingerprint of the key an accepted login offered, absent for a password. */
+      readonly keyFingerprint?: string;
     }
   | {
       /** A file moved over an ftp login to the player's own box — vsftpd's own line,
@@ -582,7 +585,8 @@ export type RemoteAuthParams = {
   readonly essid: string;
   readonly targetIp: string;
   readonly username: string;
-  readonly password: string;
+  /** A typed password, or the contents of a private key file the shell offers instead. */
+  readonly credential: DoorCredential;
   /** The session beneath this hop (the box you ssh FROM), or null at the base. */
   readonly parentSessionId: string | null;
   /** The box the shell is standing on, from which the server derives both the network
@@ -615,7 +619,8 @@ export type PublicAuthParams = {
   /** The target PUBLIC IP (resolved server-side to its AP). */
   readonly target: string;
   readonly username: string;
-  readonly password: string;
+  /** A typed password, or the contents of a private key file the shell offers instead. */
+  readonly credential: DoorCredential;
   /** The destination port (default 22). The server routes by it — the router's own
    *  port lands on the router; a NAT-forwarded port lands on the internal host. */
   readonly port: number;
@@ -656,7 +661,8 @@ export type SameLanAuthParams = {
   readonly essid: string;
   readonly targetIp: string;
   readonly username: string;
-  readonly password: string;
+  /** A typed password, or the contents of a private key file the shell offers instead. */
+  readonly credential: DoorCredential;
   /** The destination port (default 22). The server refuses the login unless the
    *  workstation is serving sshd on it. */
   readonly port: number;
@@ -682,7 +688,8 @@ export type InnerGatewayAuthParams = {
    *  pubkey + essid and routes the forwarded port onto the deep host behind it. */
   readonly target: string;
   readonly username: string;
-  readonly password: string;
+  /** A typed password, or the contents of a private key file the shell offers instead. */
+  readonly credential: DoorCredential;
   /** The forwarded public port on the gateway (e.g. 2222) — the server routes it
    *  through the gateway's NAT to the deep host's internal service. */
   readonly port: number;
@@ -841,14 +848,14 @@ export type AptApi = {
  *  names its user and tier, so there is nothing for a client to send and nothing for
  *  it to claim. Written as an `Omit` rather than a fresh literal so a field added to
  *  the ssh side cannot quietly go missing here. */
-export type NcConnectParams = Omit<RemoteAuthParams, 'username' | 'password'> & {
+export type NcConnectParams = Omit<RemoteAuthParams, 'username' | 'credential'> & {
   /** The port the listener holds. Unlike a daemon, which is answered wherever it
    *  happens to listen, a backdoor IS its port — nothing else identifies it. */
   readonly port: number;
 };
-export type NcPublicParams = Omit<PublicAuthParams, 'username' | 'password'>;
-export type NcSameLanParams = Omit<SameLanAuthParams, 'username' | 'password'>;
-export type NcInnerGatewayParams = Omit<InnerGatewayAuthParams, 'username' | 'password'>;
+export type NcPublicParams = Omit<PublicAuthParams, 'username' | 'credential'>;
+export type NcSameLanParams = Omit<SameLanAuthParams, 'username' | 'credential'>;
+export type NcInnerGatewayParams = Omit<InnerGatewayAuthParams, 'username' | 'credential'>;
 
 /** The outcome of opening a backdoor. The USERNAME comes back as well as the tier —
  *  the caller never knew it, which is the whole difference from a password door. */
@@ -1848,6 +1855,10 @@ export type CommandEnv = {
    *  server-side (it stamps `/var/log/auth.log`, and later CVE eligibility), so
    *  commands never read a client-computed game time. */
   readonly now: () => EpochMs;
+
+  /** `count` bytes from the browser's cryptographic source — what `ssh-keygen` draws a key
+   *  from. A seam so a test can name the bytes and so know the key. */
+  readonly randomBytes: (count: number) => Uint8Array;
 
   /** The player's own time zone (an IANA name such as `Europe/Madrid`), the one the clock
    *  on screen keeps: what mail dates its messages in. */

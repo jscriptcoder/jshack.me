@@ -189,7 +189,7 @@ describe('authCreateServerSession', () => {
     essid: 'BEAN-THERE-WIFI',
     targetIp: '192.168.50.108',
     username: 'root',
-    password: 'hunter2',
+    credential: { password: 'hunter2' },
     parentSessionId: 'su-root-1',
     callerMachineId: 'web-04-cafef00d',
   };
@@ -215,6 +215,18 @@ describe('authCreateServerSession', () => {
     });
     // Where the login comes from is the server's to derive from the box named.
     expect(verified.payload).not.toHaveProperty('source_ip');
+  });
+
+  it('sends a private key in place of the password when the login offers one', async () => {
+    const fetchSpy = vi.fn(async () => jsonResponse(200, { ok: true, userType: 'root' }));
+    const deps = makeDeps(fetchSpy as unknown as typeof fetch);
+
+    await authCreateServerSession(deps, { ...params, credential: { privateKey: 'KEY FILE' } });
+
+    const verified = await verifyPayload(sentEnvelope(fetchSpy));
+    if (!verified.ok) throw new Error('expected a verified envelope');
+    expect(verified.payload).toMatchObject({ username: 'root', private_key: 'KEY FILE' });
+    expect(verified.payload).not.toHaveProperty('password');
   });
 
   it('sends the port only when the login names one, for the server to check the daemon is on it', async () => {
@@ -315,7 +327,7 @@ describe('authCreateServerSessionPublic', () => {
     sessionId: 'ssh-guest-1700000000000',
     target: '203.0.113.7',
     username: 'guest',
-    password: 'guestpw',
+    credential: { password: 'guestpw' },
     port: 2222,
     parentSessionId: 'su-root-1',
     sourceIp: '192.168.50.23',
@@ -441,7 +453,7 @@ describe('authCreateServerSessionSameLan', () => {
     essid: 'SHARED-LAN-WIFI',
     targetIp: '192.168.29.42',
     username: 'guest',
-    password: 'guestpw',
+    credential: { password: 'guestpw' },
     port: 22,
     parentSessionId: 'shell-1',
     sourceIp: '192.168.29.50',
@@ -564,7 +576,7 @@ describe('authCreateServerSessionInnerGateway', () => {
     essid: 'BEAN-THERE-WIFI',
     target: '192.168.29.25',
     username: 'guest',
-    password: 'guestpw',
+    credential: { password: 'guestpw' },
     port: 2222,
     parentSessionId: 'shell-1',
     sourceIp: '192.168.29.50',

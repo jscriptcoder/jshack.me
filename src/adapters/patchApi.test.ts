@@ -419,6 +419,26 @@ describe('postAuthLog', () => {
     });
   });
 
+  it('signs the fingerprint of the key a door login was made with', async () => {
+    const fetchSpy = vi.fn(async () => jsonResponse(200, { ok: true }));
+    const deps = makeDeps(fetchSpy as unknown as typeof fetch);
+
+    await postAuthLog(deps, {
+      kind: 'doorLogin',
+      door: 'ssh',
+      machineId: asMachineId(deps.machineId),
+      user: 'guest',
+      fromIp: '127.0.0.1',
+      outcome: 'success',
+      hostname: 'rig',
+      keyFingerprint: 'SHA256:abc',
+    });
+
+    const verified = await verifyPayload(sentEnvelope(fetchSpy));
+    if (!verified.ok) throw new Error('expected verified envelope');
+    expect(verified.payload).toMatchObject({ kind: 'doorLogin', key_fingerprint: 'SHA256:abc' });
+  });
+
   it('signs a file moved over ftp on the own box: who, from where, which way, what and how much', async () => {
     const fetchSpy = vi.fn(async () => jsonResponse(200, { ok: true }));
     const deps = makeDeps(fetchSpy as unknown as typeof fetch);

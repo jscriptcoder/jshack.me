@@ -44,6 +44,7 @@ import type { NonceStore } from '../signedRequest/nonceStore.js';
 import { SERVICE_CATALOG, formatLoginLines, type SweepLog } from '../services/serviceCatalog.js';
 import { SERVICE_BY_DOOR } from '../sessions/authCreateSession.js';
 import type { AppendLog } from './appendMachineLog.js';
+import { FINGERPRINT_PATTERN } from '../sessions/sshKey.js';
 
 export type AppendAuthLogDeps = {
   readonly nonceStore: NonceStore;
@@ -106,6 +107,9 @@ const doorLoginSchema = z
     from_ip: z.ipv4(),
     outcome: z.enum(['success', 'failure']),
     hostname: z.string().min(1),
+    // The key an accepted ssh login was made with. Held to the shape every fingerprint
+    // has, since it is written into the line verbatim too.
+    key_fingerprint: z.string().regex(FINGERPRINT_PATTERN).optional(),
   })
   .refine(noStampedKeys);
 
@@ -173,6 +177,9 @@ const lineFor = (
         hostname: payload.hostname,
         time,
         pid,
+        ...(payload.key_fingerprint === undefined
+          ? {}
+          : { keyFingerprint: payload.key_fingerprint }),
       }).join('\n'),
     };
   }

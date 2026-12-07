@@ -71,6 +71,9 @@ export type CredentialAttempt = {
    *  machine itself and has nothing further to name, so this is absent for them and
    *  their formatters never read it. */
   readonly database?: string;
+  /** The fingerprint of the key an ACCEPTED ssh login offered, absent for a password. A
+   *  refused key leaves no line at all, so a failure never carries one. */
+  readonly keyFingerprint?: string;
 };
 
 export type SessionOpenedEvent = {
@@ -97,7 +100,8 @@ export const formatSessionOpenedLine = (event: SessionOpenedEvent): string =>
 
 /** Render an ssh login attempt as the REMOTE host's `/var/log/auth.log` line —
  *  `Accepted password for <user> from <ip>` on success, `Failed password …` on a
- *  rejected credential (real sshd logs both). Same syslog core as `su`; the
+ *  rejected credential (real sshd logs both), and `Accepted publickey … ED25519 <fingerprint>`
+ *  for a key, the fingerprint being what lets a defender tell whose key it was. Same syslog core as `su`; the
  *  `sshd` service tag is the only structural difference, so future service
  *  loggers (ftp/nc/mysql/redis) follow this exact shape. */
 export const formatSshdAuthLine = (event: CredentialAttempt): string =>
@@ -107,9 +111,12 @@ export const formatSshdAuthLine = (event: CredentialAttempt): string =>
     service: 'sshd',
     pid: event.pid,
     message:
-      event.outcome === 'success'
-        ? `Accepted password for ${escapeLogField(event.user)} from ${event.fromIp}`
-        : `Failed password for ${escapeLogField(event.user)} from ${event.fromIp}`,
+      event.outcome === 'failure'
+        ? `Failed password for ${escapeLogField(event.user)} from ${event.fromIp}`
+        : event.keyFingerprint === undefined
+          ? `Accepted password for ${escapeLogField(event.user)} from ${event.fromIp}`
+          : `Accepted publickey for ${escapeLogField(event.user)} from ${event.fromIp}: ` +
+            `ED25519 ${event.keyFingerprint}`,
   });
 
 export type PasswdChangeEvent = {

@@ -65,157 +65,159 @@ const fingerprint = (key: string): string => {
  *  `/bin/passwd` binary beside `/bin/su`, so each landmark's boxes carry one more file;
  *  and when `cp` and `mv` shipped, which put `/bin/cp` and `/bin/mv` on every box; and
  *  when a switch began taking its name from switch names and a router stopped being
- *  called `switch-core`, which renamed gateways on every landmark. */
+ *  called `switch-core`, which renamed gateways on every landmark; and when `ssh-keygen`
+ *  shipped, which put `/bin/ssh-keygen` on every box. */
 const FINGERPRINTS: Readonly<Record<string, string>> = {
-  'ACME-CORP': 'c2a9c854fd66b325278301a0cb9a94eb',
-  'INITECH-5G': 'e239b8b5ab34b4c7e7e87b4173ca4b15',
-  'GLOBEX-NET': '433e9041ee4b9cef2fe9fb8fdcaef674',
-  'WAYSTAR-WIFI': '1b93844fd2a4fdebb54e024b0d004c32',
-  'DUNDER-LAN': '07d95445b0f1073779627887ccd223f3',
-  'HOOLI-SEC': 'bd210cb22641769ca6c4c3e7a34b09ec',
-  'UMBRELLA-NET': 'c4dbdb89c9fc23ef57baae5a5c58b8d0',
-  'STARK-WIFI': '2700350e54e933a15b286966d6200e25',
-  'CYBERDYNE-5G': '312e69f5de17657483400c879ce926f2',
-  'OSCORP-GUEST': '513e1410a0304e63d8b83ca1bc4220b1',
-  'WEYLAND-NET': '17145c634b2d39c5fdb45b547bb3df8f',
-  'TYRELL-CORP': '6985e8e237cb003f97b25d0d9d17ffeb',
-  'APERTURE-WIFI': '8291c573429a92543fba33e247ca63e5',
-  'SHINRA-5G': '5f90238cba6300f1e8b32c96412cc2bf',
-  'ABSTERGO-NET': 'cd23def7cad8479716653864e9d36005',
-  'WONKA-LABS': '30c27cba3b5ab0ffe1c56c7035a6a9d5',
-  'OMNI-CORP': '8d984ee6e936e9b268e8375bf614c94c',
-  'PIED-PIPER': '08df123293b22e8b61503002e0418e69',
-  'VANDELAY-INDUSTRIES': '5a81c0ed239ff1038b9443380504fcb2',
-  'NAKATOMI-PLAZA': '7c4b30393570b7ed99a3ca96b3b1b480',
-  'BREW-AND-CODE': '4dfc23bf965d5c555fba88da6534fe6f',
-  'BEAN-THERE-WIFI': 'def70277a55f4b55f3529d8f611a6f0c',
-  'MIDNIGHT-DINER': '2563e1de18c329ae8a4f1c16511960ae',
-  'NIGHT-OWL-CAFE': 'de14dbb952f3c7cb7da43ad53ec9b72e',
-  'GROUND-ZERO-COFFEE': 'c56c3405406730f87ba85d853b70bd00',
-  'ESPRESSO-EXPRESS': '1f37edfb71f16d7973b76d2cddcca517',
-  'APT-3B-WIFI': 'a222f4e193a4f1443d24050c2d71c0fe',
-  'UPSTAIRS-NEIGHBOR': '21aa83d5a6f818b4311f4a0110f67733',
-  'FAMILY-WIFI-2G': '3b6ffdb7300377fab311568e9c3be4d5',
-  'CASA-DE-RAMIREZ': '5d3585029a1b4fc89f163e30e0014b8d',
-  'SUITE-401': '7c5308b4fe5c6c399b108f8d5d39f606',
-  'HOUSE-OF-CARDS': '9b47ccc4a5d82c777d7fa087c83a1f34',
-  'UNIV-DORM-7': 'dd157864a00d771bc9bb220bd6637eef',
-  'CS-DEPT-LAB': 'f6b5656bf668d7593d11e682c8b59834',
-  'GRAD-STUDENT-WIFI': '5d1783d96dc8cd5ffc94e8972b70dea8',
-  'CAMPUS-GUEST-OPEN': '8dfcbf9623abe1c0b8d7918b418f0633',
-  'LIB-2ND-FLOOR': 'e8c96e1583b8cbbfb60840dc5831ffab',
-  'LIBRARY-PATRON': '46c03726c77e4527af6945781f49ba33',
-  'CITY-PARK-WIFI': '9c013a6d9108dcdc7ea9c9b19ee64a7a',
-  'METRO-COMMUTER': 'fb420928867ac1819ef8ed864e60bff5',
-  'AIRPORT-LOUNGE-VIP': 'adc70b9d24809583d611dd53b2839303',
-  'TRAIN-STATION-FREE': '85118fffdbbe6d4a2439456e93335d03',
-  'SMART-FRIDGE-NET': 'b73cb4a201036d4898aa528391d3816f',
-  'EV-CHARGER-LOT-3': '12885898794ce3454565f61dea38059e',
-  'DOORBELL-CAM-OPEN': 'b801f0a68d5a8d700cd7f4961011c166',
-  'ROBOVAC-AP': '88a8ec10d7230588b73e9442b65d528c',
-  'DEFCON-VILLAGE': 'ef16a0400dc3303b1c36c2ade83e4f9b',
-  'HACKERSPACE-2600': '89f3316e2f7b91d7318ae11ae213ed07',
-  'BOFH-KEEPOUT': 'd44cd4eab17f4d41fe64ba1c80e502fd',
-  'NULL-BYTE': '1bfb94bdc6dcec403e539b766d6fe2b2',
-  'RIDGEMONT-PD': '29371002632a1f344a3405135818c803',
-  'CITY-HALL-WIFI': 'ff683abb5b45b2ba568706f07b0ff31a',
-  'COURTHOUSE-GUEST': '3f282aae18e5361cb71796fd69b8552a',
-  'KWIK-E-MART': 'beb5317865497a3576d119e2371e85b3',
-  MONSTROMART: '1f08e37056df71337ba31d2ce7026d8b',
-  'BUY-N-LARGE': '7dbb06447302d9faf2201ed21a604074',
-  'MEGA-LO-MART': '62289f49fbc8076af9071fdd65994dcc',
+  'ACME-CORP': 'a4281f0a25b6f6cb4fbd298d808a3ec7',
+  'INITECH-5G': 'b20955316e0260f406075ff3a9b05f74',
+  'GLOBEX-NET': '7eb1dfd42e8d3f3b1753643363033e93',
+  'WAYSTAR-WIFI': '03cf16a1a1fccb6653ea5d70cd3fc4eb',
+  'DUNDER-LAN': '27cefb921dce060d5841b89306f4a176',
+  'HOOLI-SEC': 'b36e9b0327fa9be08337263d6b09f7d0',
+  'UMBRELLA-NET': '0bca9e211caa55696d5e68f4c9bd72c6',
+  'STARK-WIFI': '05c504a5e73178f59d0ad15961608def',
+  'CYBERDYNE-5G': 'd12fd3c680783aa449bb2b17e649cc77',
+  'OSCORP-GUEST': '798ba65ee1b6c1f115f3b9baf2c6befc',
+  'WEYLAND-NET': '643a1e2d10bfc5dcf90e27ba41e97aa6',
+  'TYRELL-CORP': '285ef2d5708636329d6e1dd2483795b4',
+  'APERTURE-WIFI': '24f9018803a85fb6799b7dfa6e7e436d',
+  'SHINRA-5G': '5d590556fb2f378cf13a510dc074e2a6',
+  'ABSTERGO-NET': '06ef05c9dd18b529e984cb6479a60b33',
+  'WONKA-LABS': '9c301c6d3daa6c045b142680ea620ba0',
+  'OMNI-CORP': 'a5b9ebd2b07889f02c2ee6cf8c6fdba2',
+  'PIED-PIPER': '3f16063afbb1e377b738455a331e575d',
+  'VANDELAY-INDUSTRIES': 'aaa0ac62a0d6a912b52e84534d4c1ab4',
+  'NAKATOMI-PLAZA': '893f6c9eed4cb58325bc20a835dcee3f',
+  'BREW-AND-CODE': 'e79c5227e53a1e1ce3159fdadb1933d6',
+  'BEAN-THERE-WIFI': '4eaa3553d661efd351b2712c2461ae28',
+  'MIDNIGHT-DINER': 'ee07a116cd5daa9eeb642921c14a53fb',
+  'NIGHT-OWL-CAFE': '74275fed078cb224089f12a0c1d47837',
+  'GROUND-ZERO-COFFEE': '2f4c984ce04b0efe79069417f51d9adf',
+  'ESPRESSO-EXPRESS': '352cdaecb67e3492adeae248e30b1cfc',
+  'APT-3B-WIFI': 'c05ac6da3f73ca337844d41ac7d9dfc7',
+  'UPSTAIRS-NEIGHBOR': 'f77ad15a6f58c771c7893663a8ff299d',
+  'FAMILY-WIFI-2G': '7dc0142847663d78095037e74abae66e',
+  'CASA-DE-RAMIREZ': '13d7f486a69ca653441f9b6ce201acb4',
+  'SUITE-401': '5fa5856127af8a0a31d456602a3a65b5',
+  'HOUSE-OF-CARDS': '70d0c1f65cfb37eeb61b9bd0d8125842',
+  'UNIV-DORM-7': '87778b80db49f80bc8dd2977d262d14f',
+  'CS-DEPT-LAB': 'e4ee3a36ea915cd185dcb0220d8c50f3',
+  'GRAD-STUDENT-WIFI': '8e071496f0287be081fd074945879dcf',
+  'CAMPUS-GUEST-OPEN': 'd4b12f46d926bdd72badb2bce801bafe',
+  'LIB-2ND-FLOOR': '2011d903ae56021960aa942d031cfa5b',
+  'LIBRARY-PATRON': '6074325cb29557a695e45f42076be644',
+  'CITY-PARK-WIFI': '5e6fcdb1aa456855bb8bb52096486c4b',
+  'METRO-COMMUTER': '7bf78fe2456defaaed332213080a3372',
+  'AIRPORT-LOUNGE-VIP': '68733944dd8bca50b19494dd0de9a3b9',
+  'TRAIN-STATION-FREE': '06d7a15719c4c3d105a90a7c591dbff9',
+  'SMART-FRIDGE-NET': '220042d443307509a7444d1c5e57c5fa',
+  'EV-CHARGER-LOT-3': '7097fc058372cde8a634eb8bf9f8d95c',
+  'DOORBELL-CAM-OPEN': 'cf434071844ead4fdb387a08b2fefd48',
+  'ROBOVAC-AP': '26be900a5ad208c8abedd87097f4a58e',
+  'DEFCON-VILLAGE': '7618a45ca49dea71523f89cd50115685',
+  'HACKERSPACE-2600': '4bb12eb915cee37a8d98149b15198ea8',
+  'BOFH-KEEPOUT': 'e9094171093badd5276c5d205eb61301',
+  'NULL-BYTE': '52c8c0d87866be60b1804645e0b10fe5',
+  'RIDGEMONT-PD': '2c7cf4ce7bcf694e386a6dda5ccca770',
+  'CITY-HALL-WIFI': 'b7657b107fe2c8b258e51816b37d72d6',
+  'COURTHOUSE-GUEST': 'be0155c4a83e1a42d59e548d5b75a286',
+  'KWIK-E-MART': 'de57b2f9195b94f5064fdd03f8d0055b',
+  MONSTROMART: 'ee55cbb5bcc9fe2de80729e414ee5837',
+  'BUY-N-LARGE': '705ffc30d8b5e4c0a1cf7e42eb5cbda4',
+  'MEGA-LO-MART': '761eb4dd306decc85ce68652f6906acf',
 };
 
 /** Each landmark of a town beyond Ridgemont as it was written, under its key, its wifi
  *  above it. They came after the towns, so they keep their public address too. They
- *  moved with the others when switches and routers took names from pools of their own. */
+ *  moved with the others when switches and routers took names from pools of their own,
+ *  and when `/bin/ssh-keygen` joined every box. */
 const TOWN_FINGERPRINTS: Readonly<Record<string, string>> = {
   // THE-SLAUGHTERED-LAMB
-  'r0/t1/n18': '24c9d04064c150ed1ec4375421c88af6',
+  'r0/t1/n18': '52bbb0864237b6b47deeb14ccb3d72e6',
   // LOCAL-SHOP-LOCAL-PEOPLE
-  'r0/t1/n19': '7e7ecf946522f8749ae4e77c97ad687a',
+  'r0/t1/n19': '9a7454752b2723ba9b630401588a2be2',
   // WRONG-TROUSERS
-  'r0/t1/n20': 'c73c5bb83614ab3c1e14c24efff74898',
+  'r0/t1/n20': 'e13af04f44baf35e617a224f10805d03',
   // THE-WOOLPACK
-  'r0/t2/n18': '0e95057207250cd7ad416d28b0737d4d',
+  'r0/t2/n18': 'e19a815839ecc3688c0edabe7af3100d',
   // GREENDALE-POST-OFFICE
-  'r0/t2/n19': 'cdc5d80936c6d4ecea6bc902d4a7f895',
+  'r0/t2/n19': '835c9df8d440e1afa6398fbde2f5c9dc',
   // SKELDALE-HOUSE
-  'r0/t2/n20': '9a3d5f60c26da2e6e9a60003e6de6a6b',
+  'r0/t2/n20': '3702dfc94977bd07e3dbf71c495287ed',
   // SARIF-INDUSTRIES
-  'r0/t3/n47': 'cb665c2e59ef2ce5a9dae465fdd7811b',
+  'r0/t3/n47': '3cf3727d8c5a225e32159da445e2dfa2',
   // DOUBLE-R-DINER
-  'r0/t3/n48': 'd632ad606dcd60c5df41567682e9edfe',
+  'r0/t3/n48': '01c588a40fa579ab52051e3de0fc653e',
   // NOOKS-CRANNY
-  'r0/t3/n49': '13e7edcbe1dc98a53d155b61dc27173e',
+  'r0/t3/n49': '18425fbc73d154a82eb2b00595f077fe',
   // LOG-LADY-CABIN
-  'r0/t3/n50': '16750165dca3cd6996b1f64153e60fe3',
+  'r0/t3/n50': 'aa0b1262bd3adf9fdc52a0bbf56a8640',
   // JOHNNY-5-AP
-  'r0/t3/n51': '30b3e706bd995a364c5b657dca68a483',
+  'r0/t3/n51': '786ee6682bea7121a0343b8323adeafe',
   // LUMON-INDUSTRIES
-  'r0/t4/n166': '28a5731219cb1ec65fc4994ff98dbb32',
+  'r0/t4/n166': '799b3fd9d2c3d82329b1aecc1287ae86',
   // E-CORP-GUEST
-  'r0/t4/n167': '8e3bb85e455cfd9395145fdb02c82b2d',
+  'r0/t4/n167': 'a2aef67b71cc7b2ccb9ca726b6f18b3f',
   // ENCOM-NET
-  'r0/t4/n168': '5e6c5d6a5cbb666bfc0fa71f3b03d041',
+  'r0/t4/n168': '04fa633cc4ac119bbe53440ed405c9f1',
   // REYNHOLM-INDUSTRIES
-  'r0/t4/n169': '38dcdee31941c5e0ba31c6021ea84b2f',
+  'r0/t4/n169': 'f90903afd89870091c84b82b277a7e33',
   // CENTRAL-PERK
-  'r0/t4/n170': '7a6fb5c6780cd58b95491e647dbcd1a2',
+  'r0/t4/n170': '94cd12e9ca023b949b6cc3d5e7f94388',
   // LOS-POLLOS-HERMANOS
-  'r0/t4/n171': 'b26e4cf4b2b6ac8f015fe068203f17c0',
+  'r0/t4/n171': 'a788ff6e8bf378d39707d999fba72881',
   // JOJAMART
-  'r0/t4/n172': 'd585ff5403960e6bc63abb2051c82cef',
+  'r0/t4/n172': 'eff1f4a7f3ca9cb9024be6d0a356aec2',
   // 221B-WIFI
-  'r0/t4/n173': '322f8c3439c8380c5bd57103936d7873',
+  'r0/t4/n173': '7c50abaa5f05b2a7b93742d5478c65c2',
   // HAL-9000
-  'r0/t4/n174': '8d1d782f18729e6472f9094360941530',
+  'r0/t4/n174': '8329f6e20c624c6b0b8231195fdb158b',
   // FSOCIETY
-  'r0/t4/n175': '1c7f8c540c89089cac1351abdb89218a',
+  'r0/t4/n175': '66d7dc3da44f17ad6ac8ef67040d3010',
   // THE-GREEN-MAN
-  'r0/t5/n15': '6534b144b37946c6d233cc0682205cc1',
+  'r0/t5/n15': '5dc5c36904af44b54922a1e1417beb6f',
   // LON-LON-RANCH
-  'r0/t5/n16': 'a00343aeb21812fda7bfd7304f3c457c',
+  'r0/t5/n16': 'c7d535681c656b0684794f01bf06f9b8',
   // TALKIE-TOASTER
-  'r0/t5/n17': 'cbd2aa00dadc665b02427a5fe614b1ac',
+  'r0/t5/n17': '1de4a131e591272fc6b8401716c091e1',
   // FAWLTY-TOWERS
-  'r0/t6/n20': '51d0367038191ff7b2bed3cfdcaf0443',
+  'r0/t6/n20': 'a656ec5890efe3db9e7e4f3a7bc4737d',
   // PIERRES-GENERAL-STORE
-  'r0/t6/n21': '9594f63bfd68566975ebd6c28f87bf5b',
+  'r0/t6/n21': 'b28f98cab150a7ef414be91b7e790b2f',
   // THE-GIBSON
-  'r0/t6/n22': '648a09d4792b30d79382adfe9d98aaa4',
+  'r0/t6/n22': '0f42afabc0f84ac1b59c6448f3bc298b',
   // THE-THREE-BROOMSTICKS
-  'r0/t7/n17': '26b3305903f4aea8652960f1cfa39a8d',
+  'r0/t7/n17': '789d062eeaa0a8ca8e6aac9a746cb5c5',
   // JUPITER-MINING
-  'r0/t7/n18': '2296764aa78c714f26cf189d2d955dbb',
+  'r0/t7/n18': '5b20bbdbb957c23c6134b946d75141ba',
   // THE-BURROW
-  'r0/t7/n19': '1df15896167762a024b5dbbd2a64b3d9',
+  'r0/t7/n19': 'a7719827cf8acb5368b835176a2b0cf1',
   // THE-HORSE-AND-GROOM
-  'r0/t8/n16': '2f7a184a88538cb6078bb1ecc05d86de',
+  'r0/t8/n16': 'a87749ab0c94e920433bc35f92e35193',
   // BLACK-BOOKS
-  'r0/t8/n17': '0a0ffae65529aed03c82b3ca5fcf4f83',
+  'r0/t8/n17': 'a4bdee15016dc9eda0ed68a3906c55a3',
   // DEEP-THOUGHT
-  'r0/t8/n18': '5b3b4ac8bedfda54e87453f8f7645a00',
+  'r0/t8/n18': 'fa898bf6ee4d9e75b7740dcc1906346a',
   // INGEN-LABS
-  'r0/t9/n38': '8b4b168ff5d8a11a0ab1798e3836a52d',
+  'r0/t9/n38': '7a149ebae544849dac35f78b8798c150',
   // LUKES-DINER
-  'r0/t9/n39': 'df3ac556fd7a4c6c28e5d22640a468d4',
+  'r0/t9/n39': '593d071ba7f180b8807c9cbd4008557b',
   // SCOOPS-AHOY
-  'r0/t9/n40': '6b686a05df5368b51f1825c8a1756eb7',
+  'r0/t9/n40': 'cbc80264d76c4a98d168b116666d14c2',
   // BAG-END
-  'r0/t9/n41': '205b47d49b5e615d8b2d39379750859b',
+  'r0/t9/n41': '5b924dcbaa863127372b4302ff421468',
   // SETEC-ASTRONOMY
-  'r0/t9/n42': 'c4ab4c8e090767757cfb001f576807c4',
+  'r0/t9/n42': '47fc6ab48e199a6a5efe1c90bad5cdf8',
   // WERNHAM-HOGG
-  'r0/t10/n51': '3a9b8787ee166a86648747cec29d2992',
+  'r0/t10/n51': '2d71eb2cccfff1f47024bcfa82bbec4e',
   // THE-WINCHESTER
-  'r0/t10/n52': '536f82e5a4773101564262be4e586406',
+  'r0/t10/n52': '2df7fbe222cc7f6ab97cb1ea4744f50a',
   // TROTTERS-INDEPENDENT-TRADERS
-  'r0/t10/n53': 'e9f4dc8a6297f440ac5299b1dfe2684b',
+  'r0/t10/n53': 'f06c81e21488db636ff610d949662833',
   // METEOR-STREET-FLAT
-  'r0/t10/n54': '0bc0554e715cb3c54ca4bc0135c86f6a',
+  'r0/t10/n54': 'c7904bb588e170b95c3600de09ad5aa7',
   // THE-LONE-GUNMEN
-  'r0/t10/n55': 'bb5a0ed98a70ae8083bc9d129eabd800',
+  'r0/t10/n55': '561f105c4cf09a22d87e134809f41230',
 };
 
 describe('the landmarks', () => {
