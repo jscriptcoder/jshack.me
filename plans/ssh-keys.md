@@ -178,24 +178,45 @@ ceiling), version bump in `package.json` and `package-lock.json`.
 
 **Value:** one command, one password, and a box remembers the player.
 
-**Acceptance criteria**
+**Acceptance criteria** (confirmed by the owner 2026-12-07, refined from the grill once `scp.ts`
+was read)
 
-1. `ssh-copy-id user@host` reads `~/.ssh/id_ed25519.pub` on the current box, asks the password
-   once, and appends the line to the remote account's `.ssh/authorized_keys`, creating `.ssh`
-   and the file when missing. It prints `Number of key(s) added: 1` and a line suggesting
-   `ssh 'user@host'`.
-2. A key already in the file adds nothing and prints that all keys are already installed.
-3. `-i <file>` installs `<file>` (or `<file>.pub` when given the private half); `-p <port>` as
-   `ssh`. No public key on the box prints `ERROR: No identities found` and exits 1.
-4. A wrong password is `Permission denied (password).` with nothing written; a home the account
-   cannot write prints a permission error with nothing written.
-5. It reaches every target `ssh` reaches and leaves the target's ordinary `Accepted password` line.
-6. A following `ssh user@host` lands without a prompt.
-7. `help`, `man ssh-copy-id` and `public/llms/commands.md` describe it.
+1. `ssh-copy-id user@host` reads `~/.ssh/id_ed25519.pub` on the box the shell stands on, prints
+   `/usr/bin/ssh-copy-id: INFO: Source of key(s) to be installed: "<path>"`, asks the password
+   once (always: its login is a password login, decision 12), and appends the line to the
+   account's `.ssh/authorized_keys`, creating `.ssh` and the file when missing. It prints
+   `Number of key(s) added: 1` and `Now try logging into the machine, with: "ssh 'user@host'"`.
+2. A key already listed (comment and spacing ignored, as the gate ignores them) writes nothing and
+   prints `/usr/bin/ssh-copy-id: WARNING: All keys were skipped because they already exist on the
+   remote system.`
+3. `-i <file>` installs `<file>.pub`, or `<file>` itself when the name already ends in `.pub`
+   (real ssh-copy-id's rule). `-p <port>` as `ssh`.
+4. A missing key file, or one holding no `ssh-ed25519` line, prints `ERROR: No identities found`
+   and exits 1.
+5. A wrong password is `Permission denied (password).` with nothing written.
+6. A home the account cannot write prints `mkdir: cannot create directory '.ssh': Permission
+   denied`; an unwritable `authorized_keys` prints `cannot create .ssh/authorized_keys: Permission
+   denied`. Exit 1, nothing written.
+7. Ctrl-C at the prompt writes and prints nothing (exit 130), as `scp`.
+8. It reaches every target `ssh` reaches (own LAN, public, same LAN, deep layer, a hop's
+   `localhost`, own box) and leaves the target's ordinary `Accepted password` line. Connection
+   errors read `ssh: connect to host …`, since real ssh-copy-id runs `ssh`.
+9. `.ssh` and the file take the account's ordinary defaults; no 700/600 rule (decision 14).
+10. A following `ssh user@host` lands without a prompt.
+11. It runs on every box at `scp`'s tier and availability; `help`, `man ssh-copy-id` and
+    `public/llms/commands.md` describe it. Every landmark fingerprint moves, regenerated on
+    purpose.
 
-**Shape:** to be checked against `scp.ts` when the slice starts: how its short-lived login reads
-and writes the remote tree, and whether the append is a read then a whole-file write or a
-journal append.
+Left out on purpose: real ssh-copy-id's key-first probe to filter installed keys (it contradicts
+decision 12 and is a second path), and a compare-and-swap on the read-then-write append (the race
+window is one command long).
+
+**Shape** (read 2026-12-07): `scp`'s login can read and write a remote file through
+`env.scp.read` / `env.scp.write`, but has no mkdir, so `ScpApi` gains `mkdir` on the same patch
+client. The journal has no append op: the append is a read, then a whole-file write. `scp`'s
+reach-and-transient-login code moves to `commands/transientSession.ts` first, as a pure refactor
+with the `scp` tests green, and takes the program name its error lines carry once
+`ssh-copy-id` needs it.
 
 **TDD:** RED → GREEN through `execute` with the in-memory env; the wire-check extends
 `testSshKeyLogin.ts` (copy the key, then log in with no prompt); mutation gate on
