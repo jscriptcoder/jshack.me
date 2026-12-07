@@ -1,6 +1,7 @@
 # Plan: missions stealth and deadlines
 
-**Status:** Grilled 2026-12-07. Two slices, planned below. Neither started.
+**Status:** Grilled 2026-12-07. Slice 1 shipped (v0.500.0, #823, merged 2026-12-07). Slice 2 not
+started.
 
 The second and third missions follow-ups in `backlog.md` ("missions — deferred": "a job that cares
 about stealth, deadlines"), taken in the order the recognition grill set. Recognition left one
@@ -197,6 +198,18 @@ contractor who leaves their lines behind loses the job and a point of standing.
 
 **Gates:** `npm run typecheck`, `npm run lint`, `npm run test:run`, `npm run build`, version bump
 in `package.json` and `package-lock.json`. No migration.
+
+**As built (#823).** The client's door reads the logs only once the job itself checks out, so a
+miss leaves the job open, dirty logs and all. A blown job closes through the existing `hireme_drop`
+(`ClientMailStore.drop`), so no migration. `generatedLanBox` hands back the box as born (`born`)
+beside the box as it stands, and `logsAsBorn` compares the two `/var/log` subtrees. `MAX_DRAWS`
+went from 5 to 7: an unknown contractor's board keeps only grade-1 draws, about 54% of them, and 5
+rounds left 34 of 20,000 boards short. Ten older mission wire-checks had fixed fixtures that now
+landed on unseen jobs, which their own logins blew; their finders now skip unseen jobs, as the unit
+fixtures do. Evidence: `testMissionStealth` 8 of 8, the other 37 mission and hireme wire-checks
+green; mutation 186 killed, 1 timeout, 5 survived of 192, every survivor equivalent or unreachable.
+Carried risk: `testMissionPay` crashed twice in seven runs at its key-offer lookup (40 board reads
+for a key job, about 5% of grade-1 offers); its retry count is unchanged.
 
 ---
 
