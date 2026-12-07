@@ -34,6 +34,7 @@ const getOffer = (overrides?: Partial<BoardOffer>): BoardOffer => ({
 const getBoard = (overrides?: Partial<ContractBoard>): ContractBoard => ({
   handle: 'neo',
   address: '194.12.34.56',
+  standing: { rank: 'known', completed: 5 },
   current: null,
   offers: [
     getOffer({ ref: 'k7q2' }),
@@ -235,11 +236,17 @@ describe('how a board reads, top to bottom', () => {
     '$ curl -d "offer=<ref>" http://194.12.34.56/accept',
   ];
 
-  it('reads as the welcome, then the offers and how to accept one from a terminal', () => {
+  it('reads as the welcome and the standing, then the offers and how to accept one from a terminal', () => {
     const page = render(getBoard({ offers: [getOffer()] }));
 
     expect(readingOf(page)).toBe(
-      ['Welcome back, neo.', 'Offers', ...offerReading, ...acceptReading].join(' '),
+      [
+        'Welcome back, neo.',
+        'Standing: known · 5 contracts completed',
+        'Offers',
+        ...offerReading,
+        ...acceptReading,
+      ].join(' '),
     );
   });
 
@@ -249,6 +256,7 @@ describe('how a board reads, top to bottom', () => {
     expect(readingOf(page)).toBe(
       [
         'Welcome back, neo.',
+        'Standing: known · 5 contracts completed',
         'Current contract',
         'Copper Systems — retrieve an access key — Halden Logistics — §1,350',
         'Or from a terminal:',

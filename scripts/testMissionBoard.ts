@@ -19,6 +19,9 @@
 //   - A TWO-HOP OFFER SAYS SO. Beside a single-hop offer, a two-hop one reads "retrieve an
 //     internal access key" and quotes a two-hop pay, and its briefing alone says the key is
 //     inside the network.
+//   - STANDING. The store counts the handle's contracts completed and dropped on every read:
+//     the board shows the rank and the completed count, a fresh handle's boards post only
+//     single-box jobs, a known handle's none harder than two hops, and a drop lowers the rank.
 //   - THE DOORS AND THE LOG. A GET of /accept or /drop answers the board and changes nothing,
 //     a form anywhere else on the boards' server is 405, and every POST is an access.log line
 //     naming the board, never with the form.
@@ -28,7 +31,7 @@
 //
 // Exits 0 when all checks pass, 1 on failure, 2 on missing env.
 
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { signRequest } from '../src/core/signedRequest/sign.js';
 import { generateIdentityIn } from '../src/test/factories/identityIn.js';
@@ -42,7 +45,7 @@ import { apGatewayLogWriterKey } from '../src/core/logging/apGatewayLogWriter.js
 import { ACCESS_LOG_PATH } from '../src/core/logging/accessLog.js';
 import { md5 } from '../src/core/generation/md5.js';
 import { missionAddressForNumber } from '../src/core/missions/missionNetwork.js';
-import { missionKind, missionTopology } from '../src/core/missions/missionShape.js';
+import { missionGrade, missionKind, missionTopology } from '../src/core/missions/missionShape.js';
 import { missionTerms } from '../src/core/missions/missionTerms.js';
 
 const NETWORK = process.env.NETWORK_ENDPOINT ?? 'http://localhost:3100/api/network';
@@ -185,6 +188,25 @@ const dayPassedSinceDrop = async (missionNumber: number) => {
     .eq('number', missionNumber);
   if (error) throw new Error(`backdating the drop failed: ${error.message}`);
 };
+
+/** Give a handle `count` contracts long since closed in `state`, as completions and drops
+ *  would leave them. A drop two days old holds no slot on the board any more. */
+const closedContracts = async (handle: string, state: 'completed' | 'abandoned', count: number) => {
+  const closedAt = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+  for (let placed = 0; placed < count; ) {
+    const number = randomInt(256) * 65536 + randomInt(256) * 256 + randomInt(2, 255);
+    const { error } = await sr
+      .from('hireme_missions')
+      .insert({ number, handle, state, accepted_at: closedAt, closed_at: closedAt });
+    // A number somebody already holds is drawn again.
+    if (error === null) placed += 1;
+    else if (error.code !== '23505') throw new Error(`contract insert failed: ${error.message}`);
+  }
+};
+
+/** The grades of the offers a handle's board holds. */
+const offeredGrades = async (handle: string): Promise<readonly number[]> =>
+  inState(await contractsOf(handle), 'offered').map((row) => missionGrade(row.number));
 
 const inState = (rows: readonly ContractRow[], state: string): readonly ContractRow[] =>
   rows.filter((row) => row.state === state);
@@ -559,7 +581,66 @@ const main = async () => {
     `${twoHopBriefing?.subject ?? 'no mail'} / ${singleHopBriefing?.subject ?? 'no mail'}`,
   );
 
-  // === 9. THE LOG NAMES THE BOARD AND NEVER THE FORM. ===
+  // === 9. STANDING: THE RANK ON THE BOARD, AND THE JOBS IT OFFERS. ===
+  // Four fresh boards hold twelve offers; ungated, all twelve would be single-box jobs about
+  // one time in 250.
+  const freshGrades: number[] = [];
+  let freshLine = true;
+  for (const name of ['new1', 'new2', 'new3', 'new4']) {
+    const fresh = handleFor(name);
+    const read = await fetchAt(await boardFor(fresh), '/');
+    freshLine &&= contentOf(read.body).includes('Standing: unknown · 0 contracts completed');
+    freshGrades.push(...(await offeredGrades(fresh)));
+  }
+  check(
+    'a fresh handle reads as unknown with nothing completed',
+    freshLine,
+    freshLine ? 'every fresh board' : 'a board without the line',
+  );
+  check(
+    "an unknown handle's boards post single-box jobs only, and fill",
+    freshGrades.length === 12 && freshGrades.every((grade) => grade === 1),
+    `grades [${freshGrades.join(',')}]`,
+  );
+
+  const known = handleFor('known');
+  const knownBoard = await boardFor(known);
+  await closedContracts(known, 'completed', 4);
+  await closedContracts(known, 'abandoned', 1);
+  const knownContent = contentOf((await fetchAt(knownBoard, '/')).body);
+  const knownGrades = await offeredGrades(known);
+  check(
+    'four completed and one dropped read as known, with four completed',
+    knownContent.includes('Standing: known · 4 contracts completed'),
+    knownContent.match(/Standing: [^<]*/)?.[0] ?? 'no standing line',
+  );
+  check(
+    "a known handle's board posts nothing harder than two hops, and fills",
+    knownGrades.length === 3 && knownGrades.every((grade) => grade <= 2),
+    `grades [${knownGrades.join(',')}]`,
+  );
+
+  await closedContracts(known, 'abandoned', 1);
+  const loweredContent = contentOf((await fetchAt(knownBoard, '/')).body);
+  check(
+    'a second drop takes the handle back to unknown, its completions still counted',
+    loweredContent.includes('Standing: unknown · 4 contracts completed') &&
+      refsOn(loweredContent).length === 3,
+    loweredContent.match(/Standing: [^<]*/)?.[0] ?? 'no standing line',
+  );
+
+  const trusted = handleFor('trusted');
+  const trustedBoard = await boardFor(trusted);
+  await closedContracts(trusted, 'completed', 9);
+  await closedContracts(trusted, 'abandoned', 1);
+  const trustedContent = contentOf((await fetchAt(trustedBoard, '/')).body);
+  check(
+    'nine completed and one dropped read as trusted',
+    trustedContent.includes('Standing: trusted · 9 contracts completed'),
+    trustedContent.match(/Standing: [^<]*/)?.[0] ?? 'no standing line',
+  );
+
+  // === 10. THE LOG NAMES THE BOARD AND NEVER THE FORM. ===
   const log = await boardsLog();
   check(
     'every accept and drop is a POST line naming the board, never with the form',

@@ -28,6 +28,7 @@ import { missionAddressForNumber, missionEssid } from '../missions/missionNetwor
 import {
   chainFinal,
   incidentFinal,
+  missionGrade,
   missionShape,
   missionTopology,
   recordsStorage,
@@ -63,6 +64,7 @@ import {
   missionPlantContent,
 } from '../missions/missionFileItem.js';
 import { contractBoardPage, dropContractPage, type BoardNotice } from './contractBoard.js';
+import { rankOf } from './standing.js';
 
 export type OfferCandidate = {
   readonly number: number;
@@ -119,6 +121,9 @@ const boardSchema = z.object({
   current: z.number().int().nullable(),
   /** Slots a job dropped within the day still holds. */
   waiting: z.number().int(),
+  /** The handle's contracts ever completed and dropped: its standing. */
+  completed: z.number().int(),
+  dropped: z.number().int(),
 });
 
 type HeldBoard = z.infer<typeof boardSchema>;
@@ -147,12 +152,15 @@ const targetsOn = (held: HeldBoard): readonly string[] =>
     ...(held.current === null ? [] : [held.current]),
   ].map((missionNumber) => missionTopology(missionNumber).stem);
 
-/** A round of fresh draws, less any against a target the board or an earlier draw names. */
+/** A round of fresh draws, less any harder than the handle's rank is offered, or against a
+ *  target the board or an earlier draw names. */
 const drawCandidates = (door: BoardDoor, held: HeldBoard): readonly OfferCandidate[] => {
   const named = new Set(targetsOn(held));
+  const { maxGrade } = rankOf(held);
   const candidates: OfferCandidate[] = [];
   for (let draw = 0; draw < BOARD_SLOTS; draw += 1) {
     const candidate = { number: door.drawNumber(), ref: door.drawRef() };
+    if (missionGrade(candidate.number) > maxGrade) continue;
     const { stem } = missionTopology(candidate.number);
     if (named.has(stem)) continue;
     named.add(stem);
@@ -185,6 +193,7 @@ const pageOf = (door: BoardDoor, held: HeldBoard, notice?: BoardNotice): string 
   contractBoardPage({
     handle: door.handle,
     address: door.address,
+    standing: { rank: rankOf(held).name, completed: held.completed },
     current: held.current === null ? null : missionTerms(held.current),
     offers: held.offers.map(({ number, ref }) => ({ ref, terms: missionTerms(number) })),
     ...(notice === undefined ? {} : { notice }),

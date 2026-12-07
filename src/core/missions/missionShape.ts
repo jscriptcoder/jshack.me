@@ -879,6 +879,15 @@ export const missionTopology = (missionNumber: number): MissionTopology => {
   return { stem, keyBoxOctet, frontBoxOctet: front?.octet ?? null };
 };
 
+/** How hard a contract is, which decides whether a board offers it to a contractor of a given
+ *  standing: 1 on a single box, 2 two hops deep, 3 for the two kinds that ask work on both
+ *  boxes. A pure function of the number, as the job's kind and hops are. */
+export const missionGrade = (missionNumber: number): 1 | 2 | 3 => {
+  const kind = missionKind(missionNumber);
+  if (kind === 'chain' || kind === 'incident') return 3;
+  return missionTopology(missionNumber).frontBoxOctet === null ? 1 : 2;
+};
+
 /** A two-hop contract's front box, on a stream of its own so drawing it moved nothing the key
  *  box had: a route from the six, and its own safe base under that route's draw. */
 const drawFrontBox = (
