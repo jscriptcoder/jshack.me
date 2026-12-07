@@ -2055,7 +2055,40 @@ agreed order:
     fingerprint logged from his address. A home with no `.ssh` got one, owned by the account.
     Nothing was found. Decisions left out are in `backlog.md` (the shipped "remember a login"
     item). Announced on valleynews.io `/dev` (story 33). The plan is retired.
-    **Pick up here (2026-12-07):** the owner's choice from `backlog.md`.
+66. ✅ **Missions recognition (v0.498.0–v0.499.0, PRs #821–#822, merged 2026-12-07).** The first
+    missions follow-up: finished jobs earn a contractor standing, which the board reads and
+    hireme.io shows, grilled into 13 decisions. As built
+    ([`missions-architecture.md`](./missions-architecture.md), "Recognition"):
+    - **Standing** belongs to the emailit.io handle and is completed less dropped, counted from
+      its `hireme_missions` rows on every read, never stored (`core/hireme/standing.ts`). Ranks:
+      **unknown** 0–2, **known** 3–7, **trusted** 8 and up. No floor at 0, since only the rank
+      shows. One standing for both hats.
+    - **A job's grade** is a pure function of its number (`missionGrade`): 1 a single box, 2 any
+      other two-hop job, 3 a chain or incident-response job. `drawCandidates` skips a draw above
+      the rank's grade, so an unknown board posts single-box jobs only; posted offers stay when
+      the rank moves, and the operator's `post` stays ungated.
+    - **The board** shows `Standing: known · 5 contracts completed` above the current contract;
+      `hireme_post_offers` answers the two counts (`20261208000000_hireme_standing.sql`).
+    - **The roll**, `GET hireme.io/contractors`, linked from the front page: the top 20 at standing
+      1 or more, by standing, then completions, then handle, each with its rank; answered by a
+      function from `hireme_contractors()` (`20261209000000_hireme_contractors.sql`), so a root's
+      file there is never read; each fetch an `access.log` line. No opt-out.
+
+    Both migrations went to dev and prod before their merge, since the merged code reads them.
+    Mutation gates: standing 174 of 180 killed (every mutant on a changed line); the roll 45 of
+    47, then one survivor killed by a tighter test, the last an equivalent closing tag.
+    Wire-checks: `testMissionBoard` 32/32, `testContractorsRoll` 7/7, `testHireme` 21/21. **Close-out (2026-12-07, v0.499.0):** one
+    browser run with a fresh Stonebury player. The board read `Standing: unknown · 0 contracts
+    completed` with grade 1 offers only; a real key job (the key in the box's MySQL datadir) paid
+    §1,750 and the line read `1 contract completed`. Completions staged with the service role took
+    it to known, where a two-hop cleanup job came up, and to trusted, where a chain and an
+    incident-response job did; accepting and dropping a job took it back to known with those
+    offers still posted. `curl hireme.io/contractors` and lynx through the front page's link showed
+    it first on the roll. Two small findings, neither caused by the slices, are in `backlog.md`
+    ("Missions-recognition close-out findings"). Announced on valleynews.io `/dev` (story 34). The
+    plan is retired.
+    **Pick up here (2026-12-07):** the owner's choice from `backlog.md`; the next missions
+    follow-ups by the grill's order are stealth and deadlines.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan

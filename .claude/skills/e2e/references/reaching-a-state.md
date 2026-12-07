@@ -435,7 +435,7 @@ posts the offers itself.
 | 4 | Pick the offer offline BEFORE accepting | The board never shows an address. Read the numbers: `select number, ref from hireme_missions where handle = '<h>' and state = 'offered'` (local psql), then `missionShape(n).route` and `missionKeyPath(n)` per number. All three were msfconsole on the run, but a hydra one needs `plaintextFor(missionShape(n).keyBoxRootHash)` |
 | 5 | `lynx http://<board>/`, the cursor opens on the FIRST `[ Accept ]`; `Enter` | Read `[aria-current="true"]`'s `textContent` before `Enter`. `ArrowDown` from there reaches the next offer's `[ Accept ]` directly. `curl -d "offer=<ref>" http://<board>/accept` is the same door without lynx |
 | 6 | `q`, then `mail` and `mail read <n>` for `Contract: <target>` | The briefing comes from `<client>@emailit.io` and gives the 195 address |
-| 7 | `msfconsole <address> <forward port>` → `cat <key path>` → `exit` | The forward's port is `missionShape(n).forwards[0].publicPort`, always `80` since v0.446.1 (an ftp draw could not be rooted). `cat` is paced (above) |
+| 7 | `msfconsole <address> <forward port>` → `cat <key path>` → `exit` | The forward's port is `missionShape(n).forwards[0].publicPort`, always `80` since v0.446.1 (an ftp draw could not be rooted). `cat` is paced (above). **Check `missionShape(n).storage` first**: on `database` storage there is no key file (`cat` answers `No such file or directory`), and as root `cat /var/lib/mysql/data.json` holds the key as a row; on `gpg` it is sealed (missions-architecture.md, "Where the key is stored"). **Wait a beat after `exit` before the next command**: once, the command typed at once was looked up on the box just left (`bash: mail: command not found`) |
 | 8 | `mail reply <briefing n>`, type `ACCESS-… jsc…` on the top line, `^O`, `^X` | The caret lands at the END of the quote: see [driving-the-terminal.md](driving-the-terminal.md), "Composing mail". Lines starting `>` are never read, so the key must be typed, not quoted |
 | 9 | `mail`, `mail read <n>`, `wallet balance` | The reply is instant: "Key received. <pay> JSC sent to jsc…", and the balance is the pay |
 
@@ -444,6 +444,16 @@ contract`); the same key again from the contractor gets "That job is already clo
 `curl -d "confirm=yes" http://<board>/drop` drops a job and the client mails one line. An offer
 line shows only client, pay and pitch, so two different offers can read alike; tell them apart by
 ref, never by the words.
+
+**Then: a board at a given standing** (verified 2026-12-07, v0.499.0). A board's rank comes from
+the handle's `completed` and `abandoned` rows, so stage it with the service role rather than by
+finishing jobs: insert `completed` rows with `accepted_at` and `closed_at` 48 hours back and a
+fresh 24-bit number (`docker exec supabase_db_jshack-me psql …`, a conflicting number drawn
+again), three for known and eight for trusted. Posted offers stay when the rank moves, so turn
+the board over to see the new grade: back-date the handle's `offered` rows' `posted_at` by 25
+hours, then read the board. Name each offer's grade offline with `missionGrade(n)`
+(`core/missions/missionShape.ts`). A grade 3 job is about one draw in nine, so a trusted board
+can take several turnovers to show one.
 
 **Clean up.** `hireme.ts drop <handle>` only ABANDONS the contract — the network stays reachable
 for good by design. True removal is a service-role `delete()` of the `hireme_missions` row (plus

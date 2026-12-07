@@ -79,6 +79,17 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   (v0.488.0–v0.494.0, PRs #811–#817; see `project-status.md`). Coins having nothing to buy stays
   with the wallet follow-ups below, for the buyit.io grill.
 
+- **Missions-recognition close-out findings (2026-12-07, v0.499.0) — open, not yet decided.** The
+  browser run over standing and the roll turned up two small things, neither caused by them:
+  - **The roll reads `* 1.` in lynx.** `/contractors` is a `<ul>` whose lines carry their own
+    positions, so lynx draws a bullet and the number. Plain `<p>` lines would keep the positions
+    for `curl` and drop the bullet; a `<ol>` would number in lynx but leave `curl` without them.
+  - **The first command after `exit` from a remote shell can run against the box just left.**
+    Seen once: after `exit` from a root shell on a contract's key box, the prompt already read
+    `wren@wrenbox`, but `mail reply 3` typed at once answered `bash: mail: command not found.
+    Install with: apt install mailutils`, as on the remote box, which has no `mail`. The same
+    command a moment later worked. Not reproduced or investigated yet.
+
 - **Playthrough-fixes close-out findings (2026-12-06, v0.494.0) — RESOLVED v0.495.0.** Three
   small things the browser run over the fixes turned up, none of them caused by the fixes:
   - **`cp` dropped the execute bit.** A copy now keeps its source's permissions, as a file `scp`
@@ -103,7 +114,8 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
 
 - **Crypto wallet — follow-ups deferred.** The wallet epic shipped at v0.362.0 (as-built:
   [`wallet-architecture.md`](./wallet-architecture.md)). Four things were left out on purpose:
-  **recognition**, the other half of a mission reward, to be designed with missions; **anything to
+  **recognition**, the other half of a mission reward (shipped with missions at v0.498.0–v0.499.0,
+  `missions-architecture.md`, "Recognition"); **anything to
   spend JSC on**, which rideit.io's 25 JSC fare began to answer at v0.432.0; **mission payouts**,
   which will call the operator mint; and **generated wallets as loot**, a world-content story that
   would reopen the rule that generated boxes hold no loot. Wallets in the world, holding a
@@ -225,8 +237,14 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     posted on a network another player really broke into, its evidence the lines their actions
     left; it shows a stranger a real player's address and identity, needs a black-hat job first
     and cannot be tested with fixed data, so it needs a grill of its own, privacy first.
-  - **Recognition for completed jobs**, the other half of a mission reward; completions are only
-    in `hireme_missions` today.
+  - **Recognition for completed jobs — SHIPPED (v0.498.0–v0.499.0, 2026-12-07).** A handle's
+    standing (completed less dropped) ranks it unknown, known or trusted, which gates the grade of
+    job its board offers, shows on the board, and puts it on hireme.io's public `/contractors`
+    roll (`missions-architecture.md`, "Recognition"; `project-status.md`, item 66). Left out on
+    purpose: **a standing per hat**, black and white, waiting for a second, darknet operator;
+    **what a stealth or deadline failure costs**, for their own grills; **the grade of each later
+    template**, set in its own grill; **an opt-out** from the roll and **a page per handle**; and
+    **mail when a rank changes**, since the player finds out by playing.
   - **Places posting vacancies** that say how they run (the old `hireit.io` idea), and a second,
     darknet operator.
   - **Look-alike offers.** An offer's line shows only client, kind, pay and pitch, so two jobs read

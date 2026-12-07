@@ -36,7 +36,9 @@ server** answers at every board's address.
   It carries the form (one `email` field, `[ Apply ]`), the recipe
   `curl -d "email=neo@emailit.io" http://hireme.io/apply`, and the line "Contracts pay in JSC, to
   the wallet address you send with your proof of work.", the one thing the agency says about pay
-  before a briefing does. Its findit description says "jobs", "work" and "pays", so a newcomer's
+  before a briefing does, and a link to the roll of top contractors, `/contractors` (since
+  v0.499.0, answered by a function: [`missions-architecture.md`](./missions-architecture.md),
+  "Recognition"). Its findit description says "jobs", "work" and "pays", so a newcomer's
   one-word search for `job`, `jobs` or `work` ranks it first and `pay` lists it
   (`findit/webIndex.test.ts`). A root can deface it like any file.
 - **`POST /apply` is answered by a function** (`answerApply`, `core/hireme/apply.ts`), matched by
@@ -108,8 +110,9 @@ server** answers at every board's address.
   no findit listing; it answers at every held address.
 - **The board is answered at `/`** for a GET, any query ignored, from a function: the handle
   holding the address asked (`payload.target`), then the board page: title
-  `hireme.io - contractor board`, "Welcome back, neo.", the handle escaped, then the current
-  contract and the offers (since v0.439.0; [`missions-architecture.md`](./missions-architecture.md)
+  `hireme.io - contractor board`, "Welcome back, neo.", the handle escaped, then the standing line
+  (`Standing: known · 5 contracts completed`, since v0.498.0), the current contract and the
+  offers (since v0.439.0; [`missions-architecture.md`](./missions-architecture.md)
   §5, where `POST /accept` and `POST /drop` are answered too). A root's `index.html` never
   replaces a board. Another path is a file from the box's empty web root, so a 404; any other POST
   is the usual 405. No handle on the second read is `host_unreachable`; a failed read is a 500
@@ -194,7 +197,9 @@ ceiling at v0.422.0, with no raise.
 The missions epic (v0.438.0–v0.441.0) built on this without changing the machines, the addresses
 or the lookup: offers on every board, accept and drop, the briefing by mail, the 195 contract
 networks, the client paying a mailed key through the mint, and `/etc/hireme/contracts` beside the
-boards' list. As-built: [`missions-architecture.md`](./missions-architecture.md). A second,
+boards' list. Recognition (v0.498.0–v0.499.0) added a standing per handle that gates the
+board's offers by grade, its line on the board, and hireme.io's public `/contractors` roll.
+As-built: [`missions-architecture.md`](./missions-architecture.md). A second,
 darknet operator stays open as later content (`backlog.md`, "missions — deferred").
 
 ## Key files
@@ -202,8 +207,9 @@ darknet operator stays open as later content (`backlog.md`, "missions — deferr
 - **Server**: `supabase/migrations/20261020020000_hireme_boards.sql`; `api/network.ts` (`apply`,
   `drawBoardAddress`, `findBoardHandle`, `findBoards`, `findContracts`) and `api/sessions.ts`
   (the lookup at each door).
-- **hireme**: `core/hireme/` — `apply.ts`, `pages.ts`, `boards.ts`.
-- **Wiring**: `core/network/resolveHttpFetch.ts` (the `/apply` and board dispatch),
+- **hireme**: `core/hireme/` — `apply.ts`, `pages.ts`, `boards.ts`; the roll in `contractors.ts`.
+- **Wiring**: `core/network/resolveHttpFetch.ts` (the `/apply`, `/contractors` and board
+  dispatch),
   `core/network/resolveHttpSweep.ts`, `core/network/resolveCrossPlayerFs.ts` (the list),
   `core/generation/fixedSites.ts`, `core/generation/fixedSiteFs.ts`, `core/generation/world.ts`,
   `core/generation/ip.ts`, `core/commands/whois.ts`, `core/emailit/signup.ts`

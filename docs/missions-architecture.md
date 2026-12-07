@@ -516,6 +516,51 @@ boards' server's fetch handler (`resolveHttpFetch.ts`); the doors and their word
   Every `POST /accept` and `POST /drop` is an `access.log` line on the boards' server naming the
   board asked, never the form.
 
+## Recognition
+
+A finished job earns its contractor standing, and the standing decides what the board offers
+(v0.498.0) and shows in public on hireme.io (v0.499.0). The rules are in
+`core/hireme/standing.ts`; the board and the roll only read them.
+
+- **Standing belongs to the emailit.io handle**, as the board does: whoever holds the mailbox
+  works at its standing. It is **completed less dropped**, counted from the handle's own
+  `hireme_missions` rows on every read and never stored, so completions from before it shipped
+  counted from the first read. Every completion counts one, whatever its kind or pay; a burned
+  offer, or an accepted job never finished, counts nothing. There is no floor at 0: standing is
+  only ever shown as a rank, so a standing below 0 reads exactly as 0 does. One standing covers
+  black-hat and white-hat work.
+- **Three ranks** (`rankOf`): **unknown** at standing 0 to 2, **known** at 3 to 7, **trusted**
+  at 8 and up.
+- **A job has a grade**, a pure function of its number like its kind and pay (`missionGrade`,
+  `core/missions/missionShape.ts`): **1** a single box, **2** any other two-hop job, **3** a
+  chain or incident-response job. Over random numbers grade 1 is about 63%, grade 2 about 26%,
+  grade 3 about 11%.
+- **The rank decides which jobs a board offers, never their terms.** `drawCandidates` skips a
+  candidate above the rank's grade (1 for unknown, 2 for known, 3 for trusted) as it skips a
+  repeated target, so a draw is spent and the round goes on. An unknown board keeps about five
+  draws in eight and still fills three slots within `MAX_DRAWS` rounds but about once in 10,000
+  reads, and then fills on the next. Offers already posted stay when the rank moves either way;
+  only the next top-up follows it. The operator's `hireme.ts post` stays ungated, a staging tool.
+- **The store counts**: `hireme_post_offers` answers `completed` and `dropped` beside the offers,
+  under the handle's lock (`20261208000000_hireme_standing.sql`), and `boardSchema` requires
+  them.
+- **The board shows one line** under the welcome, above the current contract:
+  `Standing: known · 5 contracts completed` (`1 contract completed` in the singular). It shows
+  the completed count, not the standing. Nothing explains the ranks, the thresholds or what a
+  drop costs, and no mail is sent when a rank changes: the player finds out by playing. A drop
+  that takes a trusted handle to known says so on the drop page itself.
+- **The roll**: `GET http://hireme.io/contractors` lists the top 20 handles at standing 1 or more,
+  highest standing first, then most jobs completed, then by handle, each as
+  `1. trinity@emailit.io · trusted · 12 contracts completed` in a `<ul>`; with nobody on it,
+  "No contractors yet.". The store ranks and cuts it (`hireme_contractors()`,
+  `20261209000000_hireme_contractors.sql`, `service_role` only); `answerContractors`
+  (`core/hireme/contractors.ts`, server only) checks the reply and turns each standing into its
+  rank's name. hireme.io's front page links to it ("Our top contractors"). It is answered by a
+  function, matched in `resolveHttpFetch.ts` after the 405 for a form, so a root's file at that
+  path is never read and a dark hireme answers none. Each fetch is a `GET /contractors` line in
+  hireme's `access.log`. There is no opt-out and no page per handle: a famous contractor is a
+  known mailbox to crack, and behind it a board worth taking over.
+
 ## 6. The briefing and the client's door
 
 - **A client writes from a reserved emailit.io handle of its own** (`copper-ops`,
@@ -558,7 +603,7 @@ boards' server's fetch handler (`resolveHttpFetch.ts`); the doors and their word
 - **No secret, no proof**: with `MISSION_KEY_SECRET` unset a mail to a client handle answers 500
   `mission_secret_missing` before anything is counted; mail between players is untouched.
 - **A payout shows on chainit as any mint does**: a mint to an address, never which job paid it.
-  Recognition for completed jobs (the other half of a reward) is not built.
+  Recognition for completed jobs, the other half of a reward, is in "Recognition" above.
 
 ## Tamper jobs
 
@@ -2003,9 +2048,13 @@ against a ceiling of 313,375 B.
   (`clientMail.test.ts`); the root view (`contractsList.test.ts`, `resolveCrossPlayerFs.test.ts`);
   the operator's orders (`hiremeOrders.test.ts`).
 - **Wire-checks** (vs `vercel dev` + local supabase): `scripts/testMissions.ts` (19: the network,
-  both routes, the key, the join refusal, the trace, `rm` sticking); `testMissionBoard.ts` (26:
+  both routes, the key, the join refusal, the trace, `rm` sticking); `testMissionBoard.ts` (32:
   offers, the turnover by back-dating `posted_at`, accept and drop with both races fired
-  together, a dropped slot's day by back-dating `closed_at`, one target per board); `testMissionPay.ts` (15: every reply, the race paying once, the hole, the send
+  together, a dropped slot's day by back-dating `closed_at`, one target per board, and standing:
+  the line, unknown boards posting grade 1 only, a known handle none above grade 2, a drop
+  lowering the rank); `testContractorsRoll.ts` (7: the roll's order, a standing-0 handle left
+  off, twenty at most, a planted file ignored, a form refused, the front page's link, the log);
+  `testMissionPay.ts` (15: every reply, the race paying once, the hole, the send
   limit); `testMissionContracts.ts` (11: the root view, through real accepts, a drop and a
   completion); one per leak route, each from the scan to the payout and each way a route closes:
   `testMissionLeak.ts` (16), `testMissionFtp.ts` (27), `testMissionMysql.ts` (28),
@@ -2320,7 +2369,7 @@ database login the briefing hands over); `testMissionLockout.ts` (20: a job acce
 Deferred, in `backlog.md` under "missions — deferred": believable filler behind real doors and
 decoys alike; further templates (deep chains, switches, the gpg passphrase on a third box, the
 library route, stealth, deadlines, a harder leak); a lead to the key box on the front box, as a
-seventh inside route; recognition for completed jobs; a second, darknet operator; and for tamper
+seventh inside route; a second, darknet operator; and for tamper
 jobs, adding a record, a second copy the client also checks, an audit log to keep clean, a
 white-hat fix, and clients and settings of their own. Set aside by the black-hat kinds: a hidden
 second copy of a destroyed file the client also wants gone, and chains longer than two steps.
@@ -2358,7 +2407,9 @@ Set aside by the white-hat kinds, in `backlog.md`: the script jobs (legacy's `sc
 - **The lay-in and the doors**: `core/network/missionBoxFiles.ts`, `core/sessions/doorAdmission.ts`,
   `core/generation/missionKeyBoxFs.ts`, `core/crypto/gpgCodec.ts` (the cipher the server seals a
   gpg contract's key with).
-- **hireme**: `core/hireme/boards.ts` (the lookup), `contractBoard.ts`, `contracts.ts`.
+- **hireme**: `core/hireme/boards.ts` (the lookup), `contractBoard.ts`, `contracts.ts`,
+  `standing.ts` (the ranks), `contractors.ts` (the roll); the store's counts and roll in
+  `20261208000000_hireme_standing.sql` and `20261209000000_hireme_contractors.sql`.
 - **Wiring**: `core/network/resolveHttpFetch.ts`, `core/network/resolveCrossPlayerFs.ts`,
   `core/patches/remoteWritePermission.ts`, `core/emailit/handleResolveMail.ts`,
   `core/emailit/signup.ts` (`RESERVED_HANDLES`), `core/commands/whois.ts`,
