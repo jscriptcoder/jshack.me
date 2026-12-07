@@ -42,6 +42,7 @@ import {
   formatWordlist,
 } from '../src/core/wordlist/defaultWordlist.js';
 import {
+  missionDeadlineHours,
   missionShape,
   missionStealth,
   type MissionKind,
@@ -107,11 +108,12 @@ const SSH_PORT = 2222;
 const RUN = Date.now().toString(36).slice(-6);
 
 /** The first single-hop stealth jobs of `kind` from 400,000 up whose target falls to hydra, so
- *  its root is on the list every player has. */
+ *  its root is on the list every player has, and with no deadline to race. */
 const stealthJobs = (kind: MissionKind, count: number): readonly number[] => {
   const found: number[] = [];
   for (let candidate = 400000; candidate < 2_000_000 && found.length < count; candidate += 1) {
     if (!isMissionNumber(candidate) || !missionStealth(candidate)) continue;
+    if (missionDeadlineHours(candidate) !== null) continue;
     const shape = missionShape(candidate);
     if (shape.kind === kind && shape.frontBox === null && shape.keyBox.route === 'hydra') {
       found.push(candidate);

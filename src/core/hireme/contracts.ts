@@ -28,6 +28,7 @@ import { missionAddressForNumber, missionEssid } from '../missions/missionNetwor
 import {
   chainFinal,
   incidentFinal,
+  missionDeadlineHours,
   missionGrade,
   missionShape,
   missionStealth,
@@ -66,6 +67,7 @@ import {
 } from '../missions/missionFileItem.js';
 import { contractBoardPage, dropContractPage, type BoardNotice } from './contractBoard.js';
 import { rankOf } from './standing.js';
+import { utcClock, utcDay } from './dueTime.js';
 
 export type OfferCandidate = {
   readonly number: number;
@@ -90,11 +92,15 @@ export type BoardStore = {
     readonly candidates: readonly OfferCandidate[];
   }) => StoreReply;
   /** Take the offer numbered `number`, delivering the briefing: `accepted`, `busy` (a job is
-   *  already held) or `gone` (it is no longer this handle's offer). */
+   *  already held) or `gone` (it is no longer this handle's offer). A job with a deadline is
+   *  held due at `dueAt`, and `late` is the client's word the store delivers if it is still
+   *  held then; both are null on a job without one. */
   readonly accept: (request: {
     readonly handle: string;
     readonly number: number;
     readonly briefing: ContractMail;
+    readonly dueAt: number | null;
+    readonly late: ContractMail | null;
   }) => StoreReply;
   /** Abandon the job numbered `number`, delivering the client's line: `dropped`, or
    *  `no_contract` when it is not the job held. */
@@ -115,11 +121,15 @@ type BoardDoor = {
   readonly drawNumber: () => number;
   /** A ref for an offer, as its form posts it. */
   readonly drawRef: () => string;
+  /** The server's clock, in epoch milliseconds: what a deadline is counted from. */
+  readonly now: () => number;
 };
 
 const boardSchema = z.object({
   offers: z.array(z.object({ number: z.number().int(), ref: z.string() })),
   current: z.number().int().nullable(),
+  /** When the current job is due, or null for a job without a deadline. */
+  due_at: z.iso.datetime({ offset: true }).nullable(),
   /** Slots a job dropped within the day still holds. */
   waiting: z.number().int(),
   /** The handle's contracts ever completed and dropped: its standing. */
@@ -136,10 +146,11 @@ const dropOutcomeSchema = z.enum(['dropped', 'no_contract']);
 const BOARD_SLOTS = 3;
 
 /** How many rounds of fresh draws a short board is offered. Collisions are rare enough that
- *  running out leaves a board briefly short, never broken. Seven, because an unknown
- *  contractor's board keeps only single-box work that need not be done unseen, about 54% of
- *  draws: 21 draws leave it short about once in 40,000 reads (measured over 20,000 boards). */
-const MAX_DRAWS = 7;
+ *  running out leaves a board briefly short, never broken. Eleven, because an unknown
+ *  contractor's board keeps only single-box work that need be done neither unseen nor in time,
+ *  about 40% of draws, and those against a target already drawn count once: 33 draws leave it
+ *  short about once in 44,000 reads (measured over 400,000 boards). */
+const MAX_DRAWS = 11;
 
 const BUSY = 'Finish or drop your current contract first';
 const GONE = 'That offer is no longer available.';
@@ -198,6 +209,7 @@ const pageOf = (door: BoardDoor, held: HeldBoard, notice?: BoardNotice): string 
     address: door.address,
     standing: { rank: rankOf(held).name, completed: held.completed },
     current: held.current === null ? null : missionTerms(held.current),
+    due: held.due_at === null ? null : { at: Date.parse(held.due_at), now: door.now() },
     offers: held.offers.map(({ number, ref }) => ({ ref, terms: missionTerms(number) })),
     ...(notice === undefined ? {} : { notice }),
   });
@@ -468,17 +480,26 @@ const jobLines = (
 };
 
 /** What a job's terms ask beyond its work, said before the last two lines every job ends with,
- *  how to write back and what no proof costs. The condition is said, and what breaking it costs,
+ *  how to write back and what no proof costs. Each condition is said, and what breaking it costs,
  *  never how the client will know. */
-const withConditions = (missionNumber: number, lines: readonly string[]): readonly string[] => {
-  if (!missionStealth(missionNumber)) return lines;
-  const howPaid = lines.slice(-2);
-  return [
-    ...lines.slice(0, -2),
-    'Nobody there can know anyone was in. If they find out, the deal is off.',
-    '',
-    ...howPaid,
+const withConditions = (
+  missionNumber: number,
+  dueAt: number | null,
+  lines: readonly string[],
+): readonly string[] => {
+  const conditions = [
+    ...(missionStealth(missionNumber)
+      ? ['Nobody there can know anyone was in. If they find out, the deal is off.']
+      : []),
+    ...(dueAt === null
+      ? []
+      : [
+          `You have until ${utcClock(dueAt)} UTC on ${utcDay(dueAt)}. After that, the deal is off.`,
+        ]),
   ];
+  if (conditions.length === 0) return lines;
+  const howPaid = lines.slice(-2);
+  return [...lines.slice(0, -2), ...conditions, '', ...howPaid];
 };
 
 /** One root login a white-hat client hands over, as every briefing sets it out: the `ssh` line
@@ -821,6 +842,7 @@ const whiteHatLines = (
  *  hand over. */
 const briefingOf = (
   missionNumber: number,
+  dueAt: number | null,
   missionSecret: string | undefined,
   rawSecrets: string | undefined,
 ): ContractMail | null => {
@@ -844,7 +866,7 @@ const briefingOf = (
         '',
         `Our customer is ${terms.targetCompany}. Their network is at ${missionAddressForNumber(missionNumber)}.`,
         '',
-        ...lines,
+        ...withConditions(missionNumber, dueAt, lines),
         '',
         `-- ${terms.client.company}`,
         '',
@@ -871,7 +893,7 @@ const briefingOf = (
       '',
       `The target is ${terms.targetCompany}. Their network is at ${missionAddressForNumber(missionNumber)}.`,
       '',
-      ...withConditions(missionNumber, jobLines(missionNumber, terms, inside)),
+      ...withConditions(missionNumber, dueAt, jobLines(missionNumber, terms, inside)),
       '',
       `-- ${terms.client.company}`,
       '',
@@ -889,6 +911,18 @@ const dropLineOf = (missionNumber: number): ContractMail => {
     ),
   };
 };
+
+/** The client's word on a job still held when it falls due. */
+export const lateMailOf = (missionNumber: number): ContractMail => {
+  const terms = missionTerms(missionNumber);
+  return {
+    sender: clientAddress(terms),
+    subject: subjectOf(terms),
+    body: ['Too late. The deal is off.', '', `-- ${terms.client.company}`, ''].join('\n'),
+  };
+};
+
+const HOUR_MS = 3_600_000;
 
 /** The board, topped up, or null when the store could not say what it holds. */
 export const answerContractBoard = async (door: BoardDoor): Promise<string | null> => {
@@ -920,9 +954,18 @@ export const answerAccept = async ({
   const offer = held.offers.find((candidate) => candidate.ref === ref);
   if (offer === undefined) return pageOf(door, held, { message: GONE, under: { offer: ref } });
 
-  const briefing = briefingOf(offer.number, missionSecret, rawSecrets);
+  // Counted once, so the briefing names the very moment the store holds the job due.
+  const hours = missionDeadlineHours(offer.number);
+  const dueAt = hours === null ? null : door.now() + hours * HOUR_MS;
+  const briefing = briefingOf(offer.number, dueAt, missionSecret, rawSecrets);
   if (briefing === null) return null;
-  const reply = await door.store.accept({ handle: door.handle, number: offer.number, briefing });
+  const reply = await door.store.accept({
+    handle: door.handle,
+    number: offer.number,
+    briefing,
+    dueAt,
+    late: dueAt === null ? null : lateMailOf(offer.number),
+  });
   const outcome = acceptOutcomeSchema.safeParse(reply.data);
   if (reply.error || !outcome.success) return null;
   if (outcome.data === 'busy') return reread(door, { message: BUSY, under: { offer: ref } });

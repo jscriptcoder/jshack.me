@@ -21,6 +21,7 @@ import { createPrng } from '../generation/prng.js';
 import {
   chainFinal,
   incidentFinal,
+  missionDeadlineHours,
   missionKind,
   missionStealth,
   missionTopology,
@@ -495,12 +496,17 @@ const capitalised = (word: string): string => word.charAt(0).toUpperCase() + wor
  *  terms, with any condition the client sets said in the kind and paid for. */
 export const missionTerms = (missionNumber: number): MissionTerms => {
   const terms = contractTerms(missionNumber);
-  if (!missionStealth(missionNumber)) return terms;
-  // Unseen work pays half as much again, to the nearest 50, a half rounding up.
+  const hours = missionDeadlineHours(missionNumber);
+  const conditions = [
+    ...(missionStealth(missionNumber) ? ['unseen'] : []),
+    ...(hours === null ? [] : [`within ${hours} hours`]),
+  ];
+  if (conditions.length === 0) return terms;
+  // Each condition pays half as much again, to the nearest 50, a half rounding up.
   return {
     ...terms,
-    kind: `${terms.kind}, unseen`,
-    pay: Math.ceil((terms.pay * 1.5) / PAY_STEP) * PAY_STEP,
+    kind: [terms.kind, ...conditions].join(', '),
+    pay: Math.ceil((terms.pay * (1 + conditions.length / 2)) / PAY_STEP) * PAY_STEP,
   };
 };
 

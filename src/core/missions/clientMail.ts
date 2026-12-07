@@ -154,7 +154,8 @@ type StoreReply = Promise<{ readonly data: unknown; readonly error: unknown }>;
 
 export type ClientMailStore = {
   /** Check the sender's password and count the send, answering with the sender's accepted
-   *  and completed jobs, or the word that refused it. */
+   *  and completed jobs and the jobs it just closed for running past their time, their client's
+   *  word delivered, or the word that refused it. */
   readonly open: (login: {
     readonly handle: string;
     readonly passwordMd5: string;
@@ -203,6 +204,7 @@ const openedSchema = z.discriminatedUnion('outcome', [
   z.object({
     outcome: z.literal('opened'),
     jobs: z.array(z.object({ number: z.number().int(), state: z.enum(['accepted', 'completed']) })),
+    late: z.array(z.number().int()),
   }),
   z.object({ outcome: z.enum(['login_failed', 'throttled', 'send_limited']) }),
 ]);
@@ -742,6 +744,11 @@ export const answerClientMail = async ({
   const read = openedSchema.safeParse(opened.data);
   if (opened.error || !read.success) return null;
   if (read.data.outcome !== 'opened') return read.data.outcome;
+  // A job that ran past its time is answered by the word the store landed as it closed it.
+  const ranLate = read.data.late.some(
+    (missionNumber) => missionTerms(missionNumber).client.handle === client.handle,
+  );
+  if (ranLate) return 'replied';
 
   const text = readableText(subject, body);
   const key = firstMatch(text, KEY_SHAPE)?.toUpperCase() ?? null;

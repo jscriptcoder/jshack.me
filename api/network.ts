@@ -667,16 +667,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           logFailure('http-fetch hireme post offers', error);
           return { data: data as unknown, error };
         },
-        accept: async ({ handle, number, briefing }) => {
+        accept: async ({ handle, number, briefing, dueAt, late }) => {
           const { data, error } = await supabase.rpc('hireme_accept', {
             accept_handle: handle,
             accept_number: number,
             mail_sender: briefing.sender,
             mail_subject: briefing.subject,
             mail_body: briefing.body,
-            // The function is STRICT, so a briefing with no file sends an empty name for none.
+            // The function is STRICT, so a briefing with no file sends an empty name for none,
+            // and a job with no deadline an empty due time and late word.
             mail_attachment_name: briefing.attachment?.name ?? '',
             mail_attachment_content: briefing.attachment?.content ?? '',
+            accept_due_at: dueAt === null ? '' : new Date(dueAt).toISOString(),
+            late_mail_sender: late?.sender ?? '',
+            late_mail_subject: late?.subject ?? '',
+            late_mail_body: late?.body ?? '',
           });
           logFailure('http-fetch hireme accept', error);
           return { data: data as unknown, error };

@@ -7,7 +7,8 @@
 //                                 mailbox, or one that already holds an active contract. A
 //                                 number may be chosen (how a dev gets a contract with given
 //                                 axes) or drawn free at random. Prints the address the
-//                                 network now answers at.
+//                                 network now answers at. A job with a deadline is held due
+//                                 its hours from now, as the board would hold it.
 //   drop <handle>                 Abandons the handle's active contract. The network stays
 //                                 reachable (it is persistent and shared); the handle is free
 //                                 to accept again. Refuses a handle with no active contract.
@@ -50,6 +51,8 @@ import {
   missionNumberForAddress,
 } from '../src/core/missions/missionNetwork.js';
 import { requireMissionSecret } from '../src/core/missions/missionSecret.js';
+import { missionDeadlineHours } from '../src/core/missions/missionShape.js';
+import { lateMailOf } from '../src/core/hireme/contracts.js';
 
 const order = readMissionOrder(process.argv.slice(2));
 if (order === null) {
@@ -127,11 +130,18 @@ const accept = async (handle: string, chosen: number | null) => {
     missionNumber = chosen;
   }
 
+  const acceptedAt = Date.now();
+  const hours = missionDeadlineHours(missionNumber);
+  const late = hours === null ? null : lateMailOf(missionNumber);
   const inserted = await sr.from('hireme_missions').insert({
     number: missionNumber,
     handle,
     state: 'accepted',
-    accepted_at: new Date().toISOString(),
+    accepted_at: new Date(acceptedAt).toISOString(),
+    due_at: hours === null ? null : new Date(acceptedAt + hours * 3_600_000).toISOString(),
+    late_sender: late?.sender ?? null,
+    late_subject: late?.subject ?? null,
+    late_body: late?.body ?? null,
   });
   if (inserted.error) fail('accepting the contract', inserted.error);
   // A valid contract number always writes an address.

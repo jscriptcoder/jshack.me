@@ -94,7 +94,7 @@ const makeDeps = (
   // A sender holding no contract, so a client answers with the one reply that needs none.
   const clientMail = {
     open: vi.fn<ClientMailStore['open']>(async () => ({
-      data: over.clientOpened ?? { outcome: 'opened', jobs: [] },
+      data: over.clientOpened ?? { outcome: 'opened', jobs: [], late: [] },
       error: null,
     })),
     complete: vi.fn<ClientMailStore['complete']>(async () => ({ data: 'completed', error: null })),
@@ -745,7 +745,11 @@ describe('a mail on a tamper job is answered from its records box', () => {
   const doneRequest = () =>
     inboxRequest({ op: 'send', to: TERMS.client.handle, subject: 'done', body: 'it is done' });
 
-  const holdingTheJob = { outcome: 'opened', jobs: [{ number: TAMPER_JOB, state: 'accepted' }] };
+  const holdingTheJob = {
+    outcome: 'opened',
+    jobs: [{ number: TAMPER_JOB, state: 'accepted' }],
+    late: [],
+  };
 
   it('completes the job once the journal leaves the records reading right', async () => {
     const { deps, clientMail } = makeDeps({
@@ -842,7 +846,11 @@ describe('a mail on a sabotage job is answered from its target', () => {
   const doneRequest = () =>
     inboxRequest({ op: 'send', to: TERMS.client.handle, subject: 'done', body: 'it is done' });
 
-  const holdingTheJob = { outcome: 'opened', jobs: [{ number: SABOTAGE_JOB, state: 'accepted' }] };
+  const holdingTheJob = {
+    outcome: 'opened',
+    jobs: [{ number: SABOTAGE_JOB, state: 'accepted' }],
+    late: [],
+  };
 
   it.each(['/boot/vmlinuz', '/boot/initrd.img'])(
     'completes the job once the journal has %s gone, with no reboot',
@@ -945,6 +953,7 @@ describe('a mail on a portforward job is answered from its router', () => {
   const holdingTheJob = {
     outcome: 'opened',
     jobs: [{ number: PORTFORWARD_JOB, state: 'accepted' }],
+    late: [],
   };
 
   const NO_WAY_IN = `Port ${publicPort} doesn't reach their ${machine.noun}. No way in, no money.\n\n-- ${TERMS.client.company}\n`;
@@ -1018,7 +1027,11 @@ describe('a mail on a file job is answered from the file it carries', () => {
   )!;
   const TERMS = missionTerms(FILE_JOB);
   const FILE = missionFileContent(FILE_JOB, 'handler-test-secret');
-  const holdingTheJob = { outcome: 'opened', jobs: [{ number: FILE_JOB, state: 'accepted' }] };
+  const holdingTheJob = {
+    outcome: 'opened',
+    jobs: [{ number: FILE_JOB, state: 'accepted' }],
+    late: [],
+  };
 
   const fileRequest = (attachment?: { readonly name: string; readonly content: string }) =>
     inboxRequest({
@@ -1269,7 +1282,11 @@ describe('a mail on a job that must be done unseen', () => {
   /** The handler's deps with the key box's journal holding `authLog` as its auth.log, if any. */
   const depsWith = (authLog: string | null) =>
     makeDeps({
-      clientOpened: { outcome: 'opened', jobs: [{ number: STEALTH_JOB, state: 'accepted' }] },
+      clientOpened: {
+        outcome: 'opened',
+        jobs: [{ number: STEALTH_JOB, state: 'accepted' }],
+        late: [],
+      },
       findPatches: async ({ machine_id }) => ({
         data:
           machine_id === KEY_BOX_ID && authLog !== null

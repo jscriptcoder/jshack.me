@@ -839,6 +839,7 @@ export const handleResolveHttpFetch = async (
       store: deps.contractStore,
       drawNumber: deps.drawContractNumber,
       drawRef: deps.drawOfferRef,
+      now: deps.now,
     };
     const page =
       contractDoor === 'accept'

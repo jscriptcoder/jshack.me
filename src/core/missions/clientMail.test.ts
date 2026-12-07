@@ -127,7 +127,8 @@ type StoreReply = { readonly data: unknown; readonly error: unknown };
 /** A store answering as the functions do, with the words it is told. */
 const clientStore = ({
   jobs = [{ number: JOB, state: 'accepted' }],
-  opened = { outcome: 'opened', jobs },
+  late = [],
+  opened = { outcome: 'opened', jobs, late },
   openError = null,
   completeWord = 'completed',
   completeError = null,
@@ -137,6 +138,8 @@ const clientStore = ({
   dropError = null,
 }: {
   readonly jobs?: readonly Job[];
+  /** The jobs the open itself just closed for running past their time, their mail landed. */
+  readonly late?: readonly number[];
   readonly opened?: unknown;
   readonly openError?: unknown;
   readonly completeWord?: unknown;
@@ -253,6 +256,34 @@ const NO_WALLET_LINE =
 const NO_KEY_LINE = 'No key, no money. Send the key.';
 const WRONG_KEY_LINE = 'That key opens nothing of ours.';
 const CLOSED_LINE = 'That job is already closed.';
+
+describe('a mail about a job that ran past its time', () => {
+  it('is answered by the late word the store just landed, and the client says nothing more', async () => {
+    const { store, completes, replies, drops } = clientStore({ jobs: [], late: [JOB] });
+
+    expect(await mailTo(store)).toBe('replied');
+    expect(completes).toEqual([]);
+    expect(replies).toEqual([]);
+    expect(drops).toEqual([]);
+  });
+
+  it("is answered as ever when the job that ran late was another client's", async () => {
+    const { store, replies } = clientStore({ jobs: [], late: [ELSEWHERE] });
+
+    expect(await mailTo(store)).toBe('replied');
+    expect(replies).toEqual([NO_CONTRACT]);
+  });
+
+  it('pays as ever on a job mailed in time', async () => {
+    const { store, completes } = clientStore({ late: [] });
+
+    await mailTo(store);
+
+    expect(completes.map(({ number, pay }) => ({ number, pay }))).toEqual([
+      { number: JOB, pay: TERMS.pay },
+    ]);
+  });
+});
 
 describe('a mail with the right key', () => {
   it('completes the job, paying the wallet the quoted pay, with the client saying so', async () => {

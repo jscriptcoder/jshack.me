@@ -36,6 +36,7 @@ const getBoard = (overrides?: Partial<ContractBoard>): ContractBoard => ({
   address: '194.12.34.56',
   standing: { rank: 'known', completed: 5 },
   current: null,
+  due: null,
   offers: [
     getOffer({ ref: 'k7q2' }),
     getOffer({ ref: 'p3vx', terms: getTerms({ pay: 500 }) }),
@@ -165,6 +166,51 @@ describe('the current contract on a board', () => {
       'Drop contract',
     );
     expect(textOf(page)).toContain('$ curl -d "confirm=yes" http://194.12.34.56/drop');
+  });
+});
+
+describe('the time a current contract is due', () => {
+  const DUE = Date.UTC(2026, 11, 8, 15, 30, 0);
+  const MINUTE = 60_000;
+  const dueText = (now: number): string =>
+    textOf(render(getBoard({ current: getTerms(), due: { at: DUE, now } })));
+
+  it('says when, in UTC, and how long is left in hours and minutes', () => {
+    expect(dueText(DUE - 120 * MINUTE)).toContain('Due 15:30 UTC · 2h 0m left');
+    expect(dueText(DUE - 61 * MINUTE)).toContain('Due 15:30 UTC · 1h 1m left');
+    expect(dueText(DUE - 59 * MINUTE)).toContain('Due 15:30 UTC · 0h 59m left');
+  });
+
+  // Never more time than there is: a contractor reading "1h 0m" has at least that.
+  it('counts only whole minutes left', () => {
+    expect(dueText(DUE - 120 * MINUTE + 1000)).toContain('· 1h 59m left');
+    expect(dueText(DUE - 1000)).toContain('· 0h 0m left');
+  });
+
+  it('never counts below nothing, read in the moment the job falls due', () => {
+    expect(dueText(DUE + 5 * MINUTE)).toContain('· 0h 0m left');
+  });
+
+  it('writes the hour and the minute in two digits each', () => {
+    const early = Date.UTC(2026, 11, 8, 9, 5, 0);
+    const text = textOf(
+      render(getBoard({ current: getTerms(), due: { at: early, now: early - 30 * MINUTE } })),
+    );
+
+    expect(text).toContain('Due 09:05 UTC · 0h 30m left');
+  });
+
+  it('says it beneath the contract, before the button that drops it', () => {
+    const page = render(getBoard({ current: getTerms(), due: { at: DUE, now: DUE - MINUTE } }));
+    const text = textOf(page);
+
+    expect(text.indexOf('Halden Logistics')).toBeLessThan(text.indexOf('Due 15:30 UTC'));
+    const drop = page.querySelector('form[action="/drop"]');
+    expect(drop?.previousElementSibling?.textContent).toBe('Due 15:30 UTC · 0h 1m left');
+  });
+
+  it('says nothing of a time on a job without a deadline', () => {
+    expect(textOf(render(getBoard({ current: getTerms(), due: null })))).not.toContain('Due');
   });
 });
 

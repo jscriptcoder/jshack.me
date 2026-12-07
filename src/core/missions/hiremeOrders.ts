@@ -19,6 +19,7 @@ import {
   incidentFinal,
   incidentHoles,
   keyBoxKind,
+  missionDeadlineHours,
   missionKind,
   missionShape,
   missionStealth,
@@ -519,6 +520,7 @@ export const showReport = (
     ...(frontBox === null ? [] : [FRONT_BOX_SUFFIX]),
     keyBoxSuffix(missionNumber),
   ];
+  const hours = missionDeadlineHours(missionNumber);
   return [
     `Contract ${missionNumber} at ${address} (essid ${missionEssid(missionNumber)})`,
     `  Client:   ${terms.client.company} (${terms.client.handle}@${EMAILIT_DOMAIN})`,
@@ -526,6 +528,7 @@ export const showReport = (
     `  Pay:      ${writeAmount(terms.pay)}`,
     `  Template: ${frontBox === null ? 'single-hop' : 'two-hop'}`,
     ...(missionStealth(missionNumber) ? ['  Stealth:  yes'] : []),
+    ...(hours === null ? [] : [`  Deadline: ${hours} hours`]),
     ...kindLine(missionNumber, shape.kind),
     // A close-the-door job hands over the router, so its login heads the report beside it.
     ...(shape.kind === 'closedoor'

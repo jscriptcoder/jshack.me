@@ -1230,7 +1230,9 @@ describe("a sabotage job's target", () => {
       (missionNumber) => missionShape(missionNumber).kind === 'sabotage',
     );
     const machineOf = (missionNumber: number): string =>
-      missionTerms(missionNumber).kind.replace(/^take down (a|an internal) /, '');
+      missionTerms(missionNumber)
+        .kind.replace(/^take down (a|an internal) /, '')
+        .replace(/, within \d hours$/, '');
     /** Where a box's lay-in goes, with the box-specific leak named for what it is. */
     const laidOn = (missionNumber: number): readonly string[] =>
       missionFilePaths(keyOf(missionNumber)).map((path) =>

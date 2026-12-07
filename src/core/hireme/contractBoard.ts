@@ -25,6 +25,7 @@ import { writeAmount } from '../wallet/amount.js';
 import { hiremePage } from './pages.js';
 import type { MissionTerms } from '../missions/missionTerms.js';
 import type { Rank } from './standing.js';
+import { timeLeft, utcClock } from './dueTime.js';
 
 export type BoardOffer = {
   readonly ref: string;
@@ -45,6 +46,9 @@ export type ContractBoard = {
   /** The handle's rank, and how many contracts it has completed. */
   readonly standing: { readonly rank: Rank['name']; readonly completed: number };
   readonly current: MissionTerms | null;
+  /** When the current contract is due, and the server's clock as the page is drawn; null for a
+   *  contract with no deadline. */
+  readonly due: { readonly at: number; readonly now: number } | null;
   readonly offers: readonly BoardOffer[];
   readonly notice?: BoardNotice;
 };
@@ -69,6 +73,11 @@ const contractLine = (current: MissionTerms): string =>
 const currentContract = (board: ContractBoard, current: MissionTerms): readonly string[] => [
   '<h2>Current contract</h2>',
   contractLine(current),
+  ...(board.due === null
+    ? []
+    : [
+        `<p>${escapeHtml(`Due ${utcClock(board.due.at)} UTC · ${timeLeft(board.due.at, board.due.now)} left`)}</p>`,
+      ]),
   '<form action="/drop" method="post">',
   '<p><input type="submit" value="Drop contract"></p>',
   '</form>',

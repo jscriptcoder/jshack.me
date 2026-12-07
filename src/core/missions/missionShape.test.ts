@@ -3,6 +3,7 @@ import {
   MISSION_ROUTE_DAY,
   chainFinal,
   incidentFinal,
+  missionDeadlineHours,
   missionGrade,
   missionKind,
   missionShape,
@@ -1930,11 +1931,18 @@ describe('the leakable slice of the uncrackable pool', () => {
 });
 
 describe("a contract's grade", () => {
-  /** The first contract from 70,000 up of `kind`, on one hop or on two, stealthy or not. */
-  const contractOf = (kind: MissionKind, twoHop: boolean, stealth = false): number => {
+  /** The first contract from 70,000 up of `kind`, on one hop or on two, stealthy or not, with a
+   *  deadline or without. */
+  const contractOf = (
+    kind: MissionKind,
+    twoHop: boolean,
+    stealth = false,
+    deadline = false,
+  ): number => {
     for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
       if (!isMissionNumber(candidate) || missionKind(candidate) !== kind) continue;
       if (missionStealth(candidate) !== stealth) continue;
+      if ((missionDeadlineHours(candidate) !== null) !== deadline) continue;
       if ((missionTopology(candidate).frontBoxOctet !== null) === twoHop) return candidate;
     }
     throw new Error(`no ${twoHop ? 'two-hop' : 'single-hop'} ${kind} contract`);
@@ -1961,6 +1969,18 @@ describe("a contract's grade", () => {
     expect(missionGrade(contractOf('key', false, true))).toBe(2);
     expect(missionGrade(contractOf('tamper', true, true))).toBe(3);
     expect(missionGrade(contractOf('chain', true, true))).toBe(3);
+  });
+
+  it('is one higher for a job with a deadline, and never above 3', () => {
+    expect(missionGrade(contractOf('key', false, false, true))).toBe(2);
+    expect(missionGrade(contractOf('patch', false, false, true))).toBe(2);
+    expect(missionGrade(contractOf('tamper', true, false, true))).toBe(3);
+    expect(missionGrade(contractOf('incident', true, false, true))).toBe(3);
+  });
+
+  it('is one higher again for a job both unseen and against the clock', () => {
+    expect(missionGrade(contractOf('key', false, true, true))).toBe(3);
+    expect(missionGrade(contractOf('tamper', true, true, true))).toBe(3);
   });
 });
 
@@ -2016,5 +2036,53 @@ describe('a job that must be done unseen', () => {
     );
 
     expect(chains.some(missionStealth)).toBe(true);
+  });
+});
+
+describe('a job against the clock', () => {
+  const numbers = Array.from({ length: 20_000 }, (_, index) => 70_000 + index * 613).filter(
+    isMissionNumber,
+  );
+  const twoHop = (missionNumber: number): boolean =>
+    missionTopology(missionNumber).frontBoxOctet !== null;
+
+  it('is about one job in four, of any kind', () => {
+    const share = numbers.filter((number) => missionDeadlineHours(number) !== null).length;
+
+    expect(share / numbers.length).toBeGreaterThan(0.23);
+    expect(share / numbers.length).toBeLessThan(0.27);
+  });
+
+  it('is drawn apart from stealth: about one unseen job in four has a deadline too', () => {
+    const unseen = numbers.filter(missionStealth);
+    const both = unseen.filter((number) => missionDeadlineHours(number) !== null);
+
+    expect(unseen.length).toBeGreaterThan(1000);
+    expect(both.length / unseen.length).toBeGreaterThan(0.2);
+    expect(both.length / unseen.length).toBeLessThan(0.3);
+  });
+
+  it('gives 2 hours on a single box and 4 on a job two hops deep', () => {
+    const timed = numbers.filter((number) => missionDeadlineHours(number) !== null);
+
+    expect(timed.filter((number) => !twoHop(number)).map(missionDeadlineHours)).toEqual(
+      timed.filter((number) => !twoHop(number)).map(() => 2),
+    );
+    expect(timed.filter(twoHop).map(missionDeadlineHours)).toEqual(
+      timed.filter(twoHop).map(() => 4),
+    );
+    expect(timed.some(twoHop)).toBe(true);
+    expect(timed.some((number) => !twoHop(number))).toBe(true);
+  });
+
+  it('can ride on white-hat work as well as black-hat', () => {
+    const timedKinds = new Set(
+      numbers.filter((number) => missionDeadlineHours(number) !== null).map(missionKind),
+    );
+
+    expect(timedKinds.has('incident')).toBe(true);
+    expect(timedKinds.has('patch')).toBe(true);
+    expect(timedKinds.has('sabotage')).toBe(true);
+    expect(timedKinds.has('key')).toBe(true);
   });
 });
