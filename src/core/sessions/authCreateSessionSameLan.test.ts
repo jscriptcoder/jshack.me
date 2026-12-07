@@ -28,6 +28,7 @@ import { asGameTime } from '../types.js';
 import type { AppendLog } from '../patches/appendMachineLog.js';
 import type { NonceStore } from '../signedRequest/nonceStore.js';
 import { plaintextFor } from '../../test/passwords.js';
+import { authorizedKeysRows, testKeyPair } from '../../test/factories/sshKeys.js';
 
 /**
  * `handleAuthCreateSessionSameLan` is the same-WiFi LAN connect front door. A fellow
@@ -286,6 +287,73 @@ describe('handleAuthCreateSessionSameLan', () => {
       source_ip: B_LAN_IP,
       kind: 'ssh',
       essid: ESSID,
+    });
+  });
+
+  describe('a key login', () => {
+    /** A's workstation with sshd up and guest's home trusting `publicKey`. */
+    const trusting = (publicKey: string) => async () => ({
+      data: [wsSshdUp, ...authorizedKeysRows({ home: '/home/guest', lines: [publicKey] })],
+      error: null,
+    });
+
+    it("lands on A's workstation on a key guest's authorized_keys lists, and the line names the key", async () => {
+      const key = testKeyPair();
+      const { deps, insertSession, appendLog } = makeDeps(undefined, trusting(key.publicKey));
+
+      const result = await handleAuthCreateSessionSameLan(
+        envelope(BOB, { username: 'guest', private_key: key.privateKey }),
+        deps,
+      );
+
+      expect(result.status).toBe(200);
+      expect(insertSession.mock.calls[0]![0].credentials).toEqual({
+        username: 'guest',
+        userType: 'guest',
+      });
+      expect(appendLog.mock.calls[0]![0].text).toBe(
+        `${formatSshdAuthLine({
+          outcome: 'success',
+          user: 'guest',
+          fromIp: B_LAN_IP,
+          hostname: A_WS_NAME,
+          time: asGameTime(FIXED_NOW),
+          pid: derivePid(FIXED_NOW),
+          keyFingerprint: key.fingerprint,
+        })}\n`,
+      );
+    });
+
+    it('refuses a key nobody listed, and the workstation keeps no line of it', async () => {
+      const { deps, insertSession, appendLog } = makeDeps(
+        undefined,
+        trusting(testKeyPair(1).publicKey),
+      );
+
+      const result = await handleAuthCreateSessionSameLan(
+        envelope(BOB, { username: 'guest', private_key: testKeyPair(2).privateKey }),
+        deps,
+      );
+
+      expect(result).toEqual({ status: 401, body: { error: 'invalid_credentials' } });
+      expect(insertSession).not.toHaveBeenCalled();
+      expect(appendLog).not.toHaveBeenCalled();
+    });
+
+    it('refuses a file that is no key, and the workstation keeps no line of it', async () => {
+      const { deps, insertSession, appendLog } = makeDeps(
+        undefined,
+        trusting(testKeyPair(1).publicKey),
+      );
+
+      const result = await handleAuthCreateSessionSameLan(
+        envelope(BOB, { username: 'guest', private_key: 'not a key at all\n' }),
+        deps,
+      );
+
+      expect(result).toEqual({ status: 401, body: { error: 'invalid_credentials' } });
+      expect(insertSession).not.toHaveBeenCalled();
+      expect(appendLog).not.toHaveBeenCalled();
     });
   });
 

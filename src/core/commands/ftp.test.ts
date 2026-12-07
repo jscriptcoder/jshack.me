@@ -238,7 +238,7 @@ describe('ftp', () => {
       essid: ESSID,
       targetIp: ftpHost.ip,
       username: 'guest',
-      password: 'letmein',
+      credential: { password: 'letmein' },
     });
   });
 
@@ -464,7 +464,7 @@ describe('ftp', () => {
         target: THEIR_PUBLIC_IP,
         port: 2121,
         username: 'guest',
-        password: 'hunter2',
+        credential: { password: 'hunter2' },
       });
       // The session lands on the machine id the SERVER resolved behind the forward —
       // the client has no way to know which box a stranger's port reaches.
@@ -1560,7 +1560,7 @@ describe('ftp from a hop', () => {
       essid: HOP_ESSID,
       targetIp: target.ip,
       username: 'alice',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       parentSessionId: 'ssh-hop-1',
       callerMachineId: hostMachineId(hop, HOP_ESSID),
     });
@@ -1608,7 +1608,7 @@ describe('ftp from a hop', () => {
       targetIp: '127.0.0.1',
       port: 2121,
       username: 'alice',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       parentSessionId: 'ssh-hop-1',
       callerMachineId: hostMachineId(hop, HOP_ESSID),
     });
@@ -1665,7 +1665,7 @@ describe('ftp from a hop', () => {
       essid: HOP_ESSID,
       targetIp: '127.0.0.1',
       username: 'alice',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       port: SERVICE_CATALOG.ftp.defaultPort,
       parentSessionId: 'ssh-hop-1',
       sourceIp: null,
@@ -1700,7 +1700,7 @@ describe('ftp from a hop', () => {
       target: '87.0.113.7',
       port: 21,
       username: 'alice',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       parentSessionId: 'ssh-hop-1',
       sourceIp: hop.ip,
       callerMachineId: hostMachineId(hop, HOP_ESSID),
@@ -1754,7 +1754,7 @@ describe('ftp from a box on a deep layer', () => {
       essid: DEEP_ESSID,
       targetIp: deep.host.ip,
       username: 'alice',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       parentSessionId: 'ssh-deep-1',
       callerMachineId: gatewayId,
     });
@@ -1837,7 +1837,7 @@ describe('ftp to a fellow occupant from a hop', () => {
       essid: HOP_ESSID,
       targetIp: OCCUPANT_IP,
       username: 'alice',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       port: SERVICE_CATALOG.ftp.defaultPort,
       parentSessionId: 'ssh-hop-1',
       sourceIp: hop.ip,

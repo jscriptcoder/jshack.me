@@ -118,6 +118,23 @@ describe('formatSshdAuthLine', () => {
 
     expect(line).toContain('Accepted password for alice from 172.16.4.9');
   });
+
+  it('renders a key login as an sshd Accepted publickey line naming the key', () => {
+    const line = formatSshdAuthLine({
+      outcome: 'success',
+      user: 'root',
+      fromIp: '192.168.1.50',
+      hostname: 'fileserver-7',
+      time: JUN_7,
+      pid: 4242,
+      keyFingerprint: 'SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8',
+    });
+
+    expect(line).toBe(
+      'Jun  7 14:32:01 fileserver-7 sshd[4242]: Accepted publickey for root from 192.168.1.50: ' +
+        'ED25519 SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8',
+    );
+  });
 });
 
 describe('formatSessionOpenedLine', () => {

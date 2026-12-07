@@ -23,6 +23,8 @@
 //     filed on another player's box 403. `recordFtpTransfer` still refuses the own box.
 //   - A `createSession` of kind `ssh` on the own box is held, and `listSessions` reports it
 //     open — without that the shell is popped as closed on the very next line typed.
+//   - A door login made with a key writes sshd's publickey line naming the key's
+//     fingerprint; a fingerprint that is not one is refused 400 and writes nothing.
 //   - A kind no own-box shell produces (`nc`) is still refused 400.
 //
 // Usage (with v2 supabase + vercel dev running on 3100):
@@ -36,6 +38,7 @@ import { generateIdentity } from '../src/core/identity/identity.js';
 import { computeWorkstationId } from '../src/core/identity/workstation.js';
 import { AUTH_LOG_PATH } from '../src/core/logging/authLog.js';
 import { VSFTPD_LOG_PATH } from '../src/core/logging/vsftpdLog.js';
+import { makeKeyPair } from '../src/core/sessions/sshKey.js';
 
 const PATCHES = process.env.PATCHES_ENDPOINT ?? 'http://localhost:3100/api/patches';
 const SESSIONS = process.env.SESSIONS_ENDPOINT ?? 'http://localhost:3100/api/sessions';
@@ -245,6 +248,33 @@ check(
   'the transfer action still refuses the own box: it has no session row to name an account from',
   t5.status === 403 && lines(await readLog(WS, VSFTPD_LOG_PATH)).length === 4,
   `status=${t5.status} body=${JSON.stringify(t5.body)}`,
+);
+
+// A login made with a key: sshd names the key, by the fingerprint the client sends. That
+// fingerprint is written into the line verbatim too, so anything not shaped like one is
+// refused before it is written.
+const KEY = makeKeyPair({ bytes: crypto.getRandomValues(new Uint8Array(64)), comment: 'me@rig' });
+const beforeKey = lines(await readAuthLog(WS)).length;
+const k1 = await post(PATCHES, await doorLogin(WS, { key_fingerprint: KEY.fingerprint }));
+const authK1 = lines(await readAuthLog(WS));
+check(
+  'a key login records sshd’s publickey line, naming the key',
+  k1.status === 200 &&
+    authK1.length === beforeKey + 1 &&
+    (authK1.at(-1) ?? '').endsWith(
+      `Accepted publickey for guest from 127.0.0.1: ED25519 ${KEY.fingerprint}`,
+    ),
+  `status=${k1.status} last=${authK1.at(-1) ?? '(empty)'}`,
+);
+
+const k2 = await post(
+  PATCHES,
+  await doorLogin(WS, { key_fingerprint: `${KEY.fingerprint}\nforged line` }),
+);
+check(
+  'a fingerprint that is not one is refused 400 and writes nothing',
+  k2.status === 400 && lines(await readAuthLog(WS)).length === beforeKey + 1,
+  `status=${k2.status} body=${JSON.stringify(k2.body)}`,
 );
 
 const r7 = await post(SESSIONS, await sshSession('ssh'));

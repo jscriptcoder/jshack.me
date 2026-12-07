@@ -29,9 +29,14 @@
 import { z } from 'zod';
 import { verifySignedRequest } from '../signedRequest/verify.js';
 import { STATUS_BY_VERIFY_REASON } from '../signedRequest/httpStatus.js';
-import { md5 } from '../generation/md5.js';
 import { resolveInnerGatewayTarget } from '../network/resolveInnerGatewayTarget.js';
-import { accountIn } from './passwdAccount.js';
+import {
+  admitToDoor,
+  credentialIn,
+  keyFingerprintOf,
+  logsAttempt,
+  MAX_PRIVATE_KEY_LENGTH,
+} from './doorAdmission.js';
 import type { OwnerPatchRow } from '../network/materializeMachineFs.js';
 import {
   AUTH_LOG_OWNER,
@@ -79,6 +84,9 @@ const authCreateSessionInnerGatewaySchema = z
     // user. A password door still requires both.
     username: z.string().min(1).optional(),
     password: z.string().optional(),
+    // A private key file's contents, offered in place of a password. Checked like a
+    // password and never stored.
+    private_key: z.string().max(MAX_PRIVATE_KEY_LENGTH).optional(),
     port: z.number().int().positive().optional(),
     // Absent means ssh, so every shipped caller keeps working untouched.
     kind: z.enum(DOOR_KINDS).default('ssh'),
@@ -108,7 +116,12 @@ const logDeepReachAuth = async (
     readonly sourceIp: string;
     readonly writerKey: string;
   },
-  attempt: { readonly outcome: 'success' | 'failure'; readonly user: string },
+  attempt: {
+    readonly outcome: 'success' | 'failure';
+    readonly user: string;
+    /** The key an accepted login offered, absent for a password. */
+    readonly keyFingerprint?: string | undefined;
+  },
 ): Promise<void> => {
   const stamp = deps.now();
   const line = formatSshdAuthLine({
@@ -118,6 +131,7 @@ const logDeepReachAuth = async (
     hostname: target.hostname,
     time: asGameTime(stamp),
     pid: derivePid(stamp),
+    ...(attempt.keyFingerprint === undefined ? {} : { keyFingerprint: attempt.keyFingerprint }),
   });
   try {
     await appendMachineLog(
@@ -218,21 +232,23 @@ export const handleAuthCreateSessionInnerGateway = async (
     return { status: 404, body: { error: 'host_unreachable' } };
   }
 
-  if (payload.username === undefined || payload.password === undefined) {
+  const credential = credentialIn(payload);
+  if (payload.username === undefined || credential === null) {
     return { status: 401, body: { error: 'invalid_credentials' } };
   }
 
   // Validate against the TARGET's own /etc/passwd (the deep NPC, or the gateway for
   // its own port). An unknown user OR a wrong password is one 401 — the response
   // never reveals which accounts exist.
-  const account = accountIn(resolution.fs, payload.username);
-  const passwordOk = account !== null && md5(payload.password) === account.hash;
+  const userType = admitToDoor('ssh', resolution.fs, payload.username, credential);
+  const keyFingerprint = keyFingerprintOf(credential);
 
   // A DEEP reach (resolved through a forward) leaves an sshd auth.log line on the landed
   // box — on both outcomes, readable once the player is in — sourced from the fronting
   // gateway's `.1`. Landing on the inner gateway's own `:22` is a Layer-1 box (sourceIp
-  // null), not a deep one, so it records nothing here.
-  if (resolution.sourceIp !== null) {
+  // null), not a deep one, so it records nothing here. A refused key records nothing
+  // either, as with real sshd: the password the client asks for next is what is logged.
+  if (resolution.sourceIp !== null && logsAttempt(credential, userType)) {
     await logDeepReachAuth(
       deps,
       {
@@ -241,11 +257,15 @@ export const handleAuthCreateSessionInnerGateway = async (
         sourceIp: resolution.sourceIp,
         writerKey: apGatewayLogWriterKey(payload.essid),
       },
-      { outcome: passwordOk ? 'success' : 'failure', user: payload.username },
+      {
+        outcome: userType !== null ? 'success' : 'failure',
+        user: payload.username,
+        keyFingerprint,
+      },
     );
   }
 
-  if (account === null || !passwordOk) {
+  if (userType === null) {
     return { status: 401, body: { error: 'invalid_credentials' } };
   }
 
@@ -253,7 +273,7 @@ export const handleAuthCreateSessionInnerGateway = async (
     session_id: payload.session_id,
     player_key: publicKey,
     machine_id: resolution.machineId,
-    credentials: { username: payload.username, userType: account.userType },
+    credentials: { username: payload.username, userType },
     parent_session_id: payload.parent_session_id ?? null,
     source_ip: sourceIp,
     kind: 'ssh',
@@ -265,6 +285,6 @@ export const handleAuthCreateSessionInnerGateway = async (
 
   return {
     status: 200,
-    body: { ok: true, userType: account.userType, machine_id: resolution.machineId },
+    body: { ok: true, userType, machine_id: resolution.machineId },
   };
 };

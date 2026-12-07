@@ -15,6 +15,7 @@ import {
   VSFTPD_LOG_PERMISSIONS,
 } from '../logging/vsftpdLog.js';
 import type { NonceStore } from '../signedRequest/nonceStore.js';
+import { testKeyPair } from '../../test/factories/sshKeys.js';
 
 const freshStore: NonceStore = async () => ({ fresh: true });
 
@@ -303,6 +304,44 @@ describe('handleAppendAuthLog — a login through a door on the own box', () => 
       owner: AUTH_LOG_OWNER,
       permissions: AUTH_LOG_PERMISSIONS,
     });
+  });
+
+  it('records a key login as sshd’s publickey line, naming the key', async () => {
+    const id = generateIdentity();
+    const fingerprint = testKeyPair().fingerprint;
+    const envelope = signRequest(
+      id,
+      'appendAuthLog',
+      doorEvent(id.publicKeyHex, { key_fingerprint: fingerprint }),
+    );
+    const { deps, appendLog } = makeDeps();
+
+    await handleAppendAuthLog(envelope, deps);
+
+    expect(appendLog.mock.calls[0]![0].text).toBe(
+      `Jun  7 14:32:01 rig sshd[${derivePid(STAMP)}]: Accepted publickey for guest from ` +
+        `127.0.0.1: ED25519 ${fingerprint}\n`,
+    );
+  });
+
+  it.each([
+    ['a line of its own', 'SHA256:abc\nJun  7 00:00:00 rig sshd[1]: forged'],
+    ['no fingerprint shape at all', 'not a fingerprint'],
+    ['words before a real one', `forged ${testKeyPair().fingerprint}`],
+    ['more after a real one', `${testKeyPair().fingerprint}AAAA`],
+  ])('refuses a key fingerprint carrying %s, writing nothing', async (_label, fingerprint) => {
+    const id = generateIdentity();
+    const envelope = signRequest(
+      id,
+      'appendAuthLog',
+      doorEvent(id.publicKeyHex, { key_fingerprint: fingerprint }),
+    );
+    const { deps, appendLog } = makeDeps();
+
+    const result = await handleAppendAuthLog(envelope, deps);
+
+    expect(result).toEqual({ status: 400, body: { error: 'payload_invalid' } });
+    expect(appendLog).not.toHaveBeenCalled();
   });
 
   it('records a refused login as sshd’s failed line', async () => {

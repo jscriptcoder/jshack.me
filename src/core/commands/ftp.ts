@@ -177,7 +177,7 @@ const networkLogin = async (
     targetIp: knock.targetIp,
     ...(knock.port === undefined ? {} : { port: knock.port }),
     username: credential.username,
-    password: credential.password,
+    credential: { password: credential.password },
     parentSessionId: env.session.id,
     callerMachineId: env.session.machineId,
   });
@@ -219,7 +219,7 @@ const occupantLogin = async (
     essid,
     targetIp,
     username: credential.username,
-    password: credential.password,
+    credential: { password: credential.password },
     port,
     parentSessionId: env.session.id,
     sourceIp,
@@ -290,7 +290,7 @@ const publicLogin = async (
     target,
     port,
     username: credential.username,
-    password: credential.password,
+    credential: { password: credential.password },
     parentSessionId: env.session.id,
     sourceIp,
     // The box this command is being RUN from, which is what the target actually saw.
@@ -335,7 +335,7 @@ const ownBoxLogin = async (
   const userType = await admitOwnBoxLogin(env, {
     door: 'ftp',
     user: credential.username,
-    password: credential.password,
+    credential: { password: credential.password },
     fromIp,
   });
   if (userType === null) return refusal(target, 'invalid_credentials', door);

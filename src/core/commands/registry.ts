@@ -68,6 +68,7 @@ import { snmpset } from './snmpset.js';
 import { snmpwalk } from './snmpwalk.js';
 import { scp } from './scp.js';
 import { ssh } from './ssh.js';
+import { sshKeygen } from './sshKeygen.js';
 import { strings } from './strings.js';
 import { su } from './su.js';
 import { systemctl } from './systemctl.js';
@@ -145,6 +146,7 @@ const builtins: readonly Command[] = [
   named,
   scp,
   ssh,
+  sshKeygen,
   sshd,
   vsftpd,
   su,

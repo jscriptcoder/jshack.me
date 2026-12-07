@@ -40,6 +40,8 @@ import type {
 import { chainLinks } from '../generation/lanTopology.js';
 import { resolveDeepScanHosts } from '../scan/deepScanHosts.js';
 import type { OccupantProjection } from '../network/resolveOccupants.js';
+import { testKeyPair } from '../../test/factories/sshKeys.js';
+import { bindFlags } from '../shell/bindFlags.js';
 
 /**
  * `scp <local> <user>@<host>:<path>` — carrying one file onto a box you hold.
@@ -458,7 +460,7 @@ describe('scp', () => {
       essid: ESSID,
       targetIp: sshHost.ip,
       username: 'root',
-      password: 'letmein',
+      credential: { password: 'letmein' },
     });
     // Server-derived, never a client claim: the tier that came back is the tier the
     // write is stamped with.
@@ -1179,7 +1181,7 @@ describe('scp', () => {
         target: THEIR_PUBLIC_IP,
         port: FORWARD,
         username: 'root',
-        password: 'hunter2',
+        credential: { password: 'hunter2' },
       });
       // The client cannot know which box a stranger's port reaches, so the write is
       // stamped with the id that came back rather than one resolved here.
@@ -1516,7 +1518,7 @@ describe('scp from a hop', () => {
       targetIp: '127.0.0.1',
       port: 2222,
       username: 'guest',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       parentSessionId: 'ssh-hop-1',
       callerMachineId: hostMachineId(hop, HOP_ESSID),
     });
@@ -2036,5 +2038,126 @@ describe('scp to the box the shell stands on, at home', () => {
       .then(drain)
       .catch(() => undefined);
     expect(onLog).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * `scp` offers the same key `ssh` does: `~/.ssh/id_ed25519` on the box the shell stands
+ * on, or the file `-i` names. An accepted key moves the file with no prompt; a refused one
+ * falls back to the password.
+ */
+describe('scp with a key', () => {
+  const KEY = testKeyPair();
+
+  /** The origin box with root's key at the default path, plus any other entries. */
+  const keyedTree = (extra: Parameters<typeof buildDirectory>[0] = {}): Directory =>
+    buildDirectory({
+      root: buildDirectory(
+        {
+          'passwords.txt': buildFile(WORDS, { owner: 'root' }),
+          notes: buildDirectory({}, { owner: 'root' }),
+          '.ssh': buildDirectory({ id_ed25519: buildFile(KEY.privateKey) }),
+        },
+        { owner: 'root' },
+      ),
+      ...extra,
+    });
+
+  it.each([
+    ['an upload', upload],
+    ['a download', (host: LanHost) => download(host)],
+  ])('moves %s on the key without asking for a password', async (_label, operands) => {
+    const { sshHost } = pickHosts();
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async () => ({ ok: true, userType: 'root' }),
+    );
+    const prompt = vi.fn(async () => 'hunter2');
+    const env = scpEnv({ authenticate, prompt, tree: keyedTree() });
+
+    const { exitCode } = await drain(await scp.execute(env, operands(sshHost), new Map()));
+
+    expect(exitCode).toBe(0);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(authenticate.mock.calls.map(([params]) => params.credential)).toEqual([
+      { privateKey: KEY.privateKey },
+    ]);
+  });
+
+  it('asks for the password when the key is refused, and moves the file on it', async () => {
+    const { sshHost } = pickHosts();
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async (params) =>
+        'privateKey' in params.credential
+          ? { ok: false, error: 'invalid_credentials' }
+          : { ok: true, userType: 'root' },
+    );
+    const write = vi.fn<NonNullable<EnvOver['write']>>(async () => ({ ok: true }));
+    const prompt = vi.fn(async () => 'hunter2');
+    const env = scpEnv({ authenticate, write, prompt, tree: keyedTree() });
+
+    const { exitCode } = await drain(await scp.execute(env, upload(sshHost), new Map()));
+
+    expect(exitCode).toBe(0);
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(authenticate.mock.calls.map(([params]) => params.credential)).toEqual([
+      { privateKey: KEY.privateKey },
+      { password: 'hunter2' },
+    ]);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for no password when the door is gone rather than the key refused', async () => {
+    const { sshHost } = pickHosts();
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async () => ({ ok: false, error: 'host_unreachable' }),
+    );
+    const prompt = vi.fn(async () => 'hunter2');
+    const env = scpEnv({ authenticate, prompt, tree: keyedTree() });
+
+    const { lines, exitCode } = await drain(await scp.execute(env, upload(sshHost), new Map()));
+
+    expect(exitCode).toBe(1);
+    expect(lines).toEqual([`scp: connect to host ${sshHost.ip} port 22: Connection refused`]);
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('offers the file -i names instead of the default', async () => {
+    const { sshHost } = pickHosts();
+    const stolen = testKeyPair(7);
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async () => ({ ok: true, userType: 'root' }),
+    );
+    const env = scpEnv({
+      authenticate,
+      tree: keyedTree({ tmp: buildDirectory({ loot: buildFile(stolen.privateKey) }) }),
+    });
+    // Through the shell's own flag parser, so `-i` is proven to be a flag scp takes.
+    const bound = bindFlags(['-i', '/tmp/loot', ...upload(sshHost)], scp.flags ?? {});
+    if (!bound.ok) throw new Error(bound.error);
+
+    await drain(await scp.execute(env, bound.positional, bound.flags));
+
+    expect(authenticate.mock.calls[0]![0].credential).toEqual({ privateKey: stolen.privateKey });
+  });
+
+  it('warns about a missing -i file and goes on to the password', async () => {
+    const { sshHost } = pickHosts();
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async () => ({ ok: true, userType: 'root' }),
+    );
+    const warnings: string[] = [];
+    const env = {
+      ...scpEnv({ authenticate, tree: keyedTree() }),
+      output: { text: () => {}, error: (line: string) => warnings.push(line), dim: () => {} },
+    };
+
+    await drain(await scp.execute(env, upload(sshHost), new Map([['-i', 'nowhere']])));
+
+    expect(warnings).toEqual([
+      'Warning: Identity file nowhere not accessible: No such file or directory.',
+    ]);
+    expect(authenticate.mock.calls.map(([params]) => params.credential)).toEqual([
+      { password: 'hunter2' },
+    ]);
   });
 });

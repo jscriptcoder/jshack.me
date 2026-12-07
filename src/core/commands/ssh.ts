@@ -29,6 +29,7 @@ import { admitOwnBoxLogin, ownBoxVisitFrom } from './ownBoxLogin.js';
 import type { Command, CommandEnv, CommandResult, Session } from './types.js';
 import type { Directory } from '../filesystem/types.js';
 import { homeDirectory } from '../sessions/homeDirectory.js';
+import { loginOfferingKey, offeredKey } from './offeredKey.js';
 
 const DEFAULT_PORT = 22;
 const SSHD_PIDFILE = 'sshd.pid';
@@ -49,6 +50,13 @@ const parseTarget = (raw: string): { readonly user: string; readonly host: strin
   const at = raw.indexOf('@');
   if (at <= 0 || at === raw.length - 1) return null;
   return { user: raw.slice(0, at), host: raw.slice(at + 1) };
+};
+
+/** Who logs in where, and the private key the shell offers first, if it has one. */
+type Login = {
+  readonly user: string;
+  readonly host: string;
+  readonly key: string | null;
 };
 
 /** `-p <port>` (default 22); a non-numeric/missing/valueless flag falls back to the
@@ -78,7 +86,7 @@ const sshPortOf = (fs: Directory): number | null => {
  *  the prompt hostname. */
 const executePublicLogin = async (
   env: CommandEnv,
-  target: { readonly user: string; readonly host: string },
+  target: Login,
   port: number,
   sourceIp: string | null,
 ): Promise<CommandResult> => {
@@ -90,29 +98,25 @@ const executePublicLogin = async (
     return connectError(target.host, port, 'Connection refused');
   }
 
-  let password: string;
-  try {
-    password = await env.prompt({
-      message: `${target.user}@${target.host}'s password: `,
-      masked: true,
-    });
-  } catch {
-    return { kind: 'sync', lines: [], exitCode: 130 };
-  }
-
   const sessionId = `ssh-${target.user}-${env.now()}`;
-  const result = await env.ssh.authenticatePublic({
-    sessionId,
-    target: target.host,
-    username: target.user,
-    password,
-    port,
-    parentSessionId: env.session.id,
-    sourceIp,
-    // The box the shell is standing on: the target logs the login as coming from that
-    // box's network, so a login out of a hop names the hop's network, not the player's.
-    callerMachineId: env.session.machineId,
+  const result = await loginOfferingKey(env, {
+    key: target.key,
+    promptMessage: `${target.user}@${target.host}'s password: `,
+    attempt: (credential) =>
+      env.ssh.authenticatePublic({
+        sessionId,
+        target: target.host,
+        username: target.user,
+        credential,
+        port,
+        parentSessionId: env.session.id,
+        sourceIp,
+        // The box the shell is standing on: the target logs the login as coming from that
+        // box's network, so a login out of a hop names the hop's network, not the player's.
+        callerMachineId: env.session.machineId,
+      }),
   });
+  if (result === 'interrupted') return { kind: 'sync', lines: [], exitCode: 130 };
   if (!result.ok) {
     if (result.error === 'invalid_credentials') return errorResult('Permission denied (password).');
     if (result.error === 'host_unreachable') {
@@ -143,35 +147,31 @@ const executePublicLogin = async (
  *  workstation id — whose name drives the prompt hostname. */
 const executeSameLanLogin = async (
   env: CommandEnv,
-  target: { readonly user: string; readonly host: string },
+  target: Login,
   port: number,
   sourceIp: string | null,
   essid: string,
   targetIp: string = target.host,
 ): Promise<CommandResult> => {
-  let password: string;
-  try {
-    password = await env.prompt({
-      message: `${target.user}@${target.host}'s password: `,
-      masked: true,
-    });
-  } catch {
-    return { kind: 'sync', lines: [], exitCode: 130 };
-  }
-
   const sessionId = `ssh-${target.user}-${env.now()}`;
-  const result = await env.ssh.authenticateSameLan({
-    sessionId,
-    essid,
-    targetIp,
-    username: target.user,
-    password,
-    port,
-    parentSessionId: env.session.id,
-    sourceIp,
-    // The box the shell stands on: the server places the login on its network.
-    callerMachineId: env.session.machineId,
+  const result = await loginOfferingKey(env, {
+    key: target.key,
+    promptMessage: `${target.user}@${target.host}'s password: `,
+    attempt: (credential) =>
+      env.ssh.authenticateSameLan({
+        sessionId,
+        essid,
+        targetIp,
+        username: target.user,
+        credential,
+        port,
+        parentSessionId: env.session.id,
+        sourceIp,
+        // The box the shell stands on: the server places the login on its network.
+        callerMachineId: env.session.machineId,
+      }),
   });
+  if (result === 'interrupted') return { kind: 'sync', lines: [], exitCode: 130 };
   if (!result.ok) {
     if (result.error === 'invalid_credentials') return errorResult('Permission denied (password).');
     if (result.error === 'host_unreachable') {
@@ -204,7 +204,7 @@ const executeSameLanLogin = async (
  *  to host", a port with no live ssh forward is "Connection refused". */
 const executeForwardLogin = async (
   env: CommandEnv,
-  target: { readonly user: string; readonly host: string },
+  target: Login,
   port: number,
   sourceIp: string | null,
   essid: string,
@@ -217,30 +217,26 @@ const executeForwardLogin = async (
     return connectError(target.host, port, 'Connection refused');
   }
 
-  let password: string;
-  try {
-    password = await env.prompt({
-      message: `${target.user}@${target.host}'s password: `,
-      masked: true,
-    });
-  } catch {
-    return { kind: 'sync', lines: [], exitCode: 130 };
-  }
-
   const sessionId = `ssh-${target.user}-${env.now()}`;
-  const result = await env.ssh.authenticateInnerGateway({
-    sessionId,
-    essid,
-    target: target.host,
-    username: target.user,
-    password,
-    port,
-    parentSessionId: env.session.id,
-    sourceIp,
-    // The forward is on the network the shell stands on; the server checks that rather
-    // than taking the network's name on the client's word.
-    callerMachineId: env.session.machineId,
+  const result = await loginOfferingKey(env, {
+    key: target.key,
+    promptMessage: `${target.user}@${target.host}'s password: `,
+    attempt: (credential) =>
+      env.ssh.authenticateInnerGateway({
+        sessionId,
+        essid,
+        target: target.host,
+        username: target.user,
+        credential,
+        port,
+        parentSessionId: env.session.id,
+        sourceIp,
+        // The forward is on the network the shell stands on; the server checks that rather
+        // than taking the network's name on the client's word.
+        callerMachineId: env.session.machineId,
+      }),
   });
+  if (result === 'interrupted') return { kind: 'sync', lines: [], exitCode: 130 };
   if (!result.ok) {
     if (result.error === 'invalid_credentials') return errorResult('Permission denied (password).');
     if (result.error === 'host_unreachable') {
@@ -270,33 +266,29 @@ const executeForwardLogin = async (
  *  rather than taking either on the client's word. */
 const executeNetworkLogin = async (
   env: CommandEnv,
-  target: { readonly user: string; readonly host: string },
+  target: Login,
   port: number,
   essid: string,
   machineId: string,
   knock: { readonly targetIp: string; readonly port?: number } = { targetIp: target.host },
 ): Promise<CommandResult> => {
-  let password: string;
-  try {
-    password = await env.prompt({
-      message: `${target.user}@${target.host}'s password: `,
-      masked: true,
-    });
-  } catch {
-    return { kind: 'sync', lines: [], exitCode: 130 };
-  }
-
   const sessionId = `ssh-${target.user}-${env.now()}`;
-  const result = await env.ssh.authenticate({
-    sessionId,
-    essid,
-    targetIp: knock.targetIp,
-    ...(knock.port === undefined ? {} : { port: knock.port }),
-    username: target.user,
-    password,
-    parentSessionId: env.session.id,
-    callerMachineId: env.session.machineId,
+  const result = await loginOfferingKey(env, {
+    key: target.key,
+    promptMessage: `${target.user}@${target.host}'s password: `,
+    attempt: (credential) =>
+      env.ssh.authenticate({
+        sessionId,
+        essid,
+        targetIp: knock.targetIp,
+        ...(knock.port === undefined ? {} : { port: knock.port }),
+        username: target.user,
+        credential,
+        parentSessionId: env.session.id,
+        callerMachineId: env.session.machineId,
+      }),
   });
+  if (result === 'interrupted') return { kind: 'sync', lines: [], exitCode: 130 };
   if (!result.ok) {
     if (result.error === 'invalid_credentials') return errorResult('Permission denied (password).');
     if (result.error === 'host_unreachable') {
@@ -325,7 +317,7 @@ const executeNetworkLogin = async (
  *  stands where the shell beneath it stood, so the box keeps travelling from home. */
 const executeOwnBoxLogin = async (
   env: CommandEnv,
-  target: { readonly user: string; readonly host: string },
+  target: Login,
   port: number,
   fromIp: string,
 ): Promise<CommandResult> => {
@@ -334,23 +326,24 @@ const executeOwnBoxLogin = async (
     return connectError(target.host, port, 'Connection refused');
   }
 
-  let password: string;
-  try {
-    password = await env.prompt({
-      message: `${target.user}@${target.host}'s password: `,
-      masked: true,
-    });
-  } catch {
-    return { kind: 'sync', lines: [], exitCode: 130 };
-  }
-
-  const userType = await admitOwnBoxLogin(env, {
-    door: 'ssh',
-    user: target.user,
-    password,
-    fromIp,
+  const result = await loginOfferingKey(env, {
+    key: target.key,
+    promptMessage: `${target.user}@${target.host}'s password: `,
+    attempt: async (credential) => {
+      const admitted = await admitOwnBoxLogin(env, {
+        door: 'ssh',
+        user: target.user,
+        credential,
+        fromIp,
+      });
+      return admitted === null
+        ? { ok: false as const, error: 'invalid_credentials' as const }
+        : { ok: true as const, userType: admitted };
+    },
   });
-  if (userType === null) return errorResult('Permission denied (password).');
+  if (result === 'interrupted') return { kind: 'sync', lines: [], exitCode: 130 };
+  if (!result.ok) return errorResult('Permission denied (password).');
+  const userType = result.userType;
 
   env.pushSession({
     id: `ssh-${target.user}-${env.now()}`,
@@ -369,8 +362,9 @@ const executeOwnBoxLogin = async (
 const execute: Command['execute'] = async (env, args, flags) => {
   const rawTarget = args[0];
   if (rawTarget === undefined) return errorResult(USAGE);
-  const requested = parseTarget(rawTarget);
-  if (requested === null) return errorResult(USAGE);
+  const parsed = parseTarget(rawTarget);
+  if (parsed === null) return errorResult(USAGE);
+  const requested: Login = { ...parsed, key: offeredKey(env, flags.get('-i')) };
   const port = parsePort(flags.get('-p'));
 
   // The player's own box, named for itself: loopback, or the address they were leased.
@@ -516,9 +510,9 @@ export const ssh: Command = {
   // not a door you can pivot onward through. That is what a real login buys.
   withoutTty: 'ssh: must be run from a terminal',
   withoutScript: 'ssh: cannot be run from a script',
-  flags: { '-p': 'string' },
+  flags: { '-p': 'string', '-i': 'string' },
   manual: {
-    synopsis: 'ssh [-p port] user@host',
+    synopsis: 'ssh [-p port] [-i key] user@host',
     description:
       'Open a login session on a remote host on your network. Connects to the host, ' +
       'prompts for the account password, and on success drops you into that machine ' +
@@ -528,18 +522,29 @@ export const ssh: Command = {
       'reaches the network that box is on, and the machines it reaches log the box’s ' +
       'address. From a box on another network, your own home network is reached only ' +
       'by its public address, like anyone else’s. "localhost" is the box your shell is on: ' +
-      'your own machine at home, the remote box inside a remote shell.',
+      'your own machine at home, the remote box inside a remote shell. If the box you are ' +
+      'on holds a private key (~/.ssh/id_ed25519, made by ssh-keygen, or the file "-i" ' +
+      'names) and the account lists its public half in its ~/.ssh/authorized_keys, you ' +
+      'are let in on the key with no password asked; otherwise you are asked for one.',
     arguments: [
       {
         name: 'user@host',
         description: 'The account and host IP to log in as, e.g. root@192.168.1.5',
         required: true,
       },
+      {
+        name: '-i key',
+        description: 'A private key file to offer instead of ~/.ssh/id_ed25519.',
+      },
     ],
     examples: [
       { command: 'ssh root@192.168.1.5', description: 'Log into 192.168.1.5 as root' },
       { command: 'ssh -p 2222 admin@192.168.1.9', description: 'Connect to ssh on port 2222' },
       { command: 'ssh guest@localhost', description: 'Log into the box you are on as guest' },
+      {
+        command: 'ssh -i /tmp/id_ed25519 root@192.168.1.5',
+        description: 'Log in with a key file you found',
+      },
     ],
   },
   execute,

@@ -27,7 +27,13 @@
 import { z } from 'zod';
 import { verifySignedRequest } from '../signedRequest/verify.js';
 import { STATUS_BY_VERIFY_REASON } from '../signedRequest/httpStatus.js';
-import { admitToDoor } from './doorAdmission.js';
+import {
+  admitToDoor,
+  credentialIn,
+  keyFingerprintOf,
+  logsAttempt,
+  MAX_PRIVATE_KEY_LENGTH,
+} from './doorAdmission.js';
 import {
   resolvePublicTarget,
   type PublicTarget,
@@ -81,6 +87,9 @@ const authCreateSessionPublicSchema = z
     // credential to send. A password door still requires both.
     username: z.string().min(1).optional(),
     password: z.string().optional(),
+    // A private key file's contents, offered in place of a password at the doors sshd
+    // answers. Checked like a password and never stored.
+    private_key: z.string().max(MAX_PRIVATE_KEY_LENGTH).optional(),
     port: z.number().int().positive().optional(),
     parent_session_id: z.string().min(1).nullable().optional(),
     // Accepted but never read: the row's address is the one the server derives.
@@ -108,6 +117,8 @@ const logCrossPlayerAuth = async (
     readonly outcome: 'success' | 'failure';
     readonly user: string;
     readonly fromIp: string;
+    /** The key an accepted login offered, absent for a password. */
+    readonly keyFingerprint?: string | undefined;
     /** How the door being knocked on records an attempt — the same catalog column the
      *  own-LAN gate and hydra's sweep write through, so one service's login, sweep and
      *  cross-network break-in can never disagree about which file the defender reads. */
@@ -122,6 +133,7 @@ const logCrossPlayerAuth = async (
     hostname: target.hostname,
     time: asGameTime(stamp),
     pid: derivePid(stamp),
+    ...(attempt.keyFingerprint === undefined ? {} : { keyFingerprint: attempt.keyFingerprint }),
   };
   // A daemon that records arrivals separately writes both in one append: they are one
   // event to the box, and two appends would be two read-modify-writes racing.
@@ -226,25 +238,32 @@ export const handleAuthCreateSessionPublic = async (
   }
 
   const spec = reached.spec;
-  if (payload.username === undefined || payload.password === undefined) {
+  const credential = credentialIn(payload);
+  if (payload.username === undefined || credential === null) {
     return { status: 401, body: { error: 'invalid_credentials' } };
   }
 
   // Validate against the TARGET's own tree (the gateway is root-only; a workstation
   // also has its weak `guest` account). An unknown user OR a wrong password is one
   // 401 — the response never reveals which accounts exist.
-  const userType = admitToDoor(payload.kind, target.fs, payload.username, payload.password);
+  const userType = admitToDoor(payload.kind, target.fs, payload.username, credential);
+  const keyFingerprint = keyFingerprintOf(credential);
 
   // The target machine is resolved, so the attempt CAN be logged — sshd records both
   // accepted and rejected logins. (Every 404 host_unreachable above logs nothing —
   // there is no reachable machine to log on.) The line lands on the resolved machine
   // under the key that owns its logs.
-  await logCrossPlayerAuth(deps, target.logWriterKey, target, {
-    outcome: userType === null ? 'failure' : 'success',
-    user: payload.username,
-    fromIp: sourceIp,
-    sweepLog: spec.sweepLog,
-  });
+  // A refused key is the one attempt left unlogged, as with real sshd: the client goes on
+  // to ask for a password, and that attempt is the one the box records.
+  if (logsAttempt(credential, userType)) {
+    await logCrossPlayerAuth(deps, target.logWriterKey, target, {
+      outcome: userType === null ? 'failure' : 'success',
+      user: payload.username,
+      fromIp: sourceIp,
+      keyFingerprint,
+      sweepLog: spec.sweepLog,
+    });
+  }
 
   if (userType === null) {
     return { status: 401, body: { error: 'invalid_credentials' } };

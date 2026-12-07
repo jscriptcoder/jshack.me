@@ -37,6 +37,10 @@ describe('commandRegistry', () => {
     expect(commandRegistry.has(name)).toBe(true);
   });
 
+  it('registers `ssh-keygen` so a player can make a key to log in with', () => {
+    expect(commandRegistry.has('ssh-keygen')).toBe(true);
+  });
+
   it('assigns every registered command a known category', () => {
     // Drives the `category` field `help` groups by: a command that forgot
     // to declare one (or declared a typo'd value) can never be sectioned,
@@ -182,6 +186,7 @@ describe('every IP tool runs from a hop, and only box-local tools stay home', ()
     ['ifconfig', 'reads out where the shell stands (decision 9)'],
     ['whois', 'a registry lookup reveals nothing location-dependent (decision 2)'],
     ['wallet', 'talks to the ledger, which is no machine: nothing sees where it came from'],
+    ['ssh-keygen', 'writes a key pair onto the box it runs on'],
   ]);
 
   const networkCommands = [...commandRegistry.values()]

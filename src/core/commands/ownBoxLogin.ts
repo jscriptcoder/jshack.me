@@ -9,7 +9,12 @@
  */
 
 import { connectedWlan0, ownBoxSource } from '../network/interfaces.js';
-import { admitToDoor } from '../sessions/doorAdmission.js';
+import {
+  admitToDoor,
+  keyFingerprintOf,
+  logsAttempt,
+  type DoorCredential,
+} from '../sessions/doorAdmission.js';
 import type { UserType } from '../types.js';
 import type { AuthLogEvent, CommandEnv } from './types.js';
 
@@ -42,11 +47,13 @@ export const admitOwnBoxLogin = async (
   attempt: {
     readonly door: OwnBoxDoor;
     readonly user: string;
-    readonly password: string;
+    readonly credential: DoorCredential;
     readonly fromIp: string;
   },
 ): Promise<UserType | null> => {
-  const admitted = admitToDoor(attempt.door, env.fs.root(), attempt.user, attempt.password);
+  const admitted = admitToDoor(attempt.door, env.fs.root(), attempt.user, attempt.credential);
+  if (!logsAttempt(attempt.credential, admitted)) return null;
+  const keyFingerprint = keyFingerprintOf(attempt.credential);
   try {
     await env.log.appendAuthLog({
       kind: 'doorLogin',
@@ -56,6 +63,7 @@ export const admitOwnBoxLogin = async (
       user: attempt.user,
       fromIp: attempt.fromIp,
       outcome: admitted === null ? 'failure' : 'success',
+      ...(keyFingerprint === undefined ? {} : { keyFingerprint }),
     });
   } catch {
     // best-effort: logging must never change whether the login happened.

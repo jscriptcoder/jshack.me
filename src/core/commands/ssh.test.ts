@@ -20,11 +20,14 @@ import { resolveDeepScanHosts } from '../scan/deepScanHosts.js';
 import { buildDirectory, buildFile } from '../../test/factories/filesystem.js';
 import { computeInnerGatewayId, computeApGatewayId } from '../identity/router.js';
 import { parsePidfilePort } from '../services/pidfile.js';
-import { OWN_BOX, ownBoxEnv as ownBoxEnvFor } from '../../test/factories/ownBox.js';
+import { OWN_BOX, ownBoxEnv as ownBoxEnvFor, ownBoxTree } from '../../test/factories/ownBox.js';
+import { applyPatches } from '../filesystem/applyPatches.js';
 import { bindFlags } from '../shell/bindFlags.js';
+import { testKeyPair } from '../../test/factories/sshKeys.js';
+import type { DoorCredential } from '../sessions/doorAdmission.js';
 import { assignHomeNetwork } from '../network/homeNetwork.js';
 import { buildColdStartConnectivity, type ConnectivityState } from '../network/interfaces.js';
-import { asEpochMs, asMachineId, asPlayerKeyHex } from '../types.js';
+import { asAbsPath, asEpochMs, asMachineId, asPlayerKeyHex } from '../types.js';
 import type { Directory } from '../filesystem/types.js';
 import type {
   AuthLogEvent,
@@ -324,7 +327,7 @@ describe('ssh', () => {
       essid: ESSID,
       targetIp: sshHost.ip,
       username: 'root',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       parentSessionId: 'su-root-1',
       callerMachineId: 'skylab-deadbeef',
     });
@@ -617,7 +620,7 @@ describe('ssh to a public IP (cross-player)', () => {
       sessionId: 'ssh-guest-1700000000000',
       target: PUBLIC_IP,
       username: 'guest',
-      password: 'guestpw',
+      credential: { password: 'guestpw' },
       port: 22,
       parentSessionId: 'su-root-1',
       sourceIp: selfIp,
@@ -990,7 +993,7 @@ describe('ssh to a fellow occupant on the same LAN', () => {
       essid: ESSID,
       targetIp: OCCUPANT_IP,
       username: 'guest',
-      password: 'guestpw',
+      credential: { password: 'guestpw' },
       port: 22,
       parentSessionId: 'shell-1',
       sourceIp: selfIp,
@@ -1268,7 +1271,7 @@ describe('ssh through an inner-gateway NAT forward (deep layer)', () => {
       essid: ESSID,
       target: INNER_IP,
       username: 'guest',
-      password: 'guestpw',
+      credential: { password: 'guestpw' },
       port: 2222,
       parentSessionId: 'su-root-1',
       sourceIp: selfIp,
@@ -1536,7 +1539,7 @@ describe('ssh from a hop', () => {
       essid: HOP_ESSID,
       targetIp: target.ip,
       username: 'root',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       parentSessionId: 'ssh-hop-1',
       callerMachineId: hostMachineId(hop, HOP_ESSID),
     });
@@ -1624,7 +1627,7 @@ describe('ssh from a hop', () => {
       sessionId: 'ssh-root-1700000000000',
       target: PUBLIC_IP,
       username: 'root',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       port: 22,
       parentSessionId: 'ssh-hop-1',
       sourceIp: hop.ip,
@@ -1657,7 +1660,7 @@ describe('ssh from a hop', () => {
       essid: HOP_ESSID,
       target: inner.ip,
       username: 'guest',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       port: 2222,
       parentSessionId: 'ssh-hop-1',
       sourceIp: hop.ip,
@@ -1691,7 +1694,7 @@ describe('ssh from a hop', () => {
       targetIp: '127.0.0.1',
       port: 2222,
       username: 'guest',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       parentSessionId: 'ssh-hop-1',
       callerMachineId: hostMachineId(hop, HOP_ESSID),
     });
@@ -1764,7 +1767,7 @@ describe('ssh from a hop', () => {
       essid: HOP_ESSID,
       targetIp: '127.0.0.1',
       username: 'guest',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       port: 22,
       parentSessionId: 'ssh-hop-1',
       sourceIp: null,
@@ -1805,7 +1808,7 @@ describe('ssh from a hop', () => {
       essid: HOP_ESSID,
       targetIp: OCCUPANT_IP,
       username: 'guest',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       port: 22,
       parentSessionId: 'ssh-hop-1',
       sourceIp: hop.ip,
@@ -1917,7 +1920,7 @@ describe('ssh from a box on a deep layer', () => {
       essid: ESSID,
       targetIp: INNER_LAYER.host.ip,
       username: 'root',
-      password: 'hunter2',
+      credential: { password: 'hunter2' },
       parentSessionId: 'ssh-deep-1',
       callerMachineId: inner.machineId,
     });
@@ -2300,6 +2303,302 @@ describe('ssh to the box the shell stands on, at home', () => {
     );
     expect(result.lines[0]?.content).toBe(
       `ssh: connect to host ${selfIp} port 22: Network is unreachable`,
+    );
+  });
+});
+
+/**
+ * A key on the box the shell stands on is offered before any password: `~/.ssh/id_ed25519`
+ * by default, or the file `-i` names. An accepted key logs in with no prompt; a refused one
+ * falls through to the password prompt, as real ssh does.
+ */
+const KEY = testKeyPair();
+
+/** A box whose root holds `KEY` at the default path, plus any other files given. */
+const keyedFs = (
+  extra: Parameters<typeof buildDirectory>[0] = {},
+  view: { readonly userType?: 'root' | 'guest'; readonly cwd?: string } = {},
+) =>
+  mockFsViewFromTree(
+    buildDirectory({
+      root: buildDirectory({ '.ssh': buildDirectory({ id_ed25519: buildFile(KEY.privateKey) }) }),
+      ...extra,
+    }),
+    { userType: view.userType ?? 'root', cwd: asAbsPath(view.cwd ?? '/root') },
+  );
+
+/** The credential a login handed its seam, whichever door it went through. */
+const offeringKey = (params: { readonly credential: DoorCredential }): DoorCredential =>
+  params.credential;
+
+describe('ssh with a key', () => {
+  it('offers ~/.ssh/id_ed25519 first and lands without asking for a password', async () => {
+    const { sshHost } = pickHosts();
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async () => ({ ok: true, userType: 'root' }),
+    );
+    const prompt = vi.fn(async () => 'hunter2');
+    const onPush = vi.fn<(session: Session) => void>();
+    const env = { ...sshEnv({ authenticate, prompt, onPush }), fs: keyedFs() };
+
+    const result = sync(await ssh.execute(env, [`root@${sshHost.ip}`], new Map()));
+
+    expect(result.exitCode).toBe(0);
+    expect(authenticate).toHaveBeenCalledTimes(1);
+    expect(offeringKey(authenticate.mock.calls[0]![0])).toEqual({ privateKey: KEY.privateKey });
+    expect(prompt).not.toHaveBeenCalled();
+    expect(onPush).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the password when the key is refused, and logs in on it', async () => {
+    const { sshHost } = pickHosts();
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async (params) =>
+        'privateKey' in params.credential
+          ? { ok: false, error: 'invalid_credentials' }
+          : { ok: true, userType: 'root' },
+    );
+    const prompt = vi.fn(async () => 'hunter2');
+    const env = { ...sshEnv({ authenticate, prompt }), fs: keyedFs() };
+
+    const result = sync(await ssh.execute(env, [`root@${sshHost.ip}`], new Map()));
+
+    expect(result.exitCode).toBe(0);
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(authenticate.mock.calls.map(([params]) => params.credential)).toEqual([
+      { privateKey: KEY.privateKey },
+      { password: 'hunter2' },
+    ]);
+  });
+
+  it('is refused when neither the key nor the password is taken', async () => {
+    const { sshHost } = pickHosts();
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async () => ({ ok: false, error: 'invalid_credentials' }),
+    );
+    const env = { ...sshEnv({ authenticate }), fs: keyedFs() };
+
+    const result = sync(await ssh.execute(env, [`root@${sshHost.ip}`], new Map()));
+
+    expect(result.exitCode).toBe(255);
+    expect(result.lines.map((line) => line.content)).toEqual(['Permission denied (password).']);
+    expect(authenticate).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for no password when the door is gone rather than the key refused', async () => {
+    const { sshHost } = pickHosts();
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async () => ({ ok: false, error: 'host_unreachable' }),
+    );
+    const prompt = vi.fn(async () => 'hunter2');
+    const env = { ...sshEnv({ authenticate, prompt }), fs: keyedFs() };
+
+    const result = sync(await ssh.execute(env, [`root@${sshHost.ip}`], new Map()));
+
+    expect(result.lines.map((line) => line.content)).toEqual([
+      `ssh: connect to host ${sshHost.ip} port 22: Connection refused`,
+    ]);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(authenticate).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the password straight away when the box holds no key', async () => {
+    const { sshHost } = pickHosts();
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async () => ({ ok: true, userType: 'root' }),
+    );
+    const env = { ...sshEnv({ authenticate }), fs: mockFsViewFromTree(buildDirectory({})) };
+
+    sync(await ssh.execute(env, [`root@${sshHost.ip}`], new Map()));
+
+    expect(authenticate.mock.calls.map(([params]) => params.credential)).toEqual([
+      { password: 'hunter2' },
+    ]);
+  });
+
+  it('offers the file -i names, relative to where the shell stands, instead of the default', async () => {
+    const { sshHost } = pickHosts();
+    const stolen = testKeyPair(7);
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async () => ({ ok: true, userType: 'root' }),
+    );
+    const env = {
+      ...sshEnv({ authenticate }),
+      fs: keyedFs({ tmp: buildDirectory({ loot: buildFile(stolen.privateKey) }) }, { cwd: '/tmp' }),
+    };
+
+    // Through the shell's own flag parser, so `-i` is proven to be a flag ssh takes.
+    const bound = bindFlags([`root@${sshHost.ip}`, '-i', 'loot'], ssh.flags ?? {});
+    if (!bound.ok) throw new Error(bound.error);
+    sync(await ssh.execute(env, bound.positional, bound.flags));
+
+    expect(offeringKey(authenticate.mock.calls[0]![0])).toEqual({ privateKey: stolen.privateKey });
+  });
+
+  it('warns about a missing -i file and goes on to the password', async () => {
+    const { sshHost } = pickHosts();
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async () => ({ ok: true, userType: 'root' }),
+    );
+    const warnings: string[] = [];
+    const env = {
+      ...sshEnv({ authenticate }),
+      fs: keyedFs(),
+      output: { text: () => {}, error: (line: string) => warnings.push(line), dim: () => {} },
+    };
+
+    const result = sync(
+      await ssh.execute(env, [`root@${sshHost.ip}`], new Map([['-i', 'nowhere']])),
+    );
+
+    expect(result.exitCode).toBe(0);
+    expect(warnings).toEqual([
+      'Warning: Identity file nowhere not accessible: No such file or directory.',
+    ]);
+    expect(authenticate.mock.calls.map(([params]) => params.credential)).toEqual([
+      { password: 'hunter2' },
+    ]);
+  });
+
+  it('warns about a -i file the shell cannot read and goes on to the password', async () => {
+    const { sshHost } = pickHosts();
+    const authenticate = vi.fn<(params: RemoteAuthParams) => Promise<RemoteAuthResult>>(
+      async () => ({ ok: true, userType: 'guest' }),
+    );
+    const warnings: string[] = [];
+    const env = {
+      ...sshEnv({ authenticate }),
+      session: mockSession({
+        id: 'su-root-1',
+        machineId: asMachineId('skylab-deadbeef'),
+        userType: 'guest',
+      }),
+      fs: keyedFs({}, { userType: 'guest', cwd: '/' }),
+      output: { text: () => {}, error: (line: string) => warnings.push(line), dim: () => {} },
+    };
+
+    sync(
+      await ssh.execute(env, [`guest@${sshHost.ip}`], new Map([['-i', '/root/.ssh/id_ed25519']])),
+    );
+
+    expect(warnings).toEqual([
+      'Warning: Identity file /root/.ssh/id_ed25519 not accessible: Permission denied.',
+    ]);
+    expect(authenticate.mock.calls.map(([params]) => params.credential)).toEqual([
+      { password: 'hunter2' },
+    ]);
+  });
+
+  it('offers the key to another player’s box by its public address', async () => {
+    const authenticatePublic = vi.fn<(params: PublicAuthParams) => Promise<PublicAuthResult>>(
+      async () => ({ ok: true, userType: 'guest', machineId: A_MACHINE_ID, essid: A_ESSID }),
+    );
+    const prompt = vi.fn(async () => 'guestpw');
+    const env = { ...sshPublicEnv({ authenticatePublic, prompt }), fs: keyedFs() };
+
+    const result = sync(await ssh.execute(env, [`guest@${PUBLIC_IP}`], new Map()));
+
+    expect(result.exitCode).toBe(0);
+    expect(offeringKey(authenticatePublic.mock.calls[0]![0])).toEqual({
+      privateKey: KEY.privateKey,
+    });
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('offers the key to a fellow occupant’s box on the same LAN', async () => {
+    const authenticateSameLan = vi.fn<(params: SameLanAuthParams) => Promise<PublicAuthResult>>(
+      async () => ({ ok: true, userType: 'guest', machineId: A_SAMELAN_MACHINE_ID, essid: ESSID }),
+    );
+    const prompt = vi.fn(async () => 'guestpw');
+    const env = { ...sshSameLanEnv({ authenticateSameLan, prompt }), fs: keyedFs() };
+
+    const result = sync(await ssh.execute(env, [`guest@${OCCUPANT_IP}`], new Map()));
+
+    expect(result.exitCode).toBe(0);
+    expect(offeringKey(authenticateSameLan.mock.calls[0]![0])).toEqual({
+      privateKey: KEY.privateKey,
+    });
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('offers the key to a deep box through an inner gateway’s forward', async () => {
+    const authenticateInnerGateway = vi.fn<
+      (params: InnerGatewayAuthParams) => Promise<PublicAuthResult>
+    >(async () => ({ ok: true, userType: 'guest', machineId: DEEP_MACHINE_ID, essid: ESSID }));
+    const prompt = vi.fn(async () => 'guestpw');
+    const env = { ...sshForwardEnv({ authenticateInnerGateway, prompt }), fs: keyedFs() };
+
+    const result = sync(await ssh.execute(env, [`guest@${INNER_IP}`], new Map([['-p', '2222']])));
+
+    expect(result.exitCode).toBe(0);
+    expect(offeringKey(authenticateInnerGateway.mock.calls[0]![0])).toEqual({
+      privateKey: KEY.privateKey,
+    });
+    expect(prompt).not.toHaveBeenCalled();
+  });
+});
+
+describe('ssh with a key to the box the shell stands on, at home', () => {
+  /** The own box with alice holding `KEY` and guest's home listing `listed`. */
+  const keyedOwnBox = (listed: string) =>
+    mockFsViewFromTree(
+      applyPatches(ownBoxTree(), [
+        { path: '/home/alice/.ssh/id_ed25519', content: KEY.privateKey, owner: 'alice' },
+        { path: '/home/guest/.ssh/authorized_keys', content: `${listed}\n`, owner: 'guest' },
+      ]),
+      { userType: 'user', cwd: asAbsPath('/home/alice') },
+    );
+
+  it('lets the key in with no password and records it as a key login', async () => {
+    const onLog = vi.fn<(event: AuthLogEvent) => void>();
+    const prompt = vi.fn(async () => OWN_BOX.guestPassword);
+    const env = { ...ownBoxEnv({ onLog, prompt }), fs: keyedOwnBox(KEY.publicKey) };
+
+    const result = sync(await ssh.execute(env, ['guest@localhost'], new Map()));
+
+    expect(result.exitCode).toBe(0);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(onLog).toHaveBeenCalledTimes(1);
+    expect(onLog).toHaveBeenCalledWith({
+      kind: 'doorLogin',
+      door: 'ssh',
+      machineId: OWN_MACHINE_ID,
+      user: 'guest',
+      fromIp: '127.0.0.1',
+      outcome: 'success',
+      hostname: 'skylab',
+      keyFingerprint: KEY.fingerprint,
+    });
+  });
+
+  it('records nothing of a key file that is no key, only the password that follows it', async () => {
+    const onLog = vi.fn<(event: AuthLogEvent) => void>();
+    const fs = mockFsViewFromTree(
+      applyPatches(ownBoxTree(), [
+        { path: '/home/alice/.ssh/id_ed25519', content: 'not a key at all\n', owner: 'alice' },
+      ]),
+      { userType: 'user', cwd: asAbsPath('/home/alice') },
+    );
+    const env = { ...ownBoxEnv({ onLog }), fs };
+
+    const result = sync(await ssh.execute(env, ['guest@localhost'], new Map()));
+
+    expect(result.exitCode).toBe(0);
+    expect(onLog).toHaveBeenCalledTimes(1);
+  });
+
+  it('records nothing of a refused key, only the password that follows it', async () => {
+    const onLog = vi.fn<(event: AuthLogEvent) => void>();
+    const prompt = vi.fn(async () => OWN_BOX.guestPassword);
+    const env = { ...ownBoxEnv({ onLog, prompt }), fs: keyedOwnBox(testKeyPair(9).publicKey) };
+
+    const result = sync(await ssh.execute(env, ['guest@localhost'], new Map()));
+
+    expect(result.exitCode).toBe(0);
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(onLog).toHaveBeenCalledTimes(1);
+    expect(onLog).toHaveBeenCalledWith(
+      expect.not.objectContaining({ keyFingerprint: expect.anything() }),
     );
   });
 });

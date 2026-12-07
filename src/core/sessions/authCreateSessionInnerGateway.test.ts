@@ -27,6 +27,7 @@ import type { HomeVantage } from './callerVantage.js';
 import type { ActiveSession } from '../patches/authorizeMachineAccess.js';
 import { lanAddressFor } from '../network/lanAddress.js';
 import { ALL_GENERATED_PASSWORDS, plaintextFor } from '../../test/passwords.js';
+import { authorizedKeysRows, testKeyPair } from '../../test/factories/sshKeys.js';
 
 /**
  * `handleAuthCreateSessionInnerGateway` is the server gate for `ssh user@<inner>:<fwd
@@ -1086,6 +1087,59 @@ describe('handleAuthCreateSessionInnerGateway — deep-reach auth.log trace', ()
       }),
     );
     expect(writtenLines(appended)).toContain(`Accepted password for guest from ${DEEP.subnet}.1`);
+  });
+
+  describe('a key login', () => {
+    /** The forward in place, and guest's home on the deep box trusting `publicKey`. */
+    const trusting = (publicKey: string) => async () => ({
+      data: [forwardPatch, ...authorizedKeysRows({ home: '/home/guest', lines: [publicKey] })],
+      error: null,
+    });
+
+    it("lands on the deep box on a key guest's authorized_keys lists, and the line names the key", async () => {
+      const key = testKeyPair();
+      const { deps, insertSession, appended } = makeDeps(trusting(key.publicKey));
+
+      const result = await handleAuthCreateSessionInnerGateway(
+        envelope({ password: undefined, private_key: key.privateKey }),
+        deps,
+      );
+
+      expect(result).toEqual({
+        status: 200,
+        body: { ok: true, userType: 'guest', machine_id: DEEP_ID },
+      });
+      expect(insertSession).toHaveBeenCalledTimes(1);
+      expect(writtenLines(appended)).toContain(
+        `Accepted publickey for guest from ${DEEP.subnet}.1: ED25519 ${key.fingerprint}`,
+      );
+    });
+
+    it('refuses a key nobody listed, and the deep box keeps no line of it', async () => {
+      const { deps, insertSession, appended } = makeDeps(trusting(testKeyPair(1).publicKey));
+
+      const result = await handleAuthCreateSessionInnerGateway(
+        envelope({ password: undefined, private_key: testKeyPair(2).privateKey }),
+        deps,
+      );
+
+      expect(result).toEqual({ status: 401, body: { error: 'invalid_credentials' } });
+      expect(insertSession).not.toHaveBeenCalled();
+      expect(appended).toHaveLength(0);
+    });
+
+    it('refuses a file that is no key, and the deep box keeps no line of it', async () => {
+      const { deps, insertSession, appended } = makeDeps(trusting(testKeyPair(1).publicKey));
+
+      const result = await handleAuthCreateSessionInnerGateway(
+        envelope({ password: undefined, private_key: 'not a key at all\n' }),
+        deps,
+      );
+
+      expect(result).toEqual({ status: 401, body: { error: 'invalid_credentials' } });
+      expect(insertSession).not.toHaveBeenCalled();
+      expect(appended).toHaveLength(0);
+    });
   });
 
   it('appends a Failed line on a wrong-password reach to a resolvable deep host', async () => {

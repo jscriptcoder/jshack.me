@@ -40,6 +40,7 @@ import type { OwnerPatchRow } from '../network/materializeMachineFs.js';
 import type { Directory } from '../filesystem/types.js';
 import type { NonceStore } from '../signedRequest/nonceStore.js';
 import { ALL_GENERATED_PASSWORDS, plaintextFor } from '../../test/passwords.js';
+import { authorizedKeysRows, testKeyPair } from '../../test/factories/sshKeys.js';
 
 /**
  * `handleAuthCreateSession` is the server-side gate for an ssh session on a
@@ -622,6 +623,95 @@ describe('handleAuthCreateSession', () => {
     expect(result).toEqual({ status: 404, body: { error: 'service_not_running' } });
     expect(insertSession).not.toHaveBeenCalled();
     expect(appendLog).not.toHaveBeenCalled();
+  });
+
+  describe('a key login', () => {
+    /** An envelope offering `privateKey` for `username` on `host`, with no password. */
+    const keyEnvelope = (
+      id: ReturnType<typeof generateIdentity>,
+      host: LanHost,
+      username: string,
+      privateKey: string,
+    ) =>
+      signRequest(
+        id,
+        'authCreateSession',
+        basePayload({ target_ip: host.ip, username, password: undefined, private_key: privateKey }),
+      );
+
+    it("opens the box on a key root's authorized_keys lists, and the line names the key", async () => {
+      const id = generateIdentity();
+      const host = targetHostFor();
+      const key = testKeyPair();
+      const { deps, insertSession, appendLog } = makeDeps({
+        findPatches: async () => ({
+          data: authorizedKeysRows({ home: '/root', lines: [key.publicKey] }),
+          error: null,
+        }),
+      });
+
+      const result = await handleAuthCreateSession(
+        keyEnvelope(id, host, 'root', key.privateKey),
+        deps,
+      );
+
+      expect(result).toEqual({ status: 200, body: { ok: true, userType: 'root' } });
+      expect(insertSession.mock.calls[0]![0].credentials).toEqual({
+        username: 'root',
+        userType: 'root',
+      });
+      expect(appendLog.mock.calls[0]![0].text).toBe(
+        `${formatSshdAuthLine({
+          outcome: 'success',
+          user: 'root',
+          fromIp: DERIVED_IP,
+          hostname: host.hostname,
+          time: asGameTime(FIXED_NOW),
+          pid: derivePid(FIXED_NOW),
+          keyFingerprint: key.fingerprint,
+        })}\n`,
+      );
+    });
+
+    it('refuses a key nobody listed, and the box keeps no line of it', async () => {
+      const id = generateIdentity();
+      const host = targetHostFor();
+      const { deps, insertSession, appendLog } = makeDeps({
+        findPatches: async () => ({
+          data: authorizedKeysRows({ home: '/root', lines: [testKeyPair(1).publicKey] }),
+          error: null,
+        }),
+      });
+
+      const result = await handleAuthCreateSession(
+        keyEnvelope(id, host, 'root', testKeyPair(2).privateKey),
+        deps,
+      );
+
+      expect(result).toEqual({ status: 401, body: { error: 'invalid_credentials' } });
+      expect(insertSession).not.toHaveBeenCalled();
+      expect(appendLog).not.toHaveBeenCalled();
+    });
+
+    it('refuses a file that is no key, and the box keeps no line of it', async () => {
+      const id = generateIdentity();
+      const host = targetHostFor();
+      const { deps, insertSession, appendLog } = makeDeps({
+        findPatches: async () => ({
+          data: authorizedKeysRows({ home: '/root', lines: [testKeyPair(1).publicKey] }),
+          error: null,
+        }),
+      });
+
+      const result = await handleAuthCreateSession(
+        keyEnvelope(id, host, 'root', 'not a key at all\n'),
+        deps,
+      );
+
+      expect(result).toEqual({ status: 401, body: { error: 'invalid_credentials' } });
+      expect(insertSession).not.toHaveBeenCalled();
+      expect(appendLog).not.toHaveBeenCalled();
+    });
   });
 
   it('lands an sshd "Accepted password" line on the REMOTE host\'s auth.log on success', async () => {

@@ -228,6 +228,7 @@ const authLogFields = (event: AuthLogEvent): Record<string, string | number> => 
       from_ip: event.fromIp,
       outcome: event.outcome,
       hostname: event.hostname,
+      ...(event.keyFingerprint === undefined ? {} : { key_fingerprint: event.keyFingerprint }),
     };
   }
   return {
