@@ -1,6 +1,7 @@
 # Plan: missions recognition
 
-**Status:** Grilled 2026-12-07. Two slices, planned below. Neither started.
+**Status:** Grilled 2026-12-07. Slice 1 shipped (v0.498.0, #821, merged 2026-12-07). Slice 2 in
+progress.
 
 A finished contract is a `completed` row in `hireme_missions` and a payment in the mint's ledger,
 and nothing else: no player, and no board, remembers it. Legacy had no reputation either
@@ -146,6 +147,14 @@ sets it back.
 **Gates:** `npm run typecheck`, `npm run lint`, `npm run test:run`, `npm run build`, version bump
 in `package.json` and `package-lock.json`. Migration on dev, wire-check green, migration on prod,
 then merge.
+
+**As built (#821).** The floor at 0 was dropped: a standing below 0 ranks unknown exactly as 0
+does, and the board shows the completed count, not the standing, so no page can tell them apart.
+The fake board stores in `contracts.test.ts` and `resolveHttpFetch.test.ts` answer as trusted
+boards by default, so the draws the older tests stage are never gated. The migration went to dev
+and prod before the merge. Evidence: `testMissionBoard` 32 of 32; mutation 174 killed, 1 timeout,
+5 survived of 180, every mutant on a changed line killed. Mutation here needs a scoped throwaway
+vitest config: the whole suite's dry run times out at 5 minutes.
 
 ---
 
