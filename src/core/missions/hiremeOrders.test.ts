@@ -27,6 +27,7 @@ import {
   chainFinal,
   incidentFinal,
   missionShape,
+  missionStealth,
   patchHole,
   type ChainFinal,
   type IncidentFinal,
@@ -34,7 +35,7 @@ import {
 } from './missionShape.js';
 import { parseDpkgVersions, readDpkgStatus } from '../packages/dpkgStatus.js';
 import { missionKey, missionKeyPath, missionPassphrase } from './missionSecret.js';
-import { missionAddressForNumber, missionEssid } from './missionNetwork.js';
+import { isMissionNumber, missionAddressForNumber, missionEssid } from './missionNetwork.js';
 import { missionTerms } from './missionTerms.js';
 import {
   missionFileContent,
@@ -1844,5 +1845,28 @@ describe('the lines the script prints with an address', () => {
     expect(line).toContain('alice');
     expect(line).toContain('66051');
     expect(line).toContain('195.1.2.3');
+  });
+});
+
+describe('the report on a job that must be done unseen', () => {
+  const SECRET = 'operator-test-secret';
+  const firstWhere = (wanted: (missionNumber: number) => boolean): number => {
+    for (let candidate = 70_000; candidate < 3_000_000; candidate++) {
+      if (isMissionNumber(candidate) && wanted(candidate)) return candidate;
+    }
+    throw new Error('no such contract');
+  };
+
+  it('says so beneath the template', () => {
+    const lines = showReport(firstWhere(missionStealth), SECRET, DEPLOYMENT_SECRETS).split('\n');
+    const template = lines.findIndex((line) => line.startsWith('  Template: '));
+
+    expect(lines[template + 1]).toBe('  Stealth:  yes');
+  });
+
+  it('says nothing of it on an ordinary job', () => {
+    const ordinary = firstWhere((missionNumber) => !missionStealth(missionNumber));
+
+    expect(showReport(ordinary, SECRET, DEPLOYMENT_SECRETS)).not.toContain('Stealth');
   });
 });

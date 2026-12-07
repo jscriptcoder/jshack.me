@@ -22,6 +22,7 @@ import {
   chainFinal,
   incidentFinal,
   missionKind,
+  missionStealth,
   missionTopology,
   type ChainFinal,
   type IncidentFinal,
@@ -490,7 +491,21 @@ const payFrom = (
 
 const capitalised = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
+/** What a contract asks and pays, as the board, the briefing and the client read it: its kind's
+ *  terms, with any condition the client sets said in the kind and paid for. */
 export const missionTerms = (missionNumber: number): MissionTerms => {
+  const terms = contractTerms(missionNumber);
+  if (!missionStealth(missionNumber)) return terms;
+  // Unseen work pays half as much again, to the nearest 50, a half rounding up.
+  return {
+    ...terms,
+    kind: `${terms.kind}, unseen`,
+    pay: Math.ceil((terms.pay * 1.5) / PAY_STEP) * PAY_STEP,
+  };
+};
+
+/** A contract's terms as its kind draws them, before any condition the client sets. */
+const contractTerms = (missionNumber: number): MissionTerms => {
   const prng = createPrng(`mission-terms-${missionNumber}`);
   const { stem, frontBoxOctet } = missionTopology(missionNumber);
   const singleHop = frontBoxOctet === null;

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { answerClientMail, type ClientMailStore, type TargetBoxRead } from './clientMail.js';
+import {
+  answerClientMail,
+  type ClientMailStore,
+  type TargetBoxRead,
+  type UnseenRead,
+} from './clientMail.js';
 import type { ContractMail } from '../hireme/contracts.js';
 import { missionKey } from './missionSecret.js';
 import { missionTerms, type MissionClient, type MissionTerms } from './missionTerms.js';
@@ -9,6 +14,7 @@ import {
   incidentFinal,
   missionKind,
   missionShape,
+  missionStealth,
   patchHole,
   recordsStorage,
   type IncidentFinal,
@@ -85,10 +91,16 @@ const LOGIN = { handle: HANDLE, passwordMd5: 'a'.repeat(32), playerKey: 'b'.repe
 const WALLET = `jsc${'0123456789abcdef'.repeat(2)}01234567`;
 
 /** Contract numbers whose last octet is a host octet. */
-const ALL_HOST_NUMBERS = Array.from(
+const HOST_OCTET_NUMBERS = Array.from(
   { length: 4000 },
   (_unused, index) => index * 257 + 1000,
 ).filter((missionNumber) => missionNumber % 256 >= 2 && missionNumber % 256 <= 254);
+
+/** The ordinary ones among them: a job that must be done unseen also has its logs read, and is
+ *  pinned in its own block. */
+const ALL_HOST_NUMBERS = HOST_OCTET_NUMBERS.filter(
+  (missionNumber) => !missionStealth(missionNumber),
+);
 
 /** The key jobs among them, which is what the mails proving a key are about. */
 const HOST_NUMBERS = ALL_HOST_NUMBERS.filter(
@@ -121,6 +133,8 @@ const clientStore = ({
   completeError = null,
   replyWord = 'replied',
   replyError = null,
+  dropWord = 'dropped',
+  dropError = null,
 }: {
   readonly jobs?: readonly Job[];
   readonly opened?: unknown;
@@ -129,6 +143,8 @@ const clientStore = ({
   readonly completeError?: unknown;
   readonly replyWord?: unknown;
   readonly replyError?: unknown;
+  readonly dropWord?: unknown;
+  readonly dropError?: unknown;
 } = {}) => {
   const opens: unknown[] = [];
   const completes: {
@@ -138,6 +154,7 @@ const clientStore = ({
     reply: ContractMail;
   }[] = [];
   const replies: ContractMail[] = [];
+  const drops: { number: number; reply: ContractMail }[] = [];
   const answer = (data: unknown, error: unknown): StoreReply => ({ data, error });
 
   const store: ClientMailStore = {
@@ -155,8 +172,13 @@ const clientStore = ({
       replies.push(reply);
       return answer(replyWord, replyError);
     },
+    drop: async ({ handle, number, reply }) => {
+      expect(handle).toBe(HANDLE);
+      drops.push({ number, reply });
+      return answer(dropWord, dropError);
+    },
   };
-  return { store, opens, completes, replies };
+  return { store, opens, completes, replies, drops };
 };
 
 /** A box nobody should be asked for: a key job's mail never reads one. */
@@ -175,6 +197,12 @@ const NO_FRONT_BOX = async (): Promise<TargetBoxRead> => {
   throw new Error('a job read a front box');
 };
 
+/** Logs nobody should be asked about: only a job that must be done unseen, about to pay, reads
+ *  them. */
+const NO_LOG_READ = async (): Promise<UnseenRead> => {
+  throw new Error('a job read the logs');
+};
+
 const mailTo = (
   store: ClientMailStore,
   mail: {
@@ -185,6 +213,7 @@ const mailTo = (
     readonly readTargetBox?: (missionNumber: number) => Promise<TargetBoxRead>;
     readonly readRouter?: (missionNumber: number) => Promise<TargetBoxRead>;
     readonly readFrontBox?: (missionNumber: number) => Promise<TargetBoxRead>;
+    readonly readUnseen?: (missionNumber: number) => Promise<UnseenRead>;
   } = {},
 ) =>
   answerClientMail({
@@ -198,6 +227,7 @@ const mailTo = (
     readTargetBox: mail.readTargetBox ?? NO_TARGET_BOX,
     readRouter: mail.readRouter ?? NO_ROUTER,
     readFrontBox: mail.readFrontBox ?? NO_FRONT_BOX,
+    readUnseen: mail.readUnseen ?? NO_LOG_READ,
   });
 
 /** What the client signs every reply with. */
@@ -4654,5 +4684,151 @@ describe('a mail on an incident-response job', () => {
     expect(reads).toEqual([]);
     expect(completes).toEqual([]);
     expect(replies).toEqual([fromIncidentClient(NGINX_JOB, CLOSED_LINE)]);
+  });
+});
+
+describe('a mail on a job that must be done unseen', () => {
+  const STEALTH_KEY_JOB = HOST_OCTET_NUMBERS.find(
+    (missionNumber) => missionKind(missionNumber) === 'key' && missionStealth(missionNumber),
+  )!;
+  const STEALTH_TERMS = missionTerms(STEALTH_KEY_JOB);
+  const STEALTH_KEY = missionKey(STEALTH_KEY_JOB, SECRET);
+
+  /** A log read answering `read`, keeping every number it was asked about. */
+  const logs = (read: UnseenRead) => {
+    const reads: number[] = [];
+    return {
+      reads,
+      readUnseen: async (missionNumber: number): Promise<UnseenRead> => {
+        reads.push(missionNumber);
+        return read;
+      },
+    };
+  };
+
+  const acceptedStore = (number = STEALTH_KEY_JOB) =>
+    clientStore({ jobs: [{ number, state: 'accepted' }] });
+
+  const fromStealthClient = (line: string, terms = STEALTH_TERMS): ContractMail => ({
+    sender: `${terms.client.handle}@emailit.io`,
+    subject: `Contract: ${terms.targetCompany}`,
+    body: signed(line, terms.client.company),
+  });
+
+  const BLOWN = 'They know someone was in. The deal is off.';
+
+  const mailKey = (
+    store: ClientMailStore,
+    readUnseen: (missionNumber: number) => Promise<UnseenRead>,
+    body = `${STEALTH_KEY}\n${WALLET}\n`,
+  ) => mailTo(store, { to: STEALTH_TERMS.client, body, readUnseen });
+
+  it('pays as any job does when nobody could tell anyone was in', async () => {
+    const { store, completes, drops } = acceptedStore();
+    const read = logs('unseen');
+
+    expect(await mailKey(store, read.readUnseen)).toBe('replied');
+    expect(read.reads).toEqual([STEALTH_KEY_JOB]);
+    expect(drops).toEqual([]);
+    expect(completes).toEqual([
+      {
+        number: STEALTH_KEY_JOB,
+        wallet: WALLET,
+        pay: STEALTH_TERMS.pay,
+        reply: fromStealthClient(
+          `Key received. §${STEALTH_TERMS.pay.toLocaleString('en-US')} sent to ${WALLET}. Pleasure doing business.`,
+        ),
+      },
+    ]);
+  });
+
+  it('calls the deal off when anyone was seen, paying nothing and closing the job as dropped', async () => {
+    const { store, completes, drops, replies } = acceptedStore();
+
+    expect(await mailKey(store, logs('seen').readUnseen)).toBe('replied');
+    expect(completes).toEqual([]);
+    expect(replies).toEqual([]);
+    expect(drops).toEqual([{ number: STEALTH_KEY_JOB, reply: fromStealthClient(BLOWN) }]);
+  });
+
+  it('says there is no contract when the store finds the job no longer held as it closes it', async () => {
+    const { store, replies } = clientStore({
+      jobs: [{ number: STEALTH_KEY_JOB, state: 'accepted' }],
+      dropWord: 'no_contract',
+    });
+
+    expect(await mailKey(store, logs('seen').readUnseen)).toBe('replied');
+    expect(replies).toEqual([
+      {
+        sender: `${STEALTH_TERMS.client.handle}@emailit.io`,
+        subject: 'No contract',
+        body: signed('We have no contract with you.', STEALTH_TERMS.client.company),
+      },
+    ]);
+  });
+
+  it('fails the mail when the store cannot close the job', async () => {
+    const { store } = clientStore({
+      jobs: [{ number: STEALTH_KEY_JOB, state: 'accepted' }],
+      dropError: new Error('down'),
+    });
+
+    expect(await mailKey(store, logs('seen').readUnseen)).toBeNull();
+  });
+
+  it('fails the mail, closing nothing, when the logs cannot be read', async () => {
+    const { store, completes, drops } = acceptedStore();
+
+    expect(await mailKey(store, logs('error').readUnseen)).toBeNull();
+    expect(completes).toEqual([]);
+    expect(drops).toEqual([]);
+  });
+
+  it('never reads the logs on a mail that would not pay', async () => {
+    const { store, replies } = acceptedStore();
+
+    expect(await mailKey(store, NO_LOG_READ, `no key yet\n${WALLET}\n`)).toBe('replied');
+    expect(replies).toEqual([fromStealthClient(NO_KEY_LINE)]);
+  });
+
+  it("reads the logs only once the job's own proof holds, on a job the box proves", async () => {
+    const destroyJob = HOST_OCTET_NUMBERS.find(
+      (missionNumber) => missionKind(missionNumber) === 'destroy' && missionStealth(missionNumber),
+    )!;
+    const terms = missionTerms(destroyJob);
+    const gone: TargetBoxRead = { kind: 'up', fs: buildMissionKeyBoxFs(destroyJob) };
+    const stillThere: TargetBoxRead = {
+      kind: 'up',
+      fs: withFiles(buildMissionKeyBoxFs(destroyJob), [
+        [missionFilePath(destroyJob), file(missionFileContent(destroyJob, SECRET), ROOT_FILE)],
+      ]),
+    };
+    const mail = (
+      store: ClientMailStore,
+      read: TargetBoxRead,
+      readUnseen: (missionNumber: number) => Promise<UnseenRead> = NO_LOG_READ,
+    ) =>
+      mailTo(store, {
+        to: terms.client,
+        body: `done\n${WALLET}\n`,
+        readTargetBox: async () => read,
+        readUnseen,
+      });
+
+    const early = acceptedStore(destroyJob);
+    expect(await mail(early.store, stillThere)).toBe('replied');
+    expect(early.drops).toEqual([]);
+
+    const seen = acceptedStore(destroyJob);
+    expect(await mail(seen.store, gone, logs('seen').readUnseen)).toBe('replied');
+    expect(seen.completes).toEqual([]);
+    expect(seen.drops).toEqual([{ number: destroyJob, reply: fromStealthClient(BLOWN, terms) }]);
+  });
+
+  it('never reads the logs of an ordinary job', async () => {
+    const { store, completes } = clientStore();
+
+    expect(await mailTo(store)).toBe('replied');
+    expect(completes).toHaveLength(1);
   });
 });

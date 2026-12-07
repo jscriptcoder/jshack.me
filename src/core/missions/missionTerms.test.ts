@@ -5,6 +5,7 @@ import {
   incidentFinal,
   missionKind,
   missionShape,
+  missionStealth,
   missionTopology,
   type ChainFinal,
   type IncidentFinal,
@@ -24,16 +25,21 @@ import { md5 } from '../generation/md5.js';
 import { isMissionNumber } from './missionNetwork.js';
 import { validateUsername } from '../gameConfig/gameConfig.js';
 
-/** A spread of contract numbers whose last octet is a host octet (2–254). */
+/** A spread of ordinary contract numbers, whose last octet is a host octet (2–254): a job that
+ *  must be done unseen changes its kind's wording and pay, and is pinned in its own block. */
 const SAMPLE_NUMBERS = Array.from({ length: 2000 }, (_unused, index) => index * 8381 + 2).filter(
-  (missionNumber) => missionNumber % 256 >= 2 && missionNumber % 256 <= 254,
+  (missionNumber) =>
+    missionNumber % 256 >= 2 && missionNumber % 256 <= 254 && !missionStealth(missionNumber),
 );
 
 /** The jobs of one kind across a wider spread than the sample, for the checks that must reach
  *  every share or both ends of a pay range: a tenth of the sample is too few to. */
 const widerJobsOf = (kind: MissionKind): readonly number[] =>
   Array.from({ length: 12000 }, (_unused, index) => index * 1371 + 2).filter(
-    (missionNumber) => isMissionNumber(missionNumber) && missionKind(missionNumber) === kind,
+    (missionNumber) =>
+      isMissionNumber(missionNumber) &&
+      missionKind(missionNumber) === kind &&
+      !missionStealth(missionNumber),
   );
 
 const isTwoHop = (missionNumber: number): boolean =>
@@ -167,19 +173,21 @@ describe('missionTerms', () => {
     // fourteenth, again when patch-it jobs took a fifteenth, again when restore-the-record jobs
     // took a sixteenth, again when forensics jobs took a seventeenth, and again when
     // incident-response jobs took an eighteenth, each time over the key jobs left, whose terms the
-    // earlier digest's own fixture held unchanged.
+    // earlier digest's own fixture held unchanged. Retaken once more when a quarter of black-hat
+    // jobs had to be done unseen, over the ordinary ones, before the condition touched any terms.
     expect(md5(JSON.stringify(SINGLE_HOP_NUMBERS.map(missionTerms).map(withoutJob)))).toBe(
-      '2749a2df6ca3e01e360b9bb368eee996',
+      'a319181b48b57a653a49890a4600da94',
     );
   });
 
-  // Retaken over the key jobs left when incident-response jobs took an eighteenth of the numbers.
+  // Retaken over the key jobs left when incident-response jobs took an eighteenth of the numbers,
+  // and over the ordinary ones when a quarter of black-hat jobs had to be done unseen.
   it('keeps the client, target, pitch and key of a two-hop key job as they were', () => {
     const beside = TWO_HOP_NUMBERS.map(missionTerms)
       .map(withoutJob)
       .map(({ kind: _kind, pay: _pay, ...rest }) => rest);
 
-    expect(md5(JSON.stringify(beside))).toBe('3c89615e93ff130860322b42e969de9b');
+    expect(md5(JSON.stringify(beside))).toBe('0af1a1dc0707155bdb40b6764ef95efc');
   });
 
   it('marks each contract a key, tamper, sabotage, file, backdoor, infiltrate, portforward, credential, destroy, wipe, chain, cleanup, close-the-door, lock-them-out, patch-it, restore-the-record, forensics or incident-response job, as its shape does', () => {
@@ -908,7 +916,10 @@ describe('missionTerms', () => {
       // Wider again: a two-hop pay has fifty-one steps, and two-hop wipe jobs are a thirtieth of
       // the numbers.
       const wipeJobs = Array.from({ length: 15000 }, (_unused, index) => index * 1097 + 2).filter(
-        (missionNumber) => isMissionNumber(missionNumber) && missionKind(missionNumber) === 'wipe',
+        (missionNumber) =>
+          isMissionNumber(missionNumber) &&
+          missionKind(missionNumber) === 'wipe' &&
+          !missionStealth(missionNumber),
       );
       const paysOf = (numbers: readonly number[]) =>
         numbers.map((missionNumber) => missionTerms(missionNumber).pay);
@@ -1558,5 +1569,43 @@ describe('missionTerms', () => {
         expect(otherPitches.has(pitch), pitch).toBe(false);
       }
     });
+  });
+});
+
+describe('the terms of a job that must be done unseen', () => {
+  /** Stealth jobs over a spread wide enough to reach every pay a single-hop key job can draw. */
+  const STEALTH_NUMBERS = Array.from(
+    { length: 60_000 },
+    (_unused, index) => index * 277 + 2,
+  ).filter((missionNumber) => isMissionNumber(missionNumber) && missionStealth(missionNumber));
+  const singleHopKeys = STEALTH_NUMBERS.filter(
+    (missionNumber) => missionKind(missionNumber) === 'key' && !isTwoHop(missionNumber),
+  );
+
+  it('names the job as its kind does, then says it must be unseen', () => {
+    for (const missionNumber of singleHopKeys) {
+      expect(missionTerms(missionNumber).kind).toBe('retrieve an access key, unseen');
+    }
+    const tamper = STEALTH_NUMBERS.find((missionNumber) => missionKind(missionNumber) === 'tamper');
+    expect(tamper).toBeDefined();
+    expect(missionTerms(tamper ?? 0).kind).toBe(`${tamperKindOf(tamper ?? 0)}, unseen`);
+  });
+
+  it('never says so on an ordinary job', () => {
+    for (const missionNumber of SAMPLE_NUMBERS) {
+      expect(missionTerms(missionNumber).kind).not.toContain('unseen');
+    }
+  });
+
+  // Half as much again on every pay the kind can draw, to the nearest 50, halves rounding up.
+  it('pays half as much again as the kind would, to the nearest 50', () => {
+    const drawable = Array.from({ length: 31 }, (_unused, step) => 500 + step * 50);
+    const expected = new Set(drawable.map((pay) => Math.ceil((pay * 1.5) / 50) * 50));
+    const pays = new Set(singleHopKeys.map((missionNumber) => missionTerms(missionNumber).pay));
+
+    expect([...pays].sort((left, right) => left - right)).toEqual(
+      [...expected].sort((left, right) => left - right),
+    );
+    expect(pays.has(3000)).toBe(true);
   });
 });

@@ -39,7 +39,11 @@ import {
   WORDLIST_PATH,
   formatWordlist,
 } from '../src/core/wordlist/defaultWordlist.js';
-import { missionShape, type MissionShape } from '../src/core/missions/missionShape.js';
+import {
+  missionShape,
+  missionStealth,
+  type MissionShape,
+} from '../src/core/missions/missionShape.js';
 import { missionTerms } from '../src/core/missions/missionTerms.js';
 import { credentialRole } from '../src/core/missions/targetRoles.js';
 import {
@@ -106,7 +110,8 @@ const credentialNumbers = (
 ): readonly number[] => {
   const found: number[] = [];
   for (let candidate = from; candidate < from + 3_000_000 && found.length < count; candidate += 1) {
-    if (!isMissionNumber(candidate)) continue;
+    // A job that must be done unseen is blown by the logins this check makes.
+    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind === 'credential' && wanted(shape)) found.push(candidate);
   }

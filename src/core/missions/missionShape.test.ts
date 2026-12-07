@@ -6,6 +6,7 @@ import {
   missionGrade,
   missionKind,
   missionShape,
+  missionStealth,
   missionTopology,
   patchHole,
   recordsStorage,
@@ -1929,10 +1930,11 @@ describe('the leakable slice of the uncrackable pool', () => {
 });
 
 describe("a contract's grade", () => {
-  /** The first contract from 70,000 up of `kind`, on one hop or on two. */
-  const contractOf = (kind: MissionKind, twoHop: boolean): number => {
+  /** The first contract from 70,000 up of `kind`, on one hop or on two, stealthy or not. */
+  const contractOf = (kind: MissionKind, twoHop: boolean, stealth = false): number => {
     for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
       if (!isMissionNumber(candidate) || missionKind(candidate) !== kind) continue;
+      if (missionStealth(candidate) !== stealth) continue;
       if ((missionTopology(candidate).frontBoxOctet !== null) === twoHop) return candidate;
     }
     throw new Error(`no ${twoHop ? 'two-hop' : 'single-hop'} ${kind} contract`);
@@ -1953,5 +1955,66 @@ describe("a contract's grade", () => {
   it('is 3 for a chain or an incident-response job, the two that ask work on both boxes', () => {
     expect(missionGrade(contractOf('chain', true))).toBe(3);
     expect(missionGrade(contractOf('incident', true))).toBe(3);
+  });
+
+  it('is one higher for a job that must be done unseen, and never above 3', () => {
+    expect(missionGrade(contractOf('key', false, true))).toBe(2);
+    expect(missionGrade(contractOf('tamper', true, true))).toBe(3);
+    expect(missionGrade(contractOf('chain', true, true))).toBe(3);
+  });
+});
+
+describe('a job that must be done unseen', () => {
+  const WHITE_HAT: readonly MissionKind[] = [
+    'cleanup',
+    'closedoor',
+    'lockout',
+    'patch',
+    'restore',
+    'forensics',
+    'incident',
+  ];
+  const numbers = Array.from({ length: 20_000 }, (_, index) => 70_000 + index * 613).filter(
+    isMissionNumber,
+  );
+  /** A job a stealth condition can ride on: black-hat work that leaves the target up to read. */
+  const eligible = (missionNumber: number): boolean => {
+    const kind = missionKind(missionNumber);
+    if (WHITE_HAT.includes(kind) || kind === 'sabotage') return false;
+    return kind !== 'chain' || chainFinal(missionNumber) !== 'sabotage';
+  };
+
+  it('is about one eligible black-hat job in four', () => {
+    const open = numbers.filter(eligible);
+    const share = open.filter(missionStealth).length / open.length;
+
+    expect(share).toBeGreaterThan(0.22);
+    expect(share).toBeLessThan(0.28);
+  });
+
+  it('is never a white-hat job: that contractor works for the owner and hides from nobody', () => {
+    const whiteHat = numbers.filter((number) => WHITE_HAT.includes(missionKind(number)));
+
+    expect(whiteHat.length).toBeGreaterThan(1000);
+    expect(whiteHat.filter(missionStealth)).toEqual([]);
+  });
+
+  it('is never a takedown: a machine that does not boot cannot be read, and an outage announces itself', () => {
+    const takedowns = numbers.filter(
+      (number) =>
+        missionKind(number) === 'sabotage' ||
+        (missionKind(number) === 'chain' && chainFinal(number) === 'sabotage'),
+    );
+
+    expect(takedowns.length).toBeGreaterThan(500);
+    expect(takedowns.filter(missionStealth)).toEqual([]);
+  });
+
+  it('can ride on a chain job that ends in a file destroyed or records wiped', () => {
+    const chains = numbers.filter(
+      (number) => missionKind(number) === 'chain' && chainFinal(number) !== 'sabotage',
+    );
+
+    expect(chains.some(missionStealth)).toBe(true);
   });
 });

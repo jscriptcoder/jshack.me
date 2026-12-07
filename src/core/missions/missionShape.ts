@@ -881,11 +881,37 @@ export const missionTopology = (missionNumber: number): MissionTopology => {
 
 /** How hard a contract is, which decides whether a board offers it to a contractor of a given
  *  standing: 1 on a single box, 2 two hops deep, 3 for the two kinds that ask work on both
- *  boxes. A pure function of the number, as the job's kind and hops are. */
+ *  boxes, and one higher (at most 3) for a job that must be done unseen. A pure function of the
+ *  number, as the job's kind and hops are. */
 export const missionGrade = (missionNumber: number): 1 | 2 | 3 => {
   const kind = missionKind(missionNumber);
   if (kind === 'chain' || kind === 'incident') return 3;
-  return missionTopology(missionNumber).frontBoxOctet === null ? 1 : 2;
+  const hops = missionTopology(missionNumber).frontBoxOctet === null ? 1 : 2;
+  // Unseen work is a grade harder: the job, and then every trace of it gone.
+  if (!missionStealth(missionNumber)) return hops;
+  return hops === 1 ? 2 : 3;
+};
+
+/** The kinds a stealth condition never rides on: a white-hat contractor works for the owner and
+ *  has nobody to hide from, and a machine taken down cannot be read and announces itself. */
+const NEVER_UNSEEN: readonly MissionKind[] = [
+  'sabotage',
+  'cleanup',
+  'closedoor',
+  'lockout',
+  'patch',
+  'restore',
+  'forensics',
+  'incident',
+];
+
+/** Whether the client wants the job done unseen: about one eligible black-hat job in four, on a
+ *  stream of its own so drawing it moved nothing else about any contract. */
+export const missionStealth = (missionNumber: number): boolean => {
+  const kind = missionKind(missionNumber);
+  if (NEVER_UNSEEN.includes(kind)) return false;
+  if (kind === 'chain' && chainFinal(missionNumber) === 'sabotage') return false;
+  return createPrng(`mission-stealth-${missionNumber}`).next() < 0.25;
 };
 
 /** A two-hop contract's front box, on a stream of its own so drawing it moved nothing the key
