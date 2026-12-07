@@ -7,6 +7,7 @@ import { missionFilePaths, missionFiles, missionFilesForBox } from './missionLea
 import {
   MISSION_ROUTE_DAY,
   incidentFinal,
+  missionDeadlineHours,
   missionKind,
   missionShape,
   recordsStorage,
@@ -89,8 +90,10 @@ describe('what was done inside on an incident-response job', () => {
   });
 
   // Digested before any contract drew one, when every incident-response job left an implant.
+  // Retaken over the jobs with no deadline, which pay more, before the deadline touched any pay.
   it('moves no edge machine, inside login, way in, client or pay, whichever it is', () => {
-    const beside = SAMPLE.map((missionNumber) => {
+    const untimed = SAMPLE.filter((missionNumber) => missionDeadlineHours(missionNumber) === null);
+    const beside = untimed.map((missionNumber) => {
       const { stem, keyBox, frontBox, forwards, gatewayAdminHash, gatewayVersions } =
         missionShape(missionNumber);
       const { client, pay } = missionTerms(missionNumber);
@@ -102,7 +105,7 @@ describe('what was done inside on an incident-response job', () => {
       ];
     });
 
-    expect(md5(JSON.stringify(beside))).toBe('652259944b016d26f511994923cca0d4');
+    expect(md5(JSON.stringify(beside))).toBe('afd52133fc30003670e980a710d35eac');
   });
 });
 

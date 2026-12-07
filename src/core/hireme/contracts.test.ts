@@ -26,6 +26,7 @@ import {
 import {
   chainFinal,
   incidentFinal,
+  missionDeadlineHours,
   missionGrade,
   missionKind,
   missionShape,
@@ -77,6 +78,10 @@ import {
 const HANDLE = 'neo';
 const BOARD_ADDRESS = '194.12.34.56';
 
+/** The server's clock as every door here reads it: 13:30 UTC on 8 December 2026. */
+const NOW = Date.UTC(2026, 11, 8, 13, 30, 0);
+const CLOCK = { now: () => NOW };
+
 /** Contract numbers with a host last octet, each a different client and target. The first
  *  two are two-hop contracts, the last two single-hop. */
 const FIRST = 100001;
@@ -84,11 +89,16 @@ const SECOND = 100022;
 const THIRD = 70029;
 const FOURTH = 70011;
 
+/** Whether the client set a condition on the job, which its offer says after the kind: the
+ *  finders below skip those, so an offer reads as its kind alone. */
+const withCondition = (missionNumber: number): boolean =>
+  missionStealth(missionNumber) || missionDeadlineHours(missionNumber) !== null;
+
 /** The first tamper contract from 70,000 up drawing `setting` and `action`, on one hop or
  *  on two. */
 const tamperNumber = (setting: RecordSetting, action: RecordAction, twoHop: boolean): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
     const shape = missionShape(candidate);
     if (
       shape.kind === 'tamper' &&
@@ -109,7 +119,7 @@ const machineOf = (missionNumber: number): string =>
 /** The first sabotage contract from 70,000 up asking for `machine` down, on one hop or on two. */
 const sabotageNumber = (twoHop: boolean, machine = 'CCTV recorder'): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind !== 'sabotage' || (shape.frontBox !== null) !== twoHop) continue;
     if (machineOf(candidate) === machine) return candidate;
@@ -123,7 +133,7 @@ const SABOTAGE_TWO_HOP = sabotageNumber(true);
 /** The first file contract from 70,000 up, on one hop or on two. */
 const fileNumber = (twoHop: boolean): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind === 'file' && (shape.frontBox !== null) === twoHop) return candidate;
   }
@@ -136,7 +146,7 @@ const FILE_TWO_HOP = fileNumber(true);
 /** The first infiltrate contract from 70,000 up, on one hop or on two. */
 const infiltrateNumber = (twoHop: boolean): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind === 'infiltrate' && (shape.frontBox !== null) === twoHop) return candidate;
   }
@@ -152,7 +162,8 @@ const MISSION_SECRET = 'test-mission-secret';
 /** The first cleanup contract from 70,000 up, on one hop or on two. */
 const cleanupNumber = (twoHop: boolean): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionKind(candidate) !== 'cleanup') continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
+    if (missionKind(candidate) !== 'cleanup') continue;
     if ((missionShape(candidate).frontBox !== null) === twoHop) return candidate;
   }
   throw new Error('no cleanup contract');
@@ -164,7 +175,8 @@ const CLEANUP_TWO_HOP = cleanupNumber(true);
 /** The first lock-them-out contract from 70,000 up, on one hop or on two. */
 const lockoutNumber = (twoHop: boolean): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionKind(candidate) !== 'lockout') continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
+    if (missionKind(candidate) !== 'lockout') continue;
     if ((missionShape(candidate).frontBox !== null) === twoHop) return candidate;
   }
   throw new Error('no lock-them-out contract');
@@ -176,7 +188,8 @@ const LOCKOUT_TWO_HOP = lockoutNumber(true);
 /** The first patch-it contract from 70,000 up, on one hop or on two. */
 const patchNumber = (twoHop: boolean): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionKind(candidate) !== 'patch') continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
+    if (missionKind(candidate) !== 'patch') continue;
     if ((missionShape(candidate).frontBox !== null) === twoHop) return candidate;
   }
   throw new Error('no patch-it contract');
@@ -189,7 +202,8 @@ const PATCH_TWO_HOP = patchNumber(true);
  *  on one hop or on two. */
 const restoreNumber = (storage: 'database' | 'file', twoHop: boolean): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionKind(candidate) !== 'restore') continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
+    if (missionKind(candidate) !== 'restore') continue;
     if (recordsStorage(candidate) !== storage) continue;
     if ((missionShape(candidate).frontBox !== null) === twoHop) return candidate;
   }
@@ -204,7 +218,8 @@ const RESTORE_TWO_HOP = restoreNumber('database', true);
  *  table's last, so no row was added after the backup. */
 const noneAddedNumber = (kind: 'restore' | 'incident'): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionKind(candidate) !== kind) continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
+    if (missionKind(candidate) !== kind) continue;
     if (kind === 'incident' && incidentFinal(candidate) !== 'restore') continue;
     if (rowsAddedSince(candidate) === 0) return candidate;
   }
@@ -217,7 +232,8 @@ const INCIDENT_NONE_ADDED = noneAddedNumber('incident');
 /** The first forensics contract from 70,000 up, on one hop or on two. */
 const forensicsNumber = (twoHop: boolean): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionKind(candidate) !== 'forensics') continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
+    if (missionKind(candidate) !== 'forensics') continue;
     if ((missionShape(candidate).frontBox !== null) === twoHop) return candidate;
   }
   throw new Error('no forensics contract');
@@ -234,7 +250,8 @@ const incidentNumber = (
   storage: 'database' | 'file' = 'database',
 ): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionKind(candidate) !== 'incident') continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
+    if (missionKind(candidate) !== 'incident') continue;
     if (incidentFinal(candidate) === final && recordsStorage(candidate) === storage) {
       return candidate;
     }
@@ -279,7 +296,7 @@ const backdoorMachineOf = (missionNumber: number): string =>
 /** The first backdoor contract from 70,000 up on `machine`, on one hop or on two. */
 const backdoorNumber = (twoHop: boolean, machine = 'build server'): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind !== 'backdoor' || (shape.frontBox !== null) !== twoHop) continue;
     if (backdoorMachineOf(candidate) === machine) return candidate;
@@ -297,7 +314,7 @@ const credentialMachineOf = (missionNumber: number): string =>
 /** The first credential contract from 70,000 up on `machine`, on one hop or on two. */
 const credentialNumber = (twoHop: boolean, machine = 'backup server'): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind !== 'credential' || (shape.frontBox !== null) !== twoHop) continue;
     if (credentialMachineOf(candidate) === machine) return candidate;
@@ -312,7 +329,7 @@ const CREDENTIAL_TWO_HOP = credentialNumber(true);
  *  on two. */
 const destroyNumber = (twoHop: boolean, noun = 'signed contract'): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
     const shape = missionShape(candidate);
     if (shape.kind !== 'destroy' || (shape.frontBox !== null) !== twoHop) continue;
     if (missionFileItem(candidate).noun === noun) return candidate;
@@ -326,7 +343,7 @@ const DESTROY_TWO_HOP = destroyNumber(true);
 /** The first portforward contract from 70,000 up on the machine called `noun`. */
 const portforwardNumber = (noun: string): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
     if (missionShape(candidate).kind !== 'portforward') continue;
     if (portforwardJob(candidate).machine.noun === noun) return candidate;
   }
@@ -336,7 +353,7 @@ const portforwardNumber = (noun: string): number => {
 /** The first close-the-door contract from 70,000 up on the machine called `noun`. */
 const closeDoorNumber = (noun: string): number => {
   for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-    if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
+    if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
     if (missionShape(candidate).kind !== 'closedoor') continue;
     if (closeDoorJob(candidate).machine.noun === noun) return candidate;
   }
@@ -459,9 +476,12 @@ const boardStore = ({
   // A trusted contractor's board, so the draws a test names are posted whatever their grade.
   completed = 8,
   dropped = 0,
+  dueAt = null,
 }: {
   readonly offers?: readonly Slot[];
   readonly current?: number | null;
+  /** When the current job is due, as the store answers it; null for no deadline. */
+  readonly dueAt?: string | null;
   /** Slots a contract dropped within the day still holds. */
   readonly waiting?: number;
   readonly acceptWord?: unknown;
@@ -472,10 +492,19 @@ const boardStore = ({
   readonly completed?: number;
   readonly dropped?: number;
 } = {}) => {
-  let held: { offers: readonly Slot[]; current: number | null } = { offers, current };
+  let held: { offers: readonly Slot[]; current: number | null; dueAt: string | null } = {
+    offers,
+    current,
+    dueAt,
+  };
   let landed = 0;
   const posts: (readonly OfferCandidate[])[] = [];
-  const accepts: { number: number; briefing: ContractMail }[] = [];
+  const accepts: {
+    number: number;
+    briefing: ContractMail;
+    dueAt: number | null;
+    late: ContractMail | null;
+  }[] = [];
   const drops: { number: number; line: ContractMail }[] = [];
   const reply = (data: unknown): StoreReply => ({ data, error: null });
   const slotsFree = () => 3 - held.offers.length - (held.current === null ? 0 : 1) - waiting;
@@ -489,20 +518,31 @@ const boardStore = ({
         landed += 1;
         held = { ...held, offers: [...held.offers, candidate] };
       }
-      return reply({ offers: held.offers, current: held.current, waiting, completed, dropped });
+      return reply({
+        offers: held.offers,
+        current: held.current,
+        due_at: held.dueAt,
+        waiting,
+        completed,
+        dropped,
+      });
     },
-    accept: async ({ handle, number, briefing }) => {
+    accept: async ({ handle, number, briefing, dueAt: due, late }) => {
       expect(handle).toBe(HANDLE);
-      accepts.push({ number, briefing });
+      accepts.push({ number, briefing, dueAt: due, late });
       if (acceptWord === 'accepted') {
-        held = { offers: held.offers.filter((offer) => offer.number !== number), current: number };
+        held = {
+          offers: held.offers.filter((offer) => offer.number !== number),
+          current: number,
+          dueAt: due === null ? null : new Date(due).toISOString(),
+        };
       }
       return reply(acceptWord);
     },
     drop: async ({ handle, number, line }) => {
       expect(handle).toBe(HANDLE);
       drops.push({ number, line });
-      if (dropWord === 'dropped') held = { ...held, current: null };
+      if (dropWord === 'dropped') held = { ...held, current: null, dueAt: null };
       return reply(dropWord);
     },
   };
@@ -584,7 +624,7 @@ const downAfterTheJob = (store: BoardStore): BoardStore => {
 };
 
 const board = (store: BoardStore, draws = drawsFrom([FIRST, SECOND, THIRD])) =>
-  answerContractBoard({ handle: HANDLE, address: BOARD_ADDRESS, store, ...draws });
+  answerContractBoard({ handle: HANDLE, address: BOARD_ADDRESS, store, ...CLOCK, ...draws });
 
 const accept = (form: string, store: BoardStore, draws = drawsFrom([FOURTH])) =>
   answerAccept({
@@ -594,6 +634,7 @@ const accept = (form: string, store: BoardStore, draws = drawsFrom([FOURTH])) =>
     store,
     missionSecret: MISSION_SECRET,
     rawSecrets: DEPLOYMENT_SECRETS,
+    ...CLOCK,
     ...draws,
   });
 
@@ -606,6 +647,7 @@ const acceptWithoutSecret = (form: string, store: BoardStore) =>
     store,
     missionSecret: undefined,
     rawSecrets: DEPLOYMENT_SECRETS,
+    ...CLOCK,
     ...drawsFrom([FOURTH]),
   });
 
@@ -618,12 +660,20 @@ const acceptWithoutPools = (form: string, store: BoardStore) =>
     store,
     missionSecret: MISSION_SECRET,
     rawSecrets: undefined,
+    ...CLOCK,
     ...drawsFrom([FOURTH]),
   });
 
 /** Dropping as the board's own confirmation does: the form says yes. */
 const drop = (store: BoardStore, form = 'confirm=yes') =>
-  answerDrop({ handle: HANDLE, address: BOARD_ADDRESS, form, store, ...drawsFrom([FOURTH]) });
+  answerDrop({
+    handle: HANDLE,
+    address: BOARD_ADDRESS,
+    form,
+    store,
+    ...CLOCK,
+    ...drawsFrom([FOURTH]),
+  });
 
 describe('reading a board', () => {
   it('reads the board before drawing for it, posting nothing on that first read', async () => {
@@ -696,10 +746,10 @@ describe('reading a board', () => {
     await board(store);
     await board(first.store);
 
-    // A read, then seven rounds of draws: only one candidate ever lands, so every allowed round
-    // is spent. Seven, so a board offering single-box work alone still fills about as surely as
-    // it did before some of that work had to be done unseen.
-    expect(posts).toHaveLength(8);
+    // A read, then eleven rounds of draws: only one candidate ever lands, so every allowed round
+    // is spent. Eleven, so a board offering single-box work alone still fills about as surely as
+    // it did before some of that work had to be done unseen or in time.
+    expect(posts).toHaveLength(12);
     expect(first.posts).toHaveLength(2);
   });
 
@@ -718,7 +768,7 @@ describe('reading a board', () => {
 
     // Two offers and a job fill the board; two offers alone leave it a slot short.
     expect(holding.posts).toHaveLength(1);
-    expect(short.posts).toHaveLength(8);
+    expect(short.posts).toHaveLength(12);
   });
 
   it('keeps the slot a dropped contract holds empty, drawing nothing for it', async () => {
@@ -982,6 +1032,9 @@ describe('accepting an offer', () => {
         '',
         '  ACCESS-XXXX-XXXX-XXXX',
         '',
+        // This job is wanted within the two hours a single box gets, counted from the accept.
+        'You have until 15:30 UTC on 8 December. After that, the deal is off.',
+        '',
         'Reply to this address with the key and your wallet address.',
         'No key, no money. No wallet, no money.',
         '',
@@ -1050,6 +1103,9 @@ describe('accepting an offer', () => {
         '  ACCESS-XXXX-XXXX-XXXX',
         '',
         'The key is on a machine inside their network, not on the edge.',
+        '',
+        // This job is wanted within the four hours a job two hops deep gets.
+        'You have until 17:30 UTC on 8 December. After that, the deal is off.',
         '',
         'Reply to this address with the key and your wallet address.',
         'No key, no money. No wallet, no money.',
@@ -1471,7 +1527,7 @@ describe('accepting an offer', () => {
     /** The first wipe contract from 70,000 up drawing `setting`, on one hop or on two. */
     const wipeNumber = (setting: RecordSetting, twoHop: boolean): number => {
       for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
-        if (!isMissionNumber(candidate) || missionStealth(candidate)) continue;
+        if (!isMissionNumber(candidate) || withCondition(candidate)) continue;
         const shape = missionShape(candidate);
         if (shape.kind !== 'wipe' || (shape.frontBox !== null) !== twoHop) continue;
         if (missionSetting(candidate) === setting) return candidate;
@@ -1744,6 +1800,7 @@ describe('accepting an offer', () => {
         store,
         missionSecret: MISSION_SECRET,
         rawSecrets,
+        ...CLOCK,
         ...drawsFrom([FOURTH]),
       });
 
@@ -3277,5 +3334,139 @@ describe('dropping the current contract', () => {
 
     expect(await drop(downAfterTheJob(store))).toBeNull();
     expect(drops).toHaveLength(1);
+  });
+});
+
+describe('a job against the clock on a board', () => {
+  const HOUR = 3_600_000;
+  /** The first contract from 70,000 up of `kind` with a deadline, unseen or not, on a single box
+   *  where the kind has one. */
+  const timedOf = (kind: string, stealth = false): number => {
+    for (let candidate = 70_000; candidate < 3_000_000; candidate++) {
+      if (!isMissionNumber(candidate) || missionKind(candidate) !== kind) continue;
+      if (missionDeadlineHours(candidate) !== (kind === 'incident' ? 4 : 2)) continue;
+      if (missionStealth(candidate) === stealth) return candidate;
+    }
+    throw new Error(`no ${kind} contract with a deadline`);
+  };
+  const untimedOf = (kind: string): number => {
+    for (let candidate = 70_000; candidate < 3_000_000; candidate++) {
+      if (!isMissionNumber(candidate) || missionKind(candidate) !== kind) continue;
+      if (missionDeadlineHours(candidate) === null && !missionStealth(candidate)) return candidate;
+    }
+    throw new Error(`no ${kind} contract without a deadline`);
+  };
+  const acceptOne = async (missionNumber: number) => {
+    const { store, accepts } = boardStore({ offers: [{ number: missionNumber, ref: 'tick' }] });
+    const page = await accept('offer=tick', store);
+    return { page, accepted: accepts[0] };
+  };
+
+  it('asks the store to hold the job due its hours from now, by the server clock', async () => {
+    const singleHop = timedOf('key');
+    const twoHop = timedOf('incident');
+
+    expect((await acceptOne(singleHop)).accepted?.dueAt).toBe(NOW + 2 * HOUR);
+    expect((await acceptOne(twoHop)).accepted?.dueAt).toBe(NOW + 4 * HOUR);
+  });
+
+  it("hands the store the client's word for a job let run past its time", async () => {
+    const missionNumber = timedOf('key');
+    const terms = missionTerms(missionNumber);
+
+    expect((await acceptOne(missionNumber)).accepted?.late).toEqual({
+      sender: `${terms.client.handle}@emailit.io`,
+      subject: `Contract: ${terms.targetCompany}`,
+      body: `Too late. The deal is off.\n\n-- ${terms.client.company}\n`,
+    });
+  });
+
+  it('holds a job without a deadline due never, with no word for it', async () => {
+    const { accepted } = await acceptOne(untimedOf('key'));
+
+    expect(accepted?.dueAt).toBeNull();
+    expect(accepted?.late).toBeNull();
+  });
+
+  it('says in the briefing when the job is due, the same moment the store holds', async () => {
+    const { accepted } = await acceptOne(timedOf('key'));
+    const lines = accepted?.briefing.body.split('\n') ?? [];
+    const due = lines.indexOf(
+      'You have until 15:30 UTC on 8 December. After that, the deal is off.',
+    );
+
+    expect(due).toBeGreaterThan(0);
+    // Said before how to write back and what no proof costs, as every condition is.
+    expect(lines[due + 1]).toBe('');
+    expect(lines[due + 2]).toBe('Reply to this address with the key and your wallet address.');
+  });
+
+  it('names the next day when the hours run past midnight', async () => {
+    const lateNight = Date.UTC(2026, 11, 8, 22, 45, 0);
+    const missionNumber = timedOf('key');
+    const { store, accepts } = boardStore({ offers: [{ number: missionNumber, ref: 'tick' }] });
+
+    await answerAccept({
+      handle: HANDLE,
+      address: BOARD_ADDRESS,
+      form: 'offer=tick',
+      store,
+      missionSecret: MISSION_SECRET,
+      rawSecrets: DEPLOYMENT_SECRETS,
+      now: () => lateNight,
+      ...drawsFrom([FOURTH]),
+    });
+
+    expect(accepts[0]?.briefing.body).toContain(
+      'You have until 00:45 UTC on 9 December. After that, the deal is off.',
+    );
+  });
+
+  it('says it on white-hat work too', async () => {
+    const { accepted } = await acceptOne(timedOf('patch'));
+
+    expect(accepted?.briefing.body).toMatch(
+      /\nYou have until \d\d:\d\d UTC on 8 December\. After that, the deal is off\.\n\n/,
+    );
+  });
+
+  it('says it after the stealth line on a job that must be unseen as well', async () => {
+    const { accepted } = await acceptOne(timedOf('key', true));
+    const lines = accepted?.briefing.body.split('\n') ?? [];
+    const unseen = lines.indexOf(
+      'Nobody there can know anyone was in. If they find out, the deal is off.',
+    );
+
+    expect(unseen).toBeGreaterThan(0);
+    expect(lines[unseen + 1]).toBe(
+      'You have until 15:30 UTC on 8 December. After that, the deal is off.',
+    );
+  });
+
+  it('says nothing of a time in the briefing of a job without a deadline', async () => {
+    const { accepted } = await acceptOne(untimedOf('key'));
+
+    expect(accepted?.briefing.body).not.toContain('You have until');
+  });
+
+  it('shows the current contract due when the store holds it, and the time left', async () => {
+    const { store } = boardStore({
+      current: timedOf('key'),
+      dueAt: '2026-12-08T14:45:00+00:00',
+    });
+
+    expect(textOf(await board(store))).toContain('Due 14:45 UTC · 1h 15m left');
+  });
+
+  it('shows no time on a current contract the store holds due never', async () => {
+    const { store } = boardStore({ current: untimedOf('key'), dueAt: null });
+
+    expect(textOf(await board(store))).not.toContain('Due');
+  });
+
+  it('answers nothing when the store gives a due time nobody can read', async () => {
+    const { store } = boardStore({ current: timedOf('key'), dueAt: 'soon' });
+
+    expect(await board(store)).toBeNull();
   });
 });

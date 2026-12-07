@@ -881,15 +881,19 @@ export const missionTopology = (missionNumber: number): MissionTopology => {
 
 /** How hard a contract is, which decides whether a board offers it to a contractor of a given
  *  standing: 1 on a single box, 2 two hops deep, 3 for the two kinds that ask work on both
- *  boxes, and one higher (at most 3) for a job that must be done unseen. A pure function of the
- *  number, as the job's kind and hops are. */
+ *  boxes, and one higher (at most 3) for each condition the client sets: done unseen, done in
+ *  time. A pure function of the number, as the job's kind and hops are. */
 export const missionGrade = (missionNumber: number): 1 | 2 | 3 => {
   const kind = missionKind(missionNumber);
   if (kind === 'chain' || kind === 'incident') return 3;
   const hops = missionTopology(missionNumber).frontBoxOctet === null ? 1 : 2;
-  // Unseen work is a grade harder: the job, and then every trace of it gone.
-  if (!missionStealth(missionNumber)) return hops;
-  return hops === 1 ? 2 : 3;
+  // Unseen work is a grade harder: the job, and then every trace of it gone. Work against the
+  // clock is too: no time to look twice.
+  const unseen = missionStealth(missionNumber) ? 1 : 0;
+  const timed = missionDeadlineHours(missionNumber) === null ? 0 : 1;
+  const grade = hops + unseen + timed;
+  if (grade >= 3) return 3;
+  return grade === 2 ? 2 : 1;
 };
 
 /** The kinds a stealth condition never rides on: a white-hat contractor works for the owner and
@@ -912,6 +916,14 @@ export const missionStealth = (missionNumber: number): boolean => {
   if (NEVER_UNSEEN.includes(kind)) return false;
   if (kind === 'chain' && chainFinal(missionNumber) === 'sabotage') return false;
   return createPrng(`mission-stealth-${missionNumber}`).next() < 0.25;
+};
+
+/** How many hours from the accept the client gives a job, or null for no deadline: about one
+ *  job in four, black-hat or white-hat, on a stream of its own so drawing it moved nothing else
+ *  about any contract. A job two hops deep gets twice as long, for the box it must go through. */
+export const missionDeadlineHours = (missionNumber: number): 2 | 4 | null => {
+  if (createPrng(`mission-deadline-${missionNumber}`).next() >= 0.25) return null;
+  return missionTopology(missionNumber).frontBoxOctet === null ? 2 : 4;
 };
 
 /** A two-hop contract's front box, on a stream of its own so drawing it moved nothing the key

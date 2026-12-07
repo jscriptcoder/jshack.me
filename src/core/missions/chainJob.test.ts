@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { chainJob, keyBoxSuffix } from './targetRoles.js';
-import { chainFinal, missionKind, missionShape, missionStealth } from './missionShape.js';
+import {
+  chainFinal,
+  missionDeadlineHours,
+  missionKind,
+  missionShape,
+  missionStealth,
+} from './missionShape.js';
 import { missionTerms } from './missionTerms.js';
 import { md5 } from '../generation/md5.js';
 
@@ -102,8 +108,12 @@ describe('what a chain job names', () => {
       const label = `contract ${missionNumber}, ${chainFinal(missionNumber)}`;
 
       expect(chainJob(missionNumber).port, label).toBe(port);
-      // An unseen chain job pays half as much again on the pay it always had.
-      const expectedPay = missionStealth(missionNumber) ? Math.ceil((pay * 1.5) / 50) * 50 : pay;
+      // A chain job done unseen or in time pays half as much again per condition on the pay it
+      // always had.
+      const conditions =
+        (missionStealth(missionNumber) ? 1 : 0) +
+        (missionDeadlineHours(missionNumber) === null ? 0 : 1);
+      const expectedPay = Math.ceil((pay * (1 + conditions / 2)) / 50) * 50;
       expect(terms.pay, label).toBe(expectedPay);
       expect(terms.client.handle, label).toBe(handle);
       expect(

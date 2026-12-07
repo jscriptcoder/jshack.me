@@ -26,6 +26,7 @@ import { firmwarePackageOf } from '../packages/packageVersions.js';
 import {
   chainFinal,
   incidentFinal,
+  missionDeadlineHours,
   missionShape,
   missionStealth,
   patchHole,
@@ -1656,6 +1657,8 @@ describe('showReport on an incident-response job', () => {
         `  Target:   ${terms.targetCompany}, ${stem}-gw / ${stem}-web / ${stem}-${role.suffix}`,
         `  Pay:      §${terms.pay.toLocaleString('en-US')}`,
         '  Template: two-hop',
+        // The first such job happens to be wanted within the hours a job two hops deep gets.
+        '  Deadline: 4 hours',
         `  Kind:     incident, cleanup, ${role.noun}`,
         ...forwards.map(
           (forward, index) =>
@@ -1868,5 +1871,48 @@ describe('the report on a job that must be done unseen', () => {
     const ordinary = firstWhere((missionNumber) => !missionStealth(missionNumber));
 
     expect(showReport(ordinary, SECRET, DEPLOYMENT_SECRETS)).not.toContain('Stealth');
+  });
+});
+
+describe('the report on a job against the clock', () => {
+  const SECRET = 'operator-test-secret';
+  const firstWhere = (wanted: (missionNumber: number) => boolean): number => {
+    for (let candidate = 70_000; candidate < 3_000_000; candidate++) {
+      if (isMissionNumber(candidate) && wanted(candidate)) return candidate;
+    }
+    throw new Error('no such contract');
+  };
+  const linesOf = (missionNumber: number): readonly string[] =>
+    showReport(missionNumber, SECRET, DEPLOYMENT_SECRETS).split('\n');
+  const after = (lines: readonly string[], prefix: string): string | undefined =>
+    lines[lines.findIndex((line) => line.startsWith(prefix)) + 1];
+
+  it('gives the hours beneath the template', () => {
+    const singleHop = firstWhere(
+      (missionNumber) =>
+        missionDeadlineHours(missionNumber) === 2 && !missionStealth(missionNumber),
+    );
+    const twoHop = firstWhere(
+      (missionNumber) =>
+        missionDeadlineHours(missionNumber) === 4 && !missionStealth(missionNumber),
+    );
+
+    expect(after(linesOf(singleHop), '  Template: ')).toBe('  Deadline: 2 hours');
+    expect(after(linesOf(twoHop), '  Template: ')).toBe('  Deadline: 4 hours');
+  });
+
+  it('gives them beneath the stealth line on a job that must be unseen too', () => {
+    const both = firstWhere(
+      (missionNumber) =>
+        missionDeadlineHours(missionNumber) !== null && missionStealth(missionNumber),
+    );
+
+    expect(after(linesOf(both), '  Stealth:  ')).toMatch(/^ {2}Deadline: [24] hours$/);
+  });
+
+  it('says nothing of it on a job without one', () => {
+    const untimed = firstWhere((missionNumber) => missionDeadlineHours(missionNumber) === null);
+
+    expect(showReport(untimed, SECRET, DEPLOYMENT_SECRETS)).not.toContain('Deadline');
   });
 });

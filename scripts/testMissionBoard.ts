@@ -45,7 +45,13 @@ import { apGatewayLogWriterKey } from '../src/core/logging/apGatewayLogWriter.js
 import { ACCESS_LOG_PATH } from '../src/core/logging/accessLog.js';
 import { md5 } from '../src/core/generation/md5.js';
 import { missionAddressForNumber } from '../src/core/missions/missionNetwork.js';
-import { missionGrade, missionKind, missionTopology } from '../src/core/missions/missionShape.js';
+import {
+  missionDeadlineHours,
+  missionGrade,
+  missionKind,
+  missionStealth,
+  missionTopology,
+} from '../src/core/missions/missionShape.js';
 import { missionTerms } from '../src/core/missions/missionTerms.js';
 
 const NETWORK = process.env.NETWORK_ENDPOINT ?? 'http://localhost:3100/api/network';
@@ -146,12 +152,14 @@ const contractsOf = async (handle: string): Promise<readonly ContractRow[]> => {
   return (data ?? []) as ContractRow[];
 };
 
-/** A key job's contract number nobody holds, of the template asked for. */
+/** A key job's contract number nobody holds, of the template asked for, with no condition on it
+ *  to lift its pay. */
 const freeNumber = async (twoHop: boolean): Promise<number> => {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const candidate = 0x510000 + attempt * 256 + 9;
     if (missionKind(candidate) !== 'key') continue;
     if ((missionTopology(candidate).frontBoxOctet !== null) !== twoHop) continue;
+    if (missionStealth(candidate) || missionDeadlineHours(candidate) !== null) continue;
     const { data } = await sr
       .from('hireme_missions')
       .select('number')
