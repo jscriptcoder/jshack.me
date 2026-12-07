@@ -794,6 +794,9 @@ export type ScpApi = {
    *  generated in. Session-parameterized for the same reason `write` is, and
    *  resolved fresh per call: a transfer looks once and is gone. */
   readonly read: (session: Session, path: AbsPath) => Promise<ScpReadResult>;
+  /** Make a directory on the machine the session was opened on, through the same gate
+   *  and as the same account as `write`: how `ssh-copy-id` makes a missing `~/.ssh`. */
+  readonly mkdir: (session: Session, path: AbsPath) => Promise<PatchResult>;
   /** Close the row. Fire-and-forget: the bytes have already moved or already failed,
    *  and a row left active is swept on the next boot — but leaving one open on
    *  purpose would be a door held ajar by a command that has printed its last line. */

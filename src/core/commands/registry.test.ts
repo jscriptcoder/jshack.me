@@ -41,6 +41,10 @@ describe('commandRegistry', () => {
     expect(commandRegistry.has('ssh-keygen')).toBe(true);
   });
 
+  it('registers `ssh-copy-id` so a player can put that key on a box', () => {
+    expect(commandRegistry.has('ssh-copy-id')).toBe(true);
+  });
+
   it('assigns every registered command a known category', () => {
     // Drives the `category` field `help` groups by: a command that forgot
     // to declare one (or declared a typo'd value) can never be sectioned,
@@ -151,6 +155,7 @@ describe('every IP tool runs from a hop, and only box-local tools stay home', ()
   const IP_TOOLS: ReadonlySet<string> = new Set([
     'ssh',
     'scp',
+    'ssh-copy-id',
     'ftp',
     'nc',
     'nmap',

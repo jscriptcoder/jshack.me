@@ -1045,6 +1045,22 @@ const writeToScpTarget = async (
   return written;
 };
 
+/** Make a directory on the machine a transfer opened a session on (backs
+ *  `env.scp.mkdir`): the same client, account and own-box guard as the write, so a
+ *  directory lands wherever that account could have written a file. */
+const mkdirOnScpTarget = async (session: Session, path: AbsPath): Promise<PatchResult> => {
+  if (identity === undefined) return { ok: false, error: 'network_error' };
+  if (writesAboveOwnBoxLogin(session, path)) return { ok: false, error: 'permission_denied' };
+  const made = await createPatchApi({
+    identity,
+    machineId: session.machineId,
+    owner: session.username,
+    tier: session.userType,
+  }).mkdir(path);
+  if (made.ok) await refetchPatches();
+  return made;
+};
+
 /** The tree a transfer addresses, held for ONE call rather than for a session: a
  *  transfer looks once and is gone, so there is no signal, nothing to refetch, and
  *  nothing for a later write to invalidate.
@@ -2100,6 +2116,7 @@ const shellEnv = (session: Session, patches: PatchApi, signal: AbortSignal): Com
     onScpAuthenticateSameLan: scpAuthenticateSameLan,
     onScpWrite: writeToScpTarget,
     onScpRead: readFromScpTarget,
+    onScpMkdir: mkdirOnScpTarget,
     onScpEnd: endScpSession,
     onSshAuthenticatePublic: sshAuthenticatePublic,
     onSshAuthenticateSameLan: sshAuthenticateSameLan,
