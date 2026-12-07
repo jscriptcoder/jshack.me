@@ -75,6 +75,7 @@ export const SYSTEM_UTILITY_NAMES = [
   'strings',
   'ssh',
   'ssh-keygen',
+  'ssh-copy-id',
   'ping',
   'ifconfig',
   'curl',

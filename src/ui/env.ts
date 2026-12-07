@@ -228,6 +228,7 @@ export type BuildCommandEnvArgs = {
    *  the tier the credential bought. Resolved per call rather than held — a transfer
    *  looks once and is gone, so there is no second look to keep fresh. */
   readonly onScpRead?: ScpApi['read'];
+  readonly onScpMkdir?: ScpApi['mkdir'];
   readonly onScpEnd?: ScpApi['end'];
   /** The credential-cracking seam — backs `env.hydra.crack`. The UI wires it to the
    *  `crackCredentials` adapter (signed `hydraCrack` round-trip). Optional here for
@@ -534,6 +535,9 @@ export const buildCommandEnv = (args: BuildCommandEnvArgs): CommandEnv => ({
     // Load-bearing too: its result IS the file, so an unwired read must be loud
     // rather than hand back an empty one that reads as a real, empty file.
     read: args.onScpRead ?? notWired('scp.read'),
+    // Load-bearing like the write: a directory reported made on a box that never got
+    // it would send the key after it into nowhere.
+    mkdir: args.onScpMkdir ?? notWired('scp.mkdir'),
     // Fire-and-forget: the transfer has already resolved, and a row left active is
     // swept on the next boot.
     end: args.onScpEnd ?? (() => undefined),

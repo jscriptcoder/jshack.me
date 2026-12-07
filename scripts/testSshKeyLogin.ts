@@ -12,6 +12,10 @@
 //   - another player's router by its public address (`authCreateSessionPublic`);
 //   - a deep host behind an inner gateway's forward (`authCreateSessionInnerGateway`).
 //
+// And `ssh-copy-id`'s traffic, on a second box of the own LAN: an `scp`-kind password login,
+// `~/.ssh` made and `authorized_keys` written through the patch endpoint on that session,
+// then a key login that the same box refused before, with both logins in its auth.log.
+//
 // Usage (with v2 supabase + vercel dev running on 3100):
 //   npx dotenv -e .env.development.local -- npx tsx scripts/testSshKeyLogin.ts
 //
@@ -39,11 +43,16 @@ import { AUTH_LOG_PATH } from '../src/core/logging/authLog.js';
 import { lanAddressFor } from '../src/core/network/lanAddress.js';
 import { createFsView } from '../src/core/filesystem/fsView.js';
 import { asAbsPath } from '../src/core/types.js';
+import {
+  defaultDirectoryPermissions,
+  defaultFilePermissions,
+} from '../src/core/filesystem/defaultPermissions.js';
 import { leaveNetwork, standOnNetwork } from './standVantage.js';
 import { publicAddressOf } from './publicAddressOf.js';
 import { ALL_GENERATED_PASSWORDS } from '../src/test/passwords.js';
 
 const SESSIONS = process.env.SESSIONS_ENDPOINT ?? 'http://localhost:3100/api/sessions';
+const PATCHES = process.env.PATCHES_ENDPOINT ?? 'http://localhost:3100/api/patches';
 const url = process.env.SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -73,8 +82,11 @@ const fixtureMissing = (reason: string): never => {
   process.exit(2);
 };
 
-const post = async (envelope: unknown): Promise<{ status: number; body: unknown }> => {
-  const response = await fetch(SESSIONS, {
+const post = async (
+  envelope: unknown,
+  endpoint = SESSIONS,
+): Promise<{ status: number; body: unknown }> => {
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(envelope),
@@ -182,6 +194,37 @@ const lanLogin = (credential: Record<string, string>) =>
     }),
   );
 
+// === ssh-copy-id: a second generated box on the same lab network, root's home untouched. ===
+const copyTarget =
+  generateHomeLan(LAN_ESSID).hosts.find(
+    (host) => host.kind === 'machine' && host.ip !== lanTarget.ip && runsSsh(LAN_ESSID, host),
+  ) ?? fixtureMissing(`${LAN_ESSID} carries no second generated machine running ssh`);
+const { machineId: COPY_BOX, baseFs: copyBase } = resolveLanHostIdentity(copyTarget, LAN_ESSID);
+const copyRoot = accountsIn(copyBase).find((account) => account.username === 'root');
+const COPY_ROOT_PW =
+  ALL_GENERATED_PASSWORDS.find((candidate) => md5(candidate) === copyRoot?.hash) ??
+  fixtureMissing(`no recoverable root password on ${copyTarget.ip}`);
+
+const copyLogin = (credential: Record<string, string>, sessionId: string = crypto.randomUUID()) =>
+  post(
+    signRequest(mallory, 'authCreateSession', {
+      session_id: sessionId,
+      essid: LAN_ESSID,
+      target_ip: copyTarget.ip,
+      username: 'root',
+      parent_session_id: null,
+      source_ip: MALLORY_IP,
+      ...credential,
+    }),
+  );
+
+/** One row through the shipped patch endpoint, as the client's patch API signs it. */
+const upsert = (fields: Record<string, unknown>) =>
+  post(
+    signRequest(mallory, 'upsertPatch', { machine_id: COPY_BOX, owner: 'root', ...fields }),
+    PATCHES,
+  );
+
 // === Shared WiFi and the public address: alice's network, her workstation and router. ===
 const alice = generateIdentityIn(RIDGEMONT);
 const bob = generateIdentityIn(RIDGEMONT);
@@ -214,7 +257,7 @@ const FORWARD = `# NAT port-forward table\nforward 2222 to ${deep.host.ip}:22\n`
 
 const cleanUp = async () => {
   for (const essid of [LAN_ESSID, A_ESSID, C_ESSID, DEEP_ESSID]) await leaveNetwork(sr, essid);
-  for (const machineId of [LAN_BOX, A_WS, A_ROUTER, INNER_GW_ID, DEEP_ID]) {
+  for (const machineId of [LAN_BOX, COPY_BOX, A_WS, A_ROUTER, INNER_GW_ID, DEEP_ID]) {
     await sr.from('patches').delete().eq('machine_id', machineId);
   }
   for (const player of [mallory, alice, bob, carol, dave]) {
@@ -266,6 +309,53 @@ const ownLan = async () => {
     'after the password changes the old one is refused and the key still opens root',
     rehashed !== LAN_PASSWD && byOldPassword.status === 401 && byKeyAgain.status === 200,
     `old password=${byOldPassword.status} key=${byKeyAgain.status}`,
+  );
+};
+
+const copyId = async () => {
+  console.log(`\nssh-copy-id: ${copyTarget.ip} on ${LAN_ESSID} → ${COPY_BOX}`);
+
+  const before = await copyLogin({ private_key: KEY.privateKey });
+  check(
+    'before the copy, the key opens nothing on the second box',
+    before.status === 401,
+    `status=${before.status}`,
+  );
+
+  const sessionId = `scp-root-${Date.now()}`;
+  const byPassword = await copyLogin({ password: COPY_ROOT_PW, kind: 'scp' }, sessionId);
+  const made = await upsert({
+    path: '/root/.ssh',
+    content: null,
+    permissions: defaultDirectoryPermissions('root'),
+    is_new: true,
+    node_type: 'directory',
+  });
+  const written = await upsert({
+    path: '/root/.ssh/authorized_keys',
+    content: `${KEY.publicKey}\n`,
+    permissions: defaultFilePermissions('root'),
+    node_type: 'file',
+  });
+  await post(signRequest(mallory, 'endSession', { session_id: sessionId }));
+  check(
+    'one password login makes ~/.ssh and writes authorized_keys through the patch endpoint',
+    byPassword.status === 200 && made.status === 200 && written.status === 200,
+    `login=${byPassword.status} mkdir=${made.status} write=${written.status}`,
+  );
+
+  const after = await copyLogin({ private_key: KEY.privateKey });
+  const log = await authLogOf(COPY_BOX);
+  check(
+    'after the copy, the key opens root with no password',
+    after.status === 200 && userTypeOf(after.body) === 'root',
+    `status=${after.status} userType=${userTypeOf(after.body) ?? '-'}`,
+  );
+  const passwordAt = log.indexOf(`Accepted password for root from ${MALLORY_IP}`);
+  check(
+    'its auth.log holds the copy’s ordinary password login, then the key login',
+    passwordAt >= 0 && log.indexOf(publickeyLine('root', MALLORY_IP)) > passwordAt,
+    `log tail=${log.trim().split('\n').slice(-2).join(' | ')}`,
   );
 };
 
@@ -378,6 +468,7 @@ const main = async () => {
   // so are the same on every run, and a crashed run's rows would read as this run's.
   await cleanUp();
   await ownLan();
+  await copyId();
   await sameLan();
   await publicAddress();
   await deepLayer();

@@ -103,6 +103,14 @@ describe('binary stubs', () => {
     expect(node?.perms.execute).toEqual(['root', 'user', 'guest']);
   });
 
+  it.each(boxes)('ship /bin/ssh-copy-id beside ssh on %s, runnable by anyone', (_label, root) => {
+    // A key is installed from whichever box the shell stands on, so every box carries it.
+    const node = new Map(filesIn(child(root, 'bin'))).get('ssh-copy-id');
+
+    expect(node?.kind === 'file' ? stubName(node.content) : null).toBe('ssh-copy-id');
+    expect(node?.perms.execute).toEqual(['root', 'user', 'guest']);
+  });
+
   it.each(boxes)('name each library on %s as the .so it is, never as a tool', (_label, root) => {
     const libraries = filesIn(child(root, 'lib'));
 

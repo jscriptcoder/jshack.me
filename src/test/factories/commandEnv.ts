@@ -249,6 +249,7 @@ export const mockScpApi = (overrides: Partial<ScpApi> = {}): ScpApi => ({
   // Load-bearing like the other two: its result IS the file, so an unstubbed read
   // must be loud rather than handing back an empty one that reads as a real file.
   read: NOT_IMPLEMENTED('scp.read'),
+  mkdir: NOT_IMPLEMENTED('scp.mkdir'),
   end: () => undefined,
   ...overrides,
 });
