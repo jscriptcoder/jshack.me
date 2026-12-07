@@ -18,7 +18,6 @@ import { zoneRecordsFor, allowsZoneTransfer, nameServerStandsAt } from '../gener
 import { createPrng } from '../generation/prng.js';
 import { resolveName, lanZoneName, type ResolvedName } from '../network/resolveName.js';
 import { resolverFor, vantageOf, type Vantage } from '../network/vantage.js';
-import { MONTHS } from '../logging/syslog.js';
 import type { EpochMs } from '../types.js';
 import { errorLine, text } from './streaming.js';
 
@@ -57,15 +56,28 @@ const RECORD_TTL = 3600;
  *  it. A name longer than the column simply takes the space it needs. */
 const NAME_COLUMN = 23;
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const WHEN_FIELDS: Intl.DateTimeFormatOptions = {
+  weekday: 'short',
+  month: 'short',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+  year: 'numeric',
+  timeZoneName: 'short',
+};
 
-/** `dig`'s own timestamp shape — `Tue Nov 14 22:13:20 UTC 2023`. UTC, like every
- *  other clock the game prints, so two players comparing notes read one time. */
-const formatWhen = (time: EpochMs): string => {
-  const date = new Date(time);
-  const pad = (value: number): string => value.toString().padStart(2, '0');
-  const clock = `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
-  return `${DAYS[date.getUTCDay()]} ${MONTHS[date.getUTCMonth()]} ${pad(date.getUTCDate())} ${clock} UTC ${date.getUTCFullYear()}`;
+/** `dig`'s own timestamp shape, `Tue Nov 14 22:13:20 CET 2023`, on the clock of
+ *  `timeZone`, the zone the player's own clock keeps, as mail dates its messages. */
+const formatWhen = (time: EpochMs, timeZone: string): string => {
+  const parts = new Intl.DateTimeFormat('en-US', { ...WHEN_FIELDS, timeZone }).formatToParts(
+    new Date(time),
+  );
+  const field = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  const clock = `${field('hour')}:${field('minute')}:${field('second')}`;
+  return `${field('weekday')} ${field('month')} ${field('day')} ${clock} ${field('timeZoneName')} ${field('year')}`;
 };
 
 /** How long this lookup will claim to have taken. Seeded from the name so it is the
@@ -111,14 +123,14 @@ const isReachedGateway = (vantage: Vantage, server: string): boolean =>
 const transferFrame = (
   server: string,
   body: readonly TerminalLine[],
-  when: EpochMs,
+  when: string,
 ): readonly TerminalLine[] => [
   text(`; <<>> DiG ${DIG_VERSION} <<>> AXFR @${server}`),
   text(';; global options: +cmd'),
   text(''),
   ...body,
   text(`;; SERVER: ${server}#${DNS_PORT}`),
-  text(`;; WHEN: ${formatWhen(when)}`),
+  text(`;; WHEN: ${when}`),
 ];
 
 const transferZone = (env: CommandEnv, server: string | undefined): CommandResult => {
@@ -137,7 +149,11 @@ const transferZone = (env: CommandEnv, server: string | undefined): CommandResul
   if (isReachedGateway(vantage, server)) {
     return {
       kind: 'sync',
-      lines: transferFrame(server, [text('; Transfer failed.')], env.now()),
+      lines: transferFrame(
+        server,
+        [text('; Transfer failed.')],
+        formatWhen(env.now(), env.timeZone),
+      ),
       exitCode: 1,
     };
   }
@@ -174,7 +190,11 @@ const transferZone = (env: CommandEnv, server: string | undefined): CommandResul
       ]
     : [text('; Transfer failed.')];
 
-  return { kind: 'sync', lines: transferFrame(server, body, env.now()), exitCode: open ? 0 : 1 };
+  return {
+    kind: 'sync',
+    lines: transferFrame(server, body, formatWhen(env.now(), env.timeZone)),
+    exitCode: open ? 0 : 1,
+  };
 };
 
 const execute: Command['execute'] = async (env, args) => {
@@ -219,7 +239,7 @@ const execute: Command['execute'] = async (env, args) => {
       text(''),
       text(`;; Query time: ${queryTimeMsec(name)} msec`),
       text(`;; SERVER: ${resolver}#${DNS_PORT}`),
-      text(`;; WHEN: ${formatWhen(env.now())}`),
+      text(`;; WHEN: ${formatWhen(env.now(), env.timeZone)}`),
     ],
     exitCode: resolved === null ? 1 : 0,
   };

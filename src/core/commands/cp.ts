@@ -2,12 +2,11 @@
  * cp — copy files, and with `-r`/`-R` whole directories, on the box the shell
  * stands on, through the server-backed `PatchApi`.
  *
- * A copy is a new file the copier made: it belongs to the shell's user and takes
- * the tier defaults, exactly as `touch`, a `>` redirect and an `scp` landing do. So
- * a copied script is not executable until `chmod +x`, and a guest's copy of a
- * root-writable file is one the guest can edit. Carrying the source's permissions
- * would not do, because in the tier model the owner is granted nothing by owning:
- * the copy of `/etc/passwd` would stay root-writable in the guest's own home.
+ * A copy belongs to the shell's user and keeps its source's permissions, as a file
+ * `scp` carries does: a copied script runs for every tier its source ran for. The
+ * owner is granted nothing by owning in the tier model, so a guest's copy of a
+ * root-writable file stays root's to write; `cat` into a new file is the way to an
+ * editable one. A directory `-r` creates takes the tier defaults, as `mkdir` does.
  *
  * Overwriting an existing file leaves it its owner and permissions — the bytes
  * change, the terms do not.
@@ -20,7 +19,6 @@
 import { PATCH_ERROR_REASON, type Command, type CommandEnv, type CommandResult } from './types.js';
 import type { Directory } from '../filesystem/types.js';
 import { dirname } from '../filesystem/path.js';
-import { defaultFilePermissions } from '../filesystem/defaultPermissions.js';
 import { resolveWriteTarget, type WriteTarget } from '../filesystem/writeTarget.js';
 import { childPlace, isBeneath, readOperands, refusals, type Place } from './fileOperands.js';
 
@@ -34,8 +32,9 @@ const copyFile = async (
   parentIsOurs: boolean,
 ): Promise<string | null> => {
   const read = env.fs.read(source.path);
-  if (!read.ok) {
-    return read.error === 'permission_denied'
+  const original = env.fs.stat(source.path);
+  if (!read.ok || original === null) {
+    return !read.ok && read.error === 'permission_denied'
       ? `cp: cannot open '${source.typed}' for reading: Permission denied`
       : `cp: cannot stat '${source.typed}': No such file or directory`;
   }
@@ -59,7 +58,7 @@ const copyFile = async (
   const existing = target.isNew ? null : env.fs.stat(target.target);
   const written = await env.patches.write(target.target, read.content, {
     owner: existing?.owner ?? env.session.username,
-    permissions: existing?.perms ?? defaultFilePermissions(env.session.userType),
+    permissions: existing?.perms ?? original.perms,
     ...(target.isNew ? { isNew: true } : {}),
   });
   return written.ok ? null : cannotCreate(PATCH_ERROR_REASON[written.error]);
@@ -161,7 +160,7 @@ export const cp: Command = {
   manual: {
     synopsis: 'cp [-r] <source> [sources...] <destination>',
     description:
-      'Copy files, and with -r whole directories. A copy is a new file you made: it is yours, with the default permissions of a new file, so a copied script needs chmod +x before it runs. Copying onto an existing file replaces its content and keeps its owner and permissions. With several sources the destination must be a directory. You need to be able to read each source and write where it lands.',
+      'Copy files, and with -r whole directories. A copy is yours and keeps the permissions of its source, so a copied script runs as its source did, and a copy of a file you could not write is one you cannot write either. Copying onto an existing file replaces its content and keeps its owner and permissions. With several sources the destination must be a directory. You need to be able to read each source and write where it lands.',
     arguments: [
       { name: '-r', description: 'Copy directories and everything inside them (also -R)' },
       { name: 'source', description: 'One or more files or directories to copy', required: true },
