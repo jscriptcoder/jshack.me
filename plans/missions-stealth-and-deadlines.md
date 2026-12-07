@@ -1,7 +1,7 @@
 # Plan: missions stealth and deadlines
 
-**Status:** Grilled 2026-12-07. Slice 1 shipped (v0.500.0, #823, merged 2026-12-07). Slice 2 not
-started.
+**Status:** Grilled 2026-12-07. Slice 1 shipped (v0.500.0, #823, merged 2026-12-07). Slice 2 shipped
+(v0.501.0, #824, merged 2026-12-07). Close-out not started.
 
 The second and third missions follow-ups in `backlog.md` ("missions — deferred": "a job that cares
 about stealth, deadlines"), taken in the order the recognition grill set. Recognition left one
@@ -272,6 +272,22 @@ extra pay; missing the deadline loses the job and a point of standing.
 
 **Gates:** as slice 1, plus the migration on dev, the wire-check green, the migration on prod,
 then the merge.
+
+**As built (#824).** The door is handed the server clock, and `dueAt` is counted once at accept, so
+the briefing and the store agree to the millisecond; `hireme_accept` is STRICT, so no deadline goes
+as empty strings. `hireme_close_overdue` takes the handle's row lock itself, because
+`hireme_proof_open` took none, and sets `closed_at = due_at`, so the held slot runs a day from the
+deadline. A late proof mail answers `late` in the open's reply and the client's door returns
+without a second mail. The white-hat briefings carry the deadline line too. `MAX_DRAWS` went from
+7 to 11: an unknown contractor's board keeps about 40% of draws, and 11 rounds leave one read in
+about 44,000 short (measured over 400,000 boards). `testMissionBoard` and `testMissionStealth` had
+fixed fixtures that landed on deadline jobs; their finders skip them, as the unit fixtures do. A
+`resolveHttpFetch` board test had passed by luck (its fake store forgot earlier posts and
+`Ref: ref19` contains `Ref: ref1`); the fake now keeps what it posted. Evidence:
+`testMissionDeadline` 10 of 10, the other 39 mission, hireme and mail wire-checks green; mutation
+189 killed, 5 survived of 194, every survivor equivalent or on unchanged lines. Deviation: the
+migration drops the old seven-argument `hireme_accept`, so accepting on prod failed between the prod
+push and the merge's deploy; the owner chose that short gap over keeping both signatures.
 
 ---
 
