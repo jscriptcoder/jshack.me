@@ -2017,6 +2017,44 @@ agreed order:
     execute bit alone); ftp greets before it asks wherever the client has seen the door open; and
     `dig`'s `WHEN:` is in the player's own zone. Client-only, so no wire-check; the bundle ceiling
     rose to 315,624 B. Details in `backlog.md`, "Playthrough-fixes close-out findings".
+65. ✅ **ssh keys (v0.496.0–v0.497.0, PRs #819–#820, merged 2026-12-07).** A box remembers a
+    player: real key pairs rather than legacy's `~/.ssh_keys`, from the `backlog.md` item "`ssh`
+    and `scp` remember a login", grilled into 17 decisions. As built:
+    - **A key.** The private half is a random secret in `~/.ssh/id_ed25519`, framed as an OpenSSH
+      private key; the public half is `ssh-ed25519 <base64 of md5(secret)> <comment>`, and its
+      fingerprint `SHA256:` plus the unpadded base64 of the blob's md5 (a label in the familiar
+      shape, not a real SHA-256). `core/sessions/sshKey.ts` holds all of it, shared by client and
+      server; the server derives the public half and never stores the secret.
+    - **One gate.** `admitToDoor` takes a password or a private key and admits account `U` when
+      the key's public half is a line of `U`'s `~/.ssh/authorized_keys` on the box as it stands
+      (comment and spacing ignored), at `U`'s tier. The inner-gateway door moved onto it first, so
+      every door `ssh` reaches accepts keys: own LAN, public, same LAN, deep layer, own box. A
+      password change does not void a key; ftp, hydra and msfconsole are unchanged.
+    - **`ssh` and `scp`** offer `~/.ssh/id_ed25519` of the user on the box the shell stands on
+      (a hop offers the hop's key), or `-i <file>`; a refused key falls back to the password
+      prompt and writes no log line. A key login writes `Accepted publickey for <user> from <ip>:
+      ED25519 SHA256:<fingerprint>`.
+    - **`ssh-keygen [-f file] [-C comment] [-t ed25519]`** on every box, asking before it
+      overwrites. **`ssh-copy-id [-i file] [-p port] user@host`** reads the `.pub`, logs in once by
+      password through `scp`'s short-lived session (`commands/transientSession.ts`, moved out of
+      `scp.ts`), makes `~/.ssh` when missing (`ScpApi.mkdir`), and writes the line unless it is
+      already listed. Both are system utilities beside `ssh`, so every landmark fingerprint moved.
+    - **No special rules.** No permission check on a key file, no `known_hosts` prompt: a key is
+      loot like any file, a root plants one in any account, and the files and the log line are the
+      whole tell. A guardian restore wipes a planted key with the rest.
+
+    Each slice had its mutation gate (key login 327 of 360 killed, `ssh-copy-id` 144 of 175, the
+    rest manual text and equivalents) and wire-checks (`testSshKeyLogin` 14/14 across the four
+    doors and the copy; the existing door checks stayed green). No migration; the bundle ceiling
+    rose to 319,024 B. **Close-out (2026-12-07, v0.497.0):** one browser run with two fresh
+    Ridgemont players on SUITE-401. Alice made a key, `ssh-copy-id`'d it to a box's root, then
+    `ssh` and `scp` both ways asked nothing, and the box's auth.log held the password and publickey
+    lines with her fingerprint. From that box she made its own key and copied it to a second box,
+    whose log named the hop as the source. Bob rooted the first box by password, took its
+    `id_ed25519` home with `scp`, and `ssh -i` opened the second box with no prompt, the same
+    fingerprint logged from his address. A home with no `.ssh` got one, owned by the account.
+    Nothing was found. Decisions left out are in `backlog.md` (the shipped "remember a login"
+    item). Announced on valleynews.io `/dev` (story 33). The plan is retired.
     **Pick up here (2026-12-07):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block

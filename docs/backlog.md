@@ -299,18 +299,21 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     make the world feel alive and give missions a channel. The third built on the shipped
     wallet and is done (2026-10-16), the forum is done (2026-10-20), and news remains.
 
-- **`ssh` and `scp` remember a login — not yet grilled (2026-11-17).** Noticed while playing: after
-  `ssh` into a box on port 2222 and back, the second `ssh` asked for the password again. The legacy
-  app skipped it: the first successful `ssh`/`scp` saved `user@ip:fingerprint` to `~/.ssh_keys` on
-  the machine you connected from, with fingerprint `md5(user:ip:passwordHash)`, so a changed
-  password voided it and a hand-written line was refused
-  ([`legacy/architecture.md`](./legacy/architecture.md), "SSH key persistence"). The rewrite never
-  carried it over: every path in `ssh.ts` prompts. Not a client-only change any more, since the
-  server checks every login, so it accepts the saved entry in place of the password; that is a
-  server change, a wire-check, and tests for `ssh` and `scp` both. To grill: keep the legacy
-  `~/.ssh_keys`, or something closer to `ssh-keygen` + `authorized_keys`; and whether the file is a
-  prize, since a player who takes your box can read your saved logins and use them onward, which
-  fits players learning the hard way.
+- **`ssh` and `scp` remember a login — SHIPPED as ssh keys (v0.496.0–v0.497.0, 2026-12-07).**
+  Noticed while playing (2026-11-17): every `ssh` asked the password again, where legacy saved a
+  fingerprint to `~/.ssh_keys`. Grilled to real key pairs instead: `ssh-keygen` writes
+  `~/.ssh/id_ed25519` and its `.pub`, `ssh-copy-id` installs the public half with one password
+  login, and `ssh`/`scp` offer the key first at every door (`admitToDoor` checks the account's
+  `authorized_keys` on the box as it stands). Keys are loot with no special rules: a root who reads
+  a box's `id_ed25519` uses it with `-i`. As-built in `project-status.md`, item 65. Left out on
+  purpose:
+  - **Key passphrases**, and cracking one with `ssh2john`.
+  - **`ssh-keygen -l`**, to match a fingerprint in auth.log to an `authorized_keys` line.
+  - **Other key types** (`-t rsa`, `ecdsa`), and an **ssh agent**.
+  - **Keys in the world** (world and mission content): generated boxes holding a stray
+    `id_ed25519` that opens another box, as a mission leak route or the two-hop "lead to the key
+    box's root"; and a white-hat **"rogue key" job** beside the cleanup jobs, a planted
+    `authorized_keys` line to find and remove.
 
 - **A way for LLM agents to play without a browser — not yet grilled (2026-11-20).** Since
   v0.476.0 an agent can read `/llms.txt`, `/llms/commands.md` and `/llms-full.txt` before it plays,

@@ -51,7 +51,7 @@ try in three when A is in Ridgemont or Kingsford, about one in thirty for a vill
 players share a town about 18% of the time.
 
 Verified 2026-10-12 (v0.366.0), when every player stood in Ridgemont: A and B met on
-BUY-N-LARGE after 7 and 5 scans, no luck involved. A scan's base draw is `generateWifi({ seedPubkeyHex, scanIndex })`, fixed per player
+BUY-N-LARGE after 7 and 5 scans, no luck involved. A scan's base draw is `generateWifi({ seedPubkeyHex, town, scanIndex })`, fixed per player
 and per scan, and the first `airodump-ng` is scan 1. Mint both players, read each key
 (`JSON.parse(localStorage.getItem('jshack.identity')).publicKeyHex`), and compute offline the
 network both will be shown soonest:
@@ -61,13 +61,27 @@ import { generateWifi } from './src/core/generation/generateWifi.js';
 const firstSeen = (key: string) => {
   const seen = new Map<string, { index: number; password: string }>();
   for (let scanIndex = 1; scanIndex <= 60; scanIndex++)
-    for (const network of generateWifi({ seedPubkeyHex: key, scanIndex }))
+    for (const network of generateWifi({ seedPubkeyHex: key, town: 'Ridgemont', scanIndex }))
       if (network.crackable && !seen.has(network.essid))
         seen.set(network.essid, { index: scanIndex, password: network.password ?? '' });
   return seen;
 };
 // keep the ESSIDs both maps hold, sort by alice.index + bob.index, take the first
 ```
+
+`generateWifi` draws from the town's pool, so pass both players' town (`startingTown(key)`); the
+snippet names Ridgemont. A network whose key reads `r0/t0/n166` is a drawn one with no declared
+name; skip it and take one that reads as a name. To pick a target box on the network as well, filter
+`generateHomeLan(key).hosts` for machines whose `hostServices(key, host)` include
+`SERVICE_CATALOG.ssh`, and recover each account's word by matching its `/etc/passwd` md5 against
+`ALL_GENERATED_PASSWORDS` (as `scripts/testSshKeyLogin.ts` does). Verified 2026-12-07 (v0.497.0):
+SUITE-401 on Alice's scan 16 and Bob's 10, as predicted.
+
+**After `localStorage.clear()` and a reload, NEW GAME takes a few seconds to appear.** Clicking it
+at once fails with no button found, and the form never opens. Poll for the button
+(`[...document.querySelectorAll('button')].some(b => b.innerText.trim() === 'NEW GAME')`) and
+then for the form's four inputs before setting them. `agent-browser click "button:has-text(...)"`
+is not a selector it accepts: click through `eval` instead.
 
 | Trap | What actually works |
 |---|---|
