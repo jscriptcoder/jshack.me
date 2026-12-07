@@ -512,6 +512,30 @@ describe('dig — zone transfer', () => {
  * server, and an offline terminal fire nothing — only a real transfer or a real refusal
  * is loud.
  */
+describe("dig's clock", () => {
+  const whenLine = (lines: readonly string[]): string | undefined =>
+    lines.find((line) => line.startsWith(';; WHEN:'));
+
+  it("stamps a lookup in the player's own time, the zone named as the clock keeps it", async () => {
+    // Honolulu runs ten hours behind, so the same instant falls on the day before:
+    // shifting the hour alone would leave the weekday and the date in UTC.
+    const env = mockCommandEnv({ ...onlineEnv(), timeZone: 'Pacific/Honolulu' });
+
+    const { lines } = await drain(await dig.execute(env, ['nosuchbox'], new Map()));
+
+    expect(whenLine(lines)).toBe(';; WHEN: Thu Jan 04 23:07:03 HST 2024');
+  });
+
+  it("stamps a transfer in the player's own time too", async () => {
+    const gateway = `${generateHomeLan(GRAD_ESSID).subnet}.1`;
+    const env = axfrEnv(GRAD_ESSID, { timeZone: 'Europe/Madrid' });
+
+    const { lines } = await drain(await dig.execute(env, [`@${gateway}`, 'axfr'], new Map()));
+
+    expect(whenLine(lines)).toBe(';; WHEN: Fri Jan 05 10:07:03 GMT+1 2024');
+  });
+});
+
 describe('dig — the transfer leaves a trace', () => {
   const traceEnv = (
     essid: string,

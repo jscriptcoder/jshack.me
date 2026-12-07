@@ -83,24 +83,37 @@ const askVersion = async (
   }
 };
 
-const greeting = (target: string, version: string | undefined) => [
+/** What this side knows of the daemon before it asks for anything. A door it has seen
+ *  open greets at once, as a real daemon does on connect. A door only the server can see
+ *  (a hop's own loopback, a fellow player's box) greets with the server's answer
+ *  instead: a greeting before the prompt could come from a daemon that is not there. */
+type Door = { readonly seen: boolean; readonly version: string | undefined };
+
+const greeting = (target: string, door: Door) => [
   { kind: 'text' as const, content: `Connected to ${target}.` },
   {
     kind: 'text' as const,
-    content: version === undefined ? '220 (vsFTPd)' : `220 (vsFTPd ${version})`,
+    content: door.version === undefined ? '220 (vsFTPd)' : `220 (vsFTPd ${door.version})`,
   },
 ];
 
+/** The greeting, for a door that has not already given it. */
+const greetingAfter = (target: string, door: Door) => (door.seen ? [] : greeting(target, door));
+
 type Credential = { readonly username: string; readonly password: string };
 
-/** Ask the way a real client does: an account named on the command line skips the Name
- *  prompt, otherwise the player's own account is the offered default. `null` for an
- *  abort at either prompt. */
+/** Ask the way a real client does, after the greeting of a door already seen: an account
+ *  named on the command line skips the Name prompt, otherwise the player's own account is
+ *  the offered default. `null` for an abort at either prompt. */
 const askCredential = async (
   env: CommandEnv,
   target: string,
   named: string | undefined,
+  door: Door,
 ): Promise<Credential | null> => {
+  if (door.seen) {
+    for (const line of greeting(target, door)) env.output.text(line.content);
+  }
   try {
     const username =
       named ??
@@ -112,27 +125,29 @@ const askCredential = async (
   }
 };
 
-/** A rejected credential is the daemon answering (530, after its banner); anything else
- *  never got that far, so it reads as a connection that failed. */
-const refusal = (target: string, error: string, version: string | undefined): CommandResult =>
-  error === 'invalid_credentials'
-    ? {
-        kind: 'sync',
-        lines: [...greeting(target, version), { kind: 'error', content: '530 Login incorrect.' }],
-        exitCode: 1,
-      }
-    : errorResult('ftp: connect: Connection refused');
+/** A rejected credential is the daemon answering (530, after its banner). Anything else
+ *  never reached the daemon: for a door only the server could see, that is a connection
+ *  that failed; for one that has already greeted, the connection that went after it. */
+const refusal = (target: string, error: string, door: Door): CommandResult => {
+  if (error === 'invalid_credentials') {
+    return {
+      kind: 'sync',
+      lines: [...greetingAfter(target, door), { kind: 'error', content: '530 Login incorrect.' }],
+      exitCode: 1,
+    };
+  }
+  return errorResult(
+    door.seen
+      ? '421 Service not available, remote server has closed connection.'
+      : 'ftp: connect: Connection refused',
+  );
+};
 
-const accepted = (
-  env: CommandEnv,
-  target: string,
-  version: string | undefined,
-  session: Session,
-): CommandResult => {
+const accepted = (env: CommandEnv, target: string, door: Door, session: Session): CommandResult => {
   env.ftp.enter(session);
   return {
     kind: 'sync',
-    lines: [...greeting(target, version), { kind: 'text', content: '230 Login successful.' }],
+    lines: [...greetingAfter(target, door), { kind: 'text', content: '230 Login successful.' }],
     exitCode: 0,
   };
 };
@@ -149,10 +164,10 @@ const networkLogin = async (
   essid: string,
   machineId: string,
   named: string | undefined,
-  version: string | undefined,
+  door: Door,
   knock: { readonly targetIp: string; readonly port?: number } = { targetIp: target },
 ): Promise<CommandResult> => {
-  const credential = await askCredential(env, target, named);
+  const credential = await askCredential(env, target, named, door);
   if (credential === null) return ABORTED;
 
   const sessionId = `ftp-${credential.username}-${env.now()}`;
@@ -166,9 +181,9 @@ const networkLogin = async (
     parentSessionId: env.session.id,
     callerMachineId: env.session.machineId,
   });
-  if (!result.ok) return refusal(target, result.error, version);
+  if (!result.ok) return refusal(target, result.error, door);
 
-  return accepted(env, target, version, {
+  return accepted(env, target, door, {
     id: sessionId,
     playerKey: env.identity.publicKeyHex,
     machineId: asMachineId(machineId),
@@ -194,7 +209,8 @@ const occupantLogin = async (
   version: string | undefined,
   targetIp: string = target,
 ): Promise<CommandResult> => {
-  const credential = await askCredential(env, target, named);
+  const door: Door = { seen: false, version };
+  const credential = await askCredential(env, target, named, door);
   if (credential === null) return ABORTED;
 
   const sessionId = `ftp-${credential.username}-${env.now()}`;
@@ -209,9 +225,9 @@ const occupantLogin = async (
     sourceIp,
     callerMachineId: env.session.machineId,
   });
-  if (!result.ok) return refusal(target, result.error, version);
+  if (!result.ok) return refusal(target, result.error, door);
 
-  return accepted(env, target, version, {
+  return accepted(env, target, door, {
     id: sessionId,
     playerKey: env.identity.publicKeyHex,
     machineId: asMachineId(result.machineId),
@@ -241,7 +257,7 @@ const lanLogin = async (
   if (open === undefined) return errorResult('ftp: connect: Connection refused');
 
   const version = await askVersion(() => resolveAccessPointBox(env, essid, host), open.port);
-  return networkLogin(env, target, essid, machineId, named, version);
+  return networkLogin(env, target, essid, machineId, named, { seen: true, version });
 };
 
 /** Another player's box, behind the port its owner forwarded. Nothing about it is
@@ -263,8 +279,9 @@ const publicLogin = async (
     (candidate) => candidate.port === port && candidate.service === SERVICE_CATALOG.ftp.service,
   );
   if (!open) return errorResult('ftp: connect: Connection refused');
+  const door: Door = { seen: true, version: ftpVersionIn(resolution.ports, port) };
 
-  const credential = await askCredential(env, target, named);
+  const credential = await askCredential(env, target, named, door);
   if (credential === null) return ABORTED;
 
   const sessionId = `ftp-${credential.username}-${env.now()}`;
@@ -280,9 +297,9 @@ const publicLogin = async (
     // A claim, not a credential: the server refuses a caller who holds no session there.
     callerMachineId: env.session.machineId,
   });
-  if (!result.ok) return refusal(target, result.error, ftpVersionIn(resolution.ports, port));
+  if (!result.ok) return refusal(target, result.error, door);
 
-  return accepted(env, target, ftpVersionIn(resolution.ports, port), {
+  return accepted(env, target, door, {
     id: sessionId,
     playerKey: env.identity.publicKeyHex,
     machineId: asMachineId(result.machineId),
@@ -310,9 +327,9 @@ const ownBoxLogin = async (
     (candidate) => candidate.port === port && candidate.service === SERVICE_CATALOG.ftp.service,
   );
   if (!open) return errorResult('ftp: connect: Connection refused');
-  const version = ftpVersionIn(ports, port);
+  const door: Door = { seen: true, version: ftpVersionIn(ports, port) };
 
-  const credential = await askCredential(env, target, named);
+  const credential = await askCredential(env, target, named, door);
   if (credential === null) return ABORTED;
 
   const userType = await admitOwnBoxLogin(env, {
@@ -321,9 +338,9 @@ const ownBoxLogin = async (
     password: credential.password,
     fromIp,
   });
-  if (userType === null) return refusal(target, 'invalid_credentials', version);
+  if (userType === null) return refusal(target, 'invalid_credentials', door);
 
-  return accepted(env, target, version, {
+  return accepted(env, target, door, {
     id: `ftp-${credential.username}-${env.now()}`,
     playerKey: env.identity.publicKeyHex,
     machineId: env.session.machineId,
@@ -363,10 +380,15 @@ const execute: Command['execute'] = async (env, args, flags) => {
     const port = parsePort(flags.get('-p'));
     return vantage.address === null
       ? occupantLogin(env, requested, essid, port, args[1], null, undefined, LOOPBACK_IPV4)
-      : networkLogin(env, requested, essid, env.session.machineId, args[1], undefined, {
-          targetIp: LOOPBACK_IPV4,
-          port,
-        });
+      : networkLogin(
+          env,
+          requested,
+          essid,
+          env.session.machineId,
+          args[1],
+          { seen: false, version: undefined },
+          { targetIp: LOOPBACK_IPV4, port },
+        );
   }
 
   // Who else is on this LAN, read at most once: a name on this network needs it to
@@ -402,16 +424,12 @@ const execute: Command['execute'] = async (env, args, flags) => {
       (entry) => entry.host.ip === target,
     );
     if (onLayer === undefined) continue;
-    const door = onLayer.ports.find((open) => open.service === SERVICE_CATALOG.ftp.service);
-    if (door === undefined) return errorResult('ftp: connect: Connection refused');
-    return networkLogin(
-      env,
-      target,
-      essid,
-      onLayer.machineId,
-      args[1],
-      ftpVersionIn(onLayer.ports, door.port),
-    );
+    const listening = onLayer.ports.find((open) => open.service === SERVICE_CATALOG.ftp.service);
+    if (listening === undefined) return errorResult('ftp: connect: Connection refused');
+    return networkLogin(env, target, essid, onLayer.machineId, args[1], {
+      seen: true,
+      version: ftpVersionIn(onLayer.ports, listening.port),
+    });
   }
 
   // A fellow occupant's box on the shared LAN, reached directly — checked BEFORE the

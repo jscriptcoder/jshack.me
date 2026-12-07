@@ -2011,7 +2011,13 @@ agreed order:
     things, now in `backlog.md` ("Playthrough-fixes close-out findings"): `cp` drops the execute
     bit, ftp greets after the password, and `dig` stamps UTC. Announced on valleynews.io `/dev`
     (story 32). The plan is retired.
-    **Pick up here (2026-12-06):** the owner's choice from `backlog.md`.
+
+    **The close-out findings ✅ (v0.495.0).** All three fixed in one PR with no plan, being
+    small: `cp` keeps its source's permissions as `scp` does (one rule, chosen over carrying the
+    execute bit alone); ftp greets before it asks wherever the client has seen the door open; and
+    `dig`'s `WHEN:` is in the player's own zone. Client-only, so no wire-check; the bundle ceiling
+    rose to 315,624 B. Details in `backlog.md`, "Playthrough-fixes close-out findings".
+    **Pick up here (2026-12-07):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan

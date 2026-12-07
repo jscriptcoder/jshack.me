@@ -3,10 +3,7 @@ import { cp } from './cp.js';
 import { runCommandLine } from '../shell/runLine.js';
 import { buildDirectory, buildFile } from '../../test/factories/filesystem.js';
 import { patchedBox } from '../../test/factories/patchedBox.js';
-import {
-  defaultDirectoryPermissions,
-  defaultFilePermissions,
-} from '../filesystem/defaultPermissions.js';
+import { defaultDirectoryPermissions } from '../filesystem/defaultPermissions.js';
 import { asAbsPath, type UserType } from '../types.js';
 import type { CommandResult, TerminalLine } from './types.js';
 import type { Directory } from '../filesystem/types.js';
@@ -83,7 +80,7 @@ const errorLines = (lines: readonly TerminalLine[]): readonly string[] =>
   lines.filter((line) => line.kind === 'error').map((line) => line.content);
 
 describe('cp copying a file', () => {
-  it("lands the copy as the copier's own file, which they can edit though the source is root's", async () => {
+  it("lands the copy as the copier's own file on its source's terms, so root's file stays root's to write", async () => {
     const { env, view } = aliceAt();
 
     const result = sync(await cp.execute(env, ['/etc/passwd', 'passwd.bak'], NO_FLAGS));
@@ -91,19 +88,26 @@ describe('cp copying a file', () => {
     expect(result.exitCode).toBe(0);
     expect(errorLines(result.lines)).toEqual([]);
     const copy = view().stat(asAbsPath('/home/alice/passwd.bak'));
-    expect(copy).toMatchObject({ kind: 'file', content: PASSWD, owner: 'alice' });
-    expect(view().canWrite(asAbsPath('/home/alice/passwd.bak')).allowed).toBe(true);
+    expect(copy).toMatchObject({
+      kind: 'file',
+      content: PASSWD,
+      owner: 'alice',
+      perms: view().stat(asAbsPath('/etc/passwd'))?.perms,
+    });
+    // Owning a file grants nothing in the tier model, so the copy is no easier to edit
+    // than its source was.
+    expect(view().canWrite(asAbsPath('/home/alice/passwd.bak')).allowed).toBe(false);
     expect(view().read(asAbsPath('/etc/passwd'))).toEqual({ ok: true, content: PASSWD });
   });
 
-  it('gives the copy the tier defaults, so a copied script is not executable until chmod', async () => {
+  it('keeps a script runnable by every tier that could run its source', async () => {
     const { env, view } = aliceAt();
 
     sync(await cp.execute(env, ['/usr/local/bin/backup.sh', 'backup.sh'], NO_FLAGS));
 
-    expect(view().stat(asAbsPath('/home/alice/backup.sh'))?.perms).toEqual(
-      defaultFilePermissions('user'),
-    );
+    const copied = view().stat(asAbsPath('/home/alice/backup.sh'))?.perms;
+    expect(copied).toEqual(view().stat(asAbsPath('/usr/local/bin/backup.sh'))?.perms);
+    expect(copied?.execute).toEqual(['root', 'user', 'guest']);
   });
 });
 

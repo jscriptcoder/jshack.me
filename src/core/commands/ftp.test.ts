@@ -40,6 +40,7 @@ import type {
   RemoteAuthResult,
   SameLanAuthParams,
   Session,
+  TerminalLine,
 } from './types.js';
 import type { OccupantProjection } from '../network/resolveOccupants.js';
 import { SERVICE_CATALOG } from '../services/serviceCatalog.js';
@@ -130,6 +131,31 @@ const sync = (result: CommandResult) => {
   return result;
 };
 
+/** Run `ftp` the way the terminal shows it: what it prints while it runs and each
+ *  prompt it asks, in the order they reach the screen, then the lines it ends with.
+ *  The order is the behaviour: a daemon greets before it asks for a password. */
+const login = async (
+  env: CommandEnv,
+  args: readonly string[],
+  flags: ReadonlyMap<string, string | true>,
+): Promise<CommandResult> => {
+  const screen: TerminalLine[] = [];
+  const shown: CommandEnv = {
+    ...env,
+    output: {
+      text: (content) => screen.push({ kind: 'text', content }),
+      error: (content) => screen.push({ kind: 'error', content }),
+      dim: (content) => screen.push({ kind: 'dim', content }),
+    },
+    prompt: (opts) => {
+      screen.push({ kind: 'prompt', content: opts.message });
+      return env.prompt(opts);
+    },
+  };
+  const result = sync(await ftp.execute(shown, args, flags));
+  return { ...result, lines: [...screen, ...result.lines] };
+};
+
 const linesOf = (result: CommandResult): string =>
   sync(result)
     .lines.map((line) => line.content)
@@ -157,6 +183,15 @@ const bannerOf = (result: CommandResult): string | undefined =>
     .lines.map((line) => line.content)
     .find((line) => line.startsWith('220 '));
 
+/** Whether the daemon's `220` reached the screen before the first prompt did: true
+ *  only for a door this side saw open before it asked for anything. */
+const greetsBeforeAsking = (result: CommandResult): boolean => {
+  const lines = sync(result).lines;
+  const banner = lines.findIndex((line) => line.content.startsWith('220 '));
+  const asked = lines.findIndex((line) => line.kind === 'prompt');
+  return banner !== -1 && asked !== -1 && banner < asked;
+};
+
 /** A version scan's port row for the box's vsftpd, upgraded past the version it shipped. */
 const UPGRADED_FTP = { port: 21, service: 'ftp', version: 'vsftpd 3.0.7' } as const;
 
@@ -168,7 +203,7 @@ describe('ftp', () => {
     const moved = vi.fn();
     const env = ftpEnv({ onEnter: entered, onPush: pushed, onCwd: moved });
 
-    const result = await ftp.execute(env, [ftpHost.ip], new Map());
+    const result = await login(env, [ftpHost.ip], new Map());
 
     expect(linesOf(result)).toContain('230 Login successful');
     expect(sync(result).exitCode).toBe(0);
@@ -197,7 +232,7 @@ describe('ftp', () => {
       prompt: async ({ masked }) => (masked ? 'letmein' : 'guest'),
     });
 
-    await ftp.execute(env, [ftpHost.ip], new Map());
+    await login(env, [ftpHost.ip], new Map());
 
     expect(authenticate.mock.calls[0]![0]).toMatchObject({
       essid: ESSID,
@@ -218,7 +253,7 @@ describe('ftp', () => {
     }));
     const env = ftpEnv({ prompt, authenticate });
 
-    await ftp.execute(env, [ftpHost.ip, 'guest'], new Map());
+    await login(env, [ftpHost.ip, 'guest'], new Map());
 
     expect(prompt).toHaveBeenCalledTimes(1);
     expect(prompt.mock.calls[0]![0].masked).toBe(true);
@@ -233,9 +268,10 @@ describe('ftp', () => {
       onEnter: entered,
     });
 
-    const result = await ftp.execute(env, [ftpHost.ip], new Map());
+    const result = await login(env, [ftpHost.ip], new Map());
 
-    expect(linesOf(result)).toContain('530 Login incorrect');
+    // The daemon's refusal is an error line, so the terminal shows it as one.
+    expect(sync(result).lines.at(-1)).toEqual({ kind: 'error', content: '530 Login incorrect.' });
     expect(sync(result).exitCode).not.toBe(0);
     expect(entered).not.toHaveBeenCalled();
   });
@@ -247,10 +283,18 @@ describe('ftp', () => {
       scan: mockScanApi({ resolveSameLan: async () => ({ found: true, ports: [UPGRADED_FTP] }) }),
     });
 
-    const greeting = linesOf(await ftp.execute(env, [ftpHost.ip], new Map()));
+    const result = await login(env, [ftpHost.ip], new Map());
+    const screen = sync(result).lines.map((line) => line.content);
 
-    expect(greeting).toContain(`Connected to ${ftpHost.ip}.`);
-    expect(greeting).toContain('220 (vsFTPd 3.0.7)');
+    // A daemon greets on connect, so a player sees the box answer before typing a word.
+    expect(screen).toEqual([
+      `Connected to ${ftpHost.ip}.`,
+      '220 (vsFTPd 3.0.7)',
+      `Name (${ftpHost.ip}:alice): `,
+      'Password: ',
+      '230 Login successful.',
+    ]);
+    expect(sync(result).lines.at(-1)).toEqual({ kind: 'text', content: '230 Login successful.' });
   });
 
   it('tells the target which address the connection came from, never leaving it to guess', async () => {
@@ -260,7 +304,7 @@ describe('ftp', () => {
       userType: 'guest',
     }));
 
-    await ftp.execute(ftpEnv({ authenticate }), [ftpHost.ip], new Map());
+    await login(ftpEnv({ authenticate }), [ftpHost.ip], new Map());
 
     // The defender's log line is evidence, so the address it names is the server's to
     // derive from the player's own lease — never a claim this side makes.
@@ -274,19 +318,20 @@ describe('ftp', () => {
     const { ftpHost } = pickHosts();
     const env = ftpEnv({ authenticate: async () => ({ ok: false, error: 'network_error' }) });
 
-    const failure = linesOf(await ftp.execute(env, [ftpHost.ip], new Map()));
+    const failure = linesOf(await login(env, [ftpHost.ip], new Map()));
 
     // "530 Login incorrect" would send the player hunting for a credential that was
-    // never the problem.
+    // never the problem, and "Connection refused" would contradict the greeting already
+    // on the screen: the daemon answered, then the connection went.
     expect(failure).not.toContain('530');
-    expect(failure).toContain('Connection refused');
+    expect(failure).toContain('421 Service not available, remote server has closed connection.');
   });
 
   it('logs in to a host typed as a NAME exactly as it does by address', async () => {
     const { ftpHost } = pickHosts();
     const entered = vi.fn();
 
-    const result = await ftp.execute(ftpEnv({ onEnter: entered }), [ftpHost.hostname], new Map());
+    const result = await login(ftpEnv({ onEnter: entered }), [ftpHost.hostname], new Map());
 
     expect(linesOf(result)).toContain('230 Login successful');
     expect(entered.mock.calls[0]![0]).toMatchObject({
@@ -302,7 +347,7 @@ describe('ftp', () => {
       prompt,
     });
 
-    expect(linesOf(await ftp.execute(env, ['192.168.220.25'], new Map()))).toContain(
+    expect(linesOf(await login(env, ['192.168.220.25'], new Map()))).toContain(
       'Network is unreachable',
     );
     // A password typed at a machine with no network is a password typed at nothing.
@@ -319,7 +364,7 @@ describe('ftp', () => {
       prompt,
     });
 
-    expect(linesOf(await ftp.execute(env, ['192.168.220.25'], new Map()))).toContain(
+    expect(linesOf(await login(env, ['192.168.220.25'], new Map()))).toContain(
       'Network is unreachable',
     );
     expect(prompt).not.toHaveBeenCalled();
@@ -338,7 +383,7 @@ describe('ftp', () => {
       onEnter: entered,
     });
 
-    const result = await ftp.execute(env, [ftpHost.ip], new Map());
+    const result = await login(env, [ftpHost.ip], new Map());
 
     expect(sync(result).exitCode).toBe(130);
     expect(authenticate).not.toHaveBeenCalled();
@@ -351,7 +396,7 @@ describe('ftp', () => {
     const authenticate = vi.fn(async () => ({ ok: true, userType: 'guest' }) as RemoteAuthResult);
     const env = ftpEnv({ prompt, authenticate });
 
-    const result = await ftp.execute(env, [noFtpHost.ip], new Map());
+    const result = await login(env, [noFtpHost.ip], new Map());
 
     expect(linesOf(result)).toContain('Connection refused');
     // No door, no password typed at it — a prompt would leak that the box exists.
@@ -362,9 +407,7 @@ describe('ftp', () => {
   it('reports no route to a target that is not a host on the LAN', async () => {
     const env = ftpEnv();
 
-    expect(linesOf(await ftp.execute(env, ['192.168.99.99'], new Map()))).toContain(
-      'No route to host',
-    );
+    expect(linesOf(await login(env, ['192.168.99.99'], new Map()))).toContain('No route to host');
   });
 
   /**
@@ -412,13 +455,11 @@ describe('ftp', () => {
       );
       const env = publicEnv({ onEnter: entered, authenticatePublic });
 
-      const result = await ftp.execute(
-        env,
-        [THEIR_PUBLIC_IP, 'guest'],
-        new Map([['-p', '2121']]),
-      );
+      const result = await login(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
 
       expect(linesOf(result)).toContain('230 Login successful');
+      // The resolution showed this daemon on the port, so it greets before it asks.
+      expect(greetsBeforeAsking(result)).toBe(true);
       expect(authenticatePublic.mock.calls[0]![0]).toMatchObject({
         target: THEIR_PUBLIC_IP,
         port: 2121,
@@ -441,7 +482,7 @@ describe('ftp', () => {
         async () => ({ ok: true, userType: 'guest', machineId: THEIR_BOX, essid: THEIR_ESSID }),
       );
 
-      await ftp.execute(
+      await login(
         publicEnv({ authenticatePublic }),
         [THEIR_PUBLIC_IP, 'guest'],
         new Map([['-p', '2121']]),
@@ -457,7 +498,7 @@ describe('ftp', () => {
         async () => ({ ok: true, userType: 'guest', machineId: THEIR_BOX, essid: THEIR_ESSID }),
       );
 
-      await ftp.execute(
+      await login(
         publicEnv({ authenticatePublic, ports: [{ port: 21, service: 'ftp' }] }),
         [THEIR_PUBLIC_IP, 'guest'],
         new Map(),
@@ -475,23 +516,23 @@ describe('ftp', () => {
 
       // A bare `-p`, then a word where a number belongs. A typo must land on the
       // door's own port rather than knocking on NaN.
-      await ftp.execute(
+      await login(
         publicEnv({ authenticatePublic, ports }),
         [THEIR_PUBLIC_IP, 'guest'],
         new Map([['-p', true]]),
       );
-      await ftp.execute(
+      await login(
         publicEnv({ authenticatePublic, ports }),
         [THEIR_PUBLIC_IP, 'guest'],
         new Map([['-p', 'twentyone']]),
       );
       // `0` is not a port, and neither is a negative one.
-      await ftp.execute(
+      await login(
         publicEnv({ authenticatePublic, ports }),
         [THEIR_PUBLIC_IP, 'guest'],
         new Map([['-p', '0']]),
       );
-      await ftp.execute(
+      await login(
         publicEnv({ authenticatePublic, ports }),
         [THEIR_PUBLIC_IP, 'guest'],
         new Map([['-p', '-1']]),
@@ -512,7 +553,7 @@ describe('ftp', () => {
         ],
       });
 
-      await ftp.execute(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
+      await login(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
 
       // One published forward being a different door must not close the one asked for.
       expect(authenticatePublic.mock.calls[0]![0].port).toBe(2121);
@@ -522,7 +563,7 @@ describe('ftp', () => {
       const authenticatePublic = vi.fn<(params: PublicAuthParams) => Promise<PublicAuthResult>>();
       const env = publicEnv({ authenticatePublic, ports: [{ port: 21, service: 'ftp' }] });
 
-      const result = await ftp.execute(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
+      const result = await login(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
 
       // A forward names ONE port. Their :21 being open says nothing about their :2121,
       // which from outside is simply not published.
@@ -541,7 +582,7 @@ describe('ftp', () => {
         },
       });
 
-      const result = await ftp.execute(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
+      const result = await login(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
 
       expect(sync(result).exitCode).toBe(130);
       // Nothing was sent, so there is nothing to hold — and nothing for the far side
@@ -554,7 +595,7 @@ describe('ftp', () => {
       const authenticatePublic = vi.fn<(params: PublicAuthParams) => Promise<PublicAuthResult>>();
       const env = publicEnv({ authenticatePublic, ports: [{ port: 2121, service: 'ssh' }] });
 
-      const result = await ftp.execute(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
+      const result = await login(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
 
       expect(linesOf(result)).toContain('Connection refused');
       // Nothing was typed at a door that isn't there — a password sent to a stranger's
@@ -566,7 +607,7 @@ describe('ftp', () => {
       const authenticatePublic = vi.fn<(params: PublicAuthParams) => Promise<PublicAuthResult>>();
       const env = publicEnv({ authenticatePublic, found: false });
 
-      const result = await ftp.execute(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
+      const result = await login(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
 
       expect(linesOf(result)).toContain('No route to host');
       expect(authenticatePublic).not.toHaveBeenCalled();
@@ -579,7 +620,7 @@ describe('ftp', () => {
         authenticatePublic: async () => ({ ok: false, error: 'invalid_credentials' }),
       });
 
-      const result = await ftp.execute(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
+      const result = await login(env, [THEIR_PUBLIC_IP, 'guest'], new Map([['-p', '2121']]));
 
       expect(linesOf(result)).toContain('530 Login incorrect');
       expect(entered).not.toHaveBeenCalled();
@@ -587,7 +628,7 @@ describe('ftp', () => {
   });
 
   it('needs a host to connect to', async () => {
-    expect(linesOf(await ftp.execute(ftpEnv(), [], new Map()))).toContain('usage:');
+    expect(linesOf(await login(ftpEnv(), [], new Map()))).toContain('usage:');
   });
 });
 
@@ -1507,7 +1548,7 @@ describe('ftp from a hop', () => {
     );
     const entered = vi.fn<(session: Session) => void>();
 
-    const result = await ftp.execute(
+    const result = await login(
       ftpHopEnv(hop, { authenticate, onEnter: entered }),
       [target.ip],
       new Map(),
@@ -1543,14 +1584,18 @@ describe('ftp from a hop', () => {
     );
 
     const result = sync(
-      await ftp.execute(
+      await login(
         ftpHopEnv(hop, { authenticate, onEnter: entered, prompt }),
         ['localhost'],
         new Map([['-p', '2121']]),
       ),
     );
 
+    // Whether the hop's vsftpd is on the port is the server's to see, and it answers
+    // only with the login, so the greeting comes with that answer, after the prompts.
     expect(result.lines.map((line) => line.content)).toEqual([
+      'Name (localhost:alice): ',
+      'Password: ',
       'Connected to localhost.',
       // A hop's loopback is no address a version scan answers for, so no number is shown.
       '220 (vsFTPd)',
@@ -1580,7 +1625,7 @@ describe('ftp from a hop', () => {
     const entered = vi.fn<(session: Session) => void>();
 
     const result = sync(
-      await ftp.execute(
+      await login(
         ftpHopEnv(hop, {
           authenticate: async () => ({ ok: false, error: 'host_unreachable' }),
           onEnter: entered,
@@ -1590,7 +1635,11 @@ describe('ftp from a hop', () => {
       ),
     );
 
-    expect(result.lines.map((line) => line.content)).toEqual(['ftp: connect: Connection refused']);
+    expect(result.lines.map((line) => line.content)).toEqual([
+      'Name (127.0.0.1:alice): ',
+      'Password: ',
+      'ftp: connect: Connection refused',
+    ]);
     expect(entered).not.toHaveBeenCalled();
   });
 
@@ -1608,7 +1657,7 @@ describe('ftp from a hop', () => {
       ftp: mockFtpApi({ authenticateSameLan, enter: entered }),
     });
 
-    const result = sync(await ftp.execute(env, ['localhost'], new Map()));
+    const result = sync(await login(env, ['localhost'], new Map()));
 
     expect(result.exitCode).toBe(0);
     expect(authenticateSameLan.mock.calls[0]![0]).toEqual({
@@ -1643,7 +1692,7 @@ describe('ftp from a hop', () => {
       ftp: mockFtpApi({ ...base.ftp, authenticatePublic }),
     });
 
-    const result = await ftp.execute(env, ['87.0.113.7'], new Map());
+    const result = await login(env, ['87.0.113.7'], new Map());
 
     expect(linesOf(result)).toContain('230 Login successful');
     expect(authenticatePublic.mock.calls[0]![0]).toEqual({
@@ -1696,9 +1745,10 @@ describe('ftp from a box on a deep layer', () => {
       ftp: mockFtpApi({ authenticate, enter: entered }),
     });
 
-    const result = await ftp.execute(env, [deep.host.ip], new Map());
+    const result = await login(env, [deep.host.ip], new Map());
 
     expect(linesOf(result)).toContain('230 Login successful');
+    expect(greetsBeforeAsking(result)).toBe(true);
     expect(authenticate.mock.calls[0]![0]).toEqual({
       sessionId: 'ftp-alice-1700000000000',
       essid: DEEP_ESSID,
@@ -1744,7 +1794,7 @@ describe('ftp from a box on a deep layer — the banner', () => {
     });
 
     const scanned = await scannedFtpVersion(env, target.deep.host.ip);
-    const result = await ftp.execute(env, [target.deep.host.ip], new Map());
+    const result = await login(env, [target.deep.host.ip], new Map());
 
     expect(scanned).toMatch(/^\d+\.\d+\.\d+$/);
     expect(bannerOf(result)).toBe(`220 (vsFTPd ${scanned})`);
@@ -1775,9 +1825,13 @@ describe('ftp to a fellow occupant from a hop', () => {
       ftp: mockFtpApi({ authenticateSameLan, enter: entered }),
     });
 
-    const result = await ftp.execute(env, [OCCUPANT_IP], new Map());
+    const result = await login(env, [OCCUPANT_IP], new Map());
 
     expect(linesOf(result)).toContain('230 Login successful');
+    // Whether a fellow player's vsftpd listens is the server's to see, and it answers only
+    // with the login: a greeting before the prompt could come from a daemon not there.
+    expect(greetsBeforeAsking(result)).toBe(false);
+    expect(linesOf(result)).toContain('220 (vsFTPd');
     expect(authenticateSameLan.mock.calls[0]![0]).toEqual({
       sessionId: 'ftp-alice-1700000000000',
       essid: HOP_ESSID,
@@ -1863,7 +1917,7 @@ describe('ftp from a hop — the deep-layer arm’s refusals', () => {
       }),
     });
 
-    const result = await ftp.execute(env, [host.host.ip], new Map());
+    const result = await login(env, [host.host.ip], new Map());
 
     expect(linesOf(result)).toContain('ftp: connect: Connection refused');
     expect(prompt).not.toHaveBeenCalled();
@@ -1880,7 +1934,7 @@ describe('ftp from a hop — the deep-layer arm’s refusals', () => {
     const missIp = host.host.ip.replace(/\.\d+$/, '.253');
     const entered = vi.fn<(session: Session) => void>();
 
-    const result = await ftp.execute(hopOnGateway(gatewayId, { onEnter: entered }), [missIp], new Map());
+    const result = await login(hopOnGateway(gatewayId, { onEnter: entered }), [missIp], new Map());
 
     expect(linesOf(result)).toContain('ftp: connect: No route to host');
     expect(entered).not.toHaveBeenCalled();
@@ -1921,7 +1975,7 @@ describe('ftp to a fellow occupant — the arm’s refusals and reach', () => {
       },
     });
 
-    const result = await ftp.execute(env, [OCCUPANT_IP], new Map());
+    const result = await login(env, [OCCUPANT_IP], new Map());
 
     expect(sync(result).exitCode).toBe(130);
     expect(entered).not.toHaveBeenCalled();
@@ -1934,7 +1988,7 @@ describe('ftp to a fellow occupant — the arm’s refusals and reach', () => {
       authenticateSameLan: async () => ({ ok: false, error: 'invalid_credentials' }),
     });
 
-    const result = await ftp.execute(env, [OCCUPANT_IP], new Map());
+    const result = await login(env, [OCCUPANT_IP], new Map());
 
     expect(linesOf(result)).toContain('530 Login incorrect.');
     expect(entered).not.toHaveBeenCalled();
@@ -1946,7 +2000,7 @@ describe('ftp to a fellow occupant — the arm’s refusals and reach', () => {
     );
     const env = occupantHopEnv({ authenticateSameLan });
 
-    await ftp.execute(env, [OCCUPANT_IP], new Map([['-p', '2121']]));
+    await login(env, [OCCUPANT_IP], new Map([['-p', '2121']]));
 
     expect(authenticateSameLan.mock.calls[0]![0]).toMatchObject({ port: 2121 });
   });
@@ -1970,7 +2024,7 @@ describe('ftp to a fellow occupant — the arm’s refusals and reach', () => {
       ftp: mockFtpApi({ authenticate, authenticateSameLan, enter: entered }),
     });
 
-    const result = await ftp.execute(env, [target.ip], new Map());
+    const result = await login(env, [target.ip], new Map());
 
     expect(linesOf(result)).toContain('230 Login successful');
     expect(authenticate).toHaveBeenCalledTimes(1);
@@ -2032,7 +2086,7 @@ describe('ftp to the box the shell stands on, at home', () => {
       },
     );
 
-    const result = await ftp.execute(env, ['localhost'], new Map());
+    const result = await login(env, ['localhost'], new Map());
 
     // The same manifest read `nmap -sV` makes of the box the shell stands on — answered
     // here, as the own box always is, with no round trip.
@@ -2043,7 +2097,7 @@ describe('ftp to the box the shell stands on, at home', () => {
     const entered = vi.fn<(session: Session) => void>();
 
     const result = sync(
-      await ftp.execute(anonymousOwnBoxEnv(entered), ['localhost', 'anonymous'], new Map()),
+      await login(anonymousOwnBoxEnv(entered), ['localhost', 'anonymous'], new Map()),
     );
 
     expect(result.exitCode).toBe(0);
@@ -2056,7 +2110,7 @@ describe('ftp to the box the shell stands on, at home', () => {
     const entered = vi.fn<(session: Session) => void>();
 
     const result = sync(
-      await ftp.execute(
+      await login(
         ownBoxEnv(
           {},
           { prompt: async () => 'anything', ftp: mockFtpApi({ enter: entered }) },
@@ -2076,13 +2130,16 @@ describe('ftp to the box the shell stands on, at home', () => {
     const pushed = vi.fn<(session: Session) => void>();
 
     const result = sync(
-      await ftp.execute(ownFtpEnv({}, { onEnter: entered, onPush: pushed }), ['localhost'], new Map()),
+      await login(ownFtpEnv({}, { onEnter: entered, onPush: pushed }), ['localhost'], new Map()),
     );
 
     expect(result.exitCode).toBe(0);
+    // The box's own vsftpd is read off its own tree, so it greets before it asks.
     expect(result.lines.map((line) => line.content)).toEqual([
       'Connected to localhost.',
       '220 (vsFTPd)',
+      'Name (localhost:alice): ',
+      'Password: ',
       '230 Login successful.',
     ]);
     expect(entered).toHaveBeenCalledWith({
@@ -2105,7 +2162,7 @@ describe('ftp to the box the shell stands on, at home', () => {
     const prompt = vi.fn<(opts: { message: string; masked: boolean }) => Promise<string>>(
       async ({ masked }) => (masked ? OWN_BOX.guestPassword : 'guest'),
     );
-    await ftp.execute(ownFtpEnv({}, { prompt }), ['localhost'], new Map());
+    await login(ownFtpEnv({}, { prompt }), ['localhost'], new Map());
     expect(prompt.mock.calls.map(([options]) => options)).toEqual([
       { message: 'Name (localhost:alice): ', masked: false },
       { message: 'Password: ', masked: true },
@@ -2114,7 +2171,7 @@ describe('ftp to the box the shell stands on, at home', () => {
 
   it('takes the account from the command line, asking only for the password', async () => {
     const entered = vi.fn<(session: Session) => void>();
-    await ftp.execute(
+    await login(
       ownFtpEnv({}, { onEnter: entered, prompt: async () => OWN_BOX.rootPassword }),
       ['localhost', 'root'],
       new Map(),
@@ -2126,7 +2183,7 @@ describe('ftp to the box the shell stands on, at home', () => {
 
   it('records the visit in its own vsftpd log, from loopback', async () => {
     const onLog = vi.fn<(event: AuthLogEvent) => void>();
-    await ftp.execute(ownFtpEnv({ onLog }), ['localhost'], new Map());
+    await login(ownFtpEnv({ onLog }), ['localhost'], new Map());
     expect(onLog).toHaveBeenCalledWith({
       kind: 'doorLogin',
       door: 'ftp',
@@ -2141,7 +2198,7 @@ describe('ftp to the box the shell stands on, at home', () => {
   it('answers to its own leased address, recording the visit from it', async () => {
     const onLog = vi.fn<(event: AuthLogEvent) => void>();
     const entered = vi.fn<(session: Session) => void>();
-    await ftp.execute(ownFtpEnv({ onLog }, { onEnter: entered }), [OWN_BOX.leasedIp], new Map());
+    await login(ownFtpEnv({ onLog }, { onEnter: entered }), [OWN_BOX.leasedIp], new Map());
     expect(entered).toHaveBeenCalledWith(
       expect.objectContaining({ machineId: OWN_BOX.machineId, fromIp: OWN_BOX.leasedIp }),
     );
@@ -2153,7 +2210,7 @@ describe('ftp to the box the shell stands on, at home', () => {
     const entered = vi.fn<(session: Session) => void>();
 
     const result = sync(
-      await ftp.execute(
+      await login(
         ownFtpEnv(
           { onLog },
           { onEnter: entered, prompt: async ({ masked }) => (masked ? 'wrong' : 'guest') },
@@ -2167,6 +2224,8 @@ describe('ftp to the box the shell stands on, at home', () => {
     expect(result.lines.map((line) => line.content)).toEqual([
       'Connected to localhost.',
       '220 (vsFTPd)',
+      'Name (localhost:alice): ',
+      'Password: ',
       '530 Login incorrect.',
     ]);
     expect(entered).not.toHaveBeenCalled();
@@ -2177,7 +2236,7 @@ describe('ftp to the box the shell stands on, at home', () => {
 
   it('refuses an account with no password, whatever is typed', async () => {
     const entered = vi.fn<(session: Session) => void>();
-    const result = await ftp.execute(
+    const result = await login(
       ownFtpEnv({}, { onEnter: entered, prompt: async () => '' }),
       ['localhost', 'alice'],
       new Map(),
@@ -2189,7 +2248,7 @@ describe('ftp to the box the shell stands on, at home', () => {
   it('is refused before any prompt when the own vsftpd is not running', async () => {
     const prompt = vi.fn(async () => OWN_BOX.guestPassword);
     const result = sync(
-      await ftp.execute(ownFtpEnv({ vsftpdPort: null }, { prompt }), ['localhost'], new Map()),
+      await login(ownFtpEnv({ vsftpdPort: null }, { prompt }), ['localhost'], new Map()),
     );
     expect(result.exitCode).toBe(1);
     expect(linesOf(result)).toBe('ftp: connect: Connection refused');
@@ -2197,26 +2256,18 @@ describe('ftp to the box the shell stands on, at home', () => {
   });
 
   it('reaches the own vsftpd only on the port it listens on', async () => {
-    const refused = await ftp.execute(
-      ownFtpEnv(),
-      ['localhost'],
-      new Map([['-p', '2121']]),
-    );
+    const refused = await login(ownFtpEnv(), ['localhost'], new Map([['-p', '2121']]));
     expect(linesOf(refused)).toBe('ftp: connect: Connection refused');
 
     const reached = sync(
-      await ftp.execute(
-        ownFtpEnv({ vsftpdPort: 2121 }),
-        ['localhost'],
-        new Map([['-p', '2121']]),
-      ),
+      await login(ownFtpEnv({ vsftpdPort: 2121 }), ['localhost'], new Map([['-p', '2121']])),
     );
     expect(reached.exitCode).toBe(0);
   });
 
   it('is refused on a port the own box answers with another daemon', async () => {
     const prompt = vi.fn(async () => OWN_BOX.guestPassword);
-    const result = await ftp.execute(
+    const result = await login(
       ownFtpEnv({ sshdPort: 22 }, { prompt }),
       ['localhost'],
       new Map([['-p', '22']]),
@@ -2226,12 +2277,12 @@ describe('ftp to the box the shell stands on, at home', () => {
   });
 
   it('reaches localhost with the WiFi down — loopback needs no network', async () => {
-    const result = sync(await ftp.execute(ownFtpEnv({ online: false }), ['localhost'], new Map()));
+    const result = sync(await login(ownFtpEnv({ online: false }), ['localhost'], new Map()));
     expect(result.exitCode).toBe(0);
   });
 
   it('cannot reach its leased address with the WiFi down — offline it holds none', async () => {
-    const result = await ftp.execute(ownFtpEnv({ online: false }), [OWN_BOX.leasedIp], new Map());
+    const result = await login(ownFtpEnv({ online: false }), [OWN_BOX.leasedIp], new Map());
     expect(linesOf(result)).toBe('ftp: connect: Network is unreachable');
   });
 
@@ -2239,7 +2290,7 @@ describe('ftp to the box the shell stands on, at home', () => {
     const onLog = vi.fn<(event: AuthLogEvent) => void>();
     const entered = vi.fn<(session: Session) => void>();
     const result = sync(
-      await ftp.execute(
+      await login(
         ownFtpEnv(
           { onLog },
           { onEnter: entered, prompt: async () => Promise.reject(new Error('aborted')) },
@@ -2292,7 +2343,7 @@ describe('the ftp banner names the version nmap -sV reports', () => {
     });
 
     const scanned = await scannedFtpVersion(env, ftpHost.ip);
-    const result = await ftp.execute(env, [ftpHost.ip], new Map());
+    const result = await login(env, [ftpHost.ip], new Map());
 
     expect(scanned).toBe('3.0.7');
     expect(bannerOf(result)).toBe('220 (vsFTPd 3.0.7)');
@@ -2312,7 +2363,7 @@ describe('the ftp banner names the version nmap -sV reports', () => {
     const { ftpHost } = pickHosts();
     const env = mockCommandEnv({ ...ftpEnv(), scan: mockScanApi({ resolveSameLan }) });
 
-    const result = await ftp.execute(env, [ftpHost.ip], new Map());
+    const result = await login(env, [ftpHost.ip], new Map());
 
     expect(bannerOf(result)).toBe('220 (vsFTPd)');
     expect(linesOf(result)).toContain('230 Login successful.');
@@ -2334,7 +2385,7 @@ describe('the ftp banner names the version nmap -sV reports', () => {
       }),
     });
 
-    const result = await ftp.execute(env, [ftpHost.ip], new Map());
+    const result = await login(env, [ftpHost.ip], new Map());
 
     expect(bannerOf(result)).toBe('220 (vsFTPd)');
   });
@@ -2363,7 +2414,7 @@ describe('the ftp banner names the version nmap -sV reports', () => {
     });
 
     const scanned = await scannedFtpVersion(env, '87.0.113.7', 2121);
-    const result = await ftp.execute(env, ['87.0.113.7'], new Map([['-p', '2121']]));
+    const result = await login(env, ['87.0.113.7'], new Map([['-p', '2121']]));
 
     expect(scanned).toBe('3.0.7');
     // The door knocked on is the forward's, so its version — not the other ftp row's.
@@ -2397,7 +2448,7 @@ describe('the ftp banner names the version nmap -sV reports', () => {
     });
 
     const scanned = await scannedFtpVersion(env, occupantIp);
-    const result = await ftp.execute(env, [occupantIp], new Map());
+    const result = await login(env, [occupantIp], new Map());
 
     expect(scanned).toBe('3.0.7');
     expect(bannerOf(result)).toBe('220 (vsFTPd 3.0.7)');
