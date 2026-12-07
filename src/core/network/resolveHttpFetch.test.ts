@@ -298,10 +298,11 @@ const makeDeps = (over: FetchOverrides = {}) => {
     over.findBoardHandle ?? (async () => ({ data: null, error: null })),
   );
   // Default: a board fills from whatever it is offered, and every accept and drop is
-  // taken. Only a board's own doors ever ask.
+  // taken. Only a board's own doors ever ask. A trusted contractor's board, so no draw is
+  // too hard for it.
   const contractStore: BoardStore = {
     postOffers: vi.fn<BoardStore['postOffers']>(async ({ candidates }) => ({
-      data: { offers: candidates, current: null, waiting: 0 },
+      data: { offers: candidates, current: null, waiting: 0, completed: 8, dropped: 0 },
       error: null,
     })),
     accept: vi.fn<BoardStore['accept']>(async () => ({ data: 'accepted', error: null })),
@@ -2134,7 +2135,7 @@ describe('a contractor board takes an accept and a drop', () => {
   /** Neo's board as the store holds it: one offer, and the job numbered 70000 in hand. */
   const holding = {
     postOffers: async () => ({
-      data: { offers: [{ number: 100003, ref: 'abc' }], current: 70000, waiting: 0 },
+      data: { offers: [{ number: 100003, ref: 'abc' }], current: 70000, waiting: 0, completed: 0, dropped: 0 },
       error: null,
     }),
   };
@@ -2170,7 +2171,7 @@ describe('a contractor board takes an accept and a drop', () => {
     const INFILTRATE = 100034;
     const holdingInfiltrate = {
       postOffers: async () => ({
-        data: { offers: [{ number: INFILTRATE, ref: 'abc' }], current: null, waiting: 0 },
+        data: { offers: [{ number: INFILTRATE, ref: 'abc' }], current: null, waiting: 0, completed: 0, dropped: 0 },
         error: null,
       }),
     };

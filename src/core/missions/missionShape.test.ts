@@ -3,6 +3,7 @@ import {
   MISSION_ROUTE_DAY,
   chainFinal,
   incidentFinal,
+  missionGrade,
   missionKind,
   missionShape,
   missionTopology,
@@ -37,7 +38,7 @@ import { LEAKABLE_HASHES, SHUT_HASHES, fixedBoxRootHash } from './leakablePool.j
 import { portforwardJob, type PortforwardService } from './portforwardJob.js';
 import { closeDoorJob } from './closeDoorJob.js';
 import { lanSubnetPrefix } from '../network/lanAddress.js';
-import { missionEssid } from './missionNetwork.js';
+import { isMissionNumber, missionEssid } from './missionNetwork.js';
 import { buildApGatewayBaseFs } from '../generation/routerFs.js';
 import { machineServing } from '../network/machineServing.js';
 
@@ -1924,5 +1925,33 @@ describe('the leakable slice of the uncrackable pool', () => {
       const root = accountIn(buildFixedSiteFs(site), 'root');
       expect(root?.hash, site.key).toBe(fixedBoxRootHash(site));
     }
+  });
+});
+
+describe("a contract's grade", () => {
+  /** The first contract from 70,000 up of `kind`, on one hop or on two. */
+  const contractOf = (kind: MissionKind, twoHop: boolean): number => {
+    for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
+      if (!isMissionNumber(candidate) || missionKind(candidate) !== kind) continue;
+      if ((missionTopology(candidate).frontBoxOctet !== null) === twoHop) return candidate;
+    }
+    throw new Error(`no ${twoHop ? 'two-hop' : 'single-hop'} ${kind} contract`);
+  };
+
+  it('is 1 for a job on a single box, whatever its kind', () => {
+    expect(missionGrade(contractOf('key', false))).toBe(1);
+    expect(missionGrade(contractOf('cleanup', false))).toBe(1);
+    expect(missionGrade(contractOf('portforward', false))).toBe(1);
+  });
+
+  it('is 2 for a job two hops deep', () => {
+    expect(missionGrade(contractOf('key', true))).toBe(2);
+    expect(missionGrade(contractOf('tamper', true))).toBe(2);
+    expect(missionGrade(contractOf('patch', true))).toBe(2);
+  });
+
+  it('is 3 for a chain or an incident-response job, the two that ask work on both boxes', () => {
+    expect(missionGrade(contractOf('chain', true))).toBe(3);
+    expect(missionGrade(contractOf('incident', true))).toBe(3);
   });
 });

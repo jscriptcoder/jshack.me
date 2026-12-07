@@ -26,6 +26,7 @@ import {
 import {
   chainFinal,
   incidentFinal,
+  missionGrade,
   missionKind,
   missionShape,
   missionTopology,
@@ -454,6 +455,9 @@ const boardStore = ({
   acceptWord = 'accepted',
   dropWord = 'dropped',
   landing = Number.POSITIVE_INFINITY,
+  // A trusted contractor's board, so the draws a test names are posted whatever their grade.
+  completed = 8,
+  dropped = 0,
 }: {
   readonly offers?: readonly Slot[];
   readonly current?: number | null;
@@ -463,6 +467,9 @@ const boardStore = ({
   readonly dropWord?: unknown;
   /** How many candidates land before the rest collide. */
   readonly landing?: number;
+  /** The handle's contracts completed and dropped, as the store counts them. */
+  readonly completed?: number;
+  readonly dropped?: number;
 } = {}) => {
   let held: { offers: readonly Slot[]; current: number | null } = { offers, current };
   let landed = 0;
@@ -481,7 +488,7 @@ const boardStore = ({
         landed += 1;
         held = { ...held, offers: [...held.offers, candidate] };
       }
-      return reply({ offers: held.offers, current: held.current, waiting });
+      return reply({ offers: held.offers, current: held.current, waiting, completed, dropped });
     },
     accept: async ({ handle, number, briefing }) => {
       expect(handle).toBe(HANDLE);
@@ -827,6 +834,92 @@ describe('reading a board', () => {
     ],
   ])('answers nothing when %s', async (_why, store) => {
     expect(await board(store)).toBeNull();
+  });
+});
+
+describe("a contractor's standing on the board", () => {
+  /** The first contract from 70,000 up of `grade`, against a target none of `taken` names. */
+  const ofGrade = (grade: 1 | 2 | 3, taken: readonly number[] = []): number => {
+    const stems = new Set(taken.map((missionNumber) => missionTopology(missionNumber).stem));
+    for (let candidate = 70_000; candidate < 2_000_000; candidate++) {
+      if (!isMissionNumber(candidate) || missionGrade(candidate) !== grade) continue;
+      if (!stems.has(missionTopology(candidate).stem)) return candidate;
+    }
+    throw new Error(`no grade ${grade} contract`);
+  };
+  const SINGLE_A = ofGrade(1);
+  const SINGLE_B = ofGrade(1, [SINGLE_A]);
+  const SINGLE_C = ofGrade(1, [SINGLE_A, SINGLE_B]);
+  const TWO_HOP = ofGrade(2, [SINGLE_A, SINGLE_B, SINGLE_C]);
+  const CHAIN_OR_INCIDENT = ofGrade(3, [SINGLE_A, SINGLE_B, SINGLE_C, TWO_HOP]);
+
+  it('shows the rank and the jobs completed, the drops counted against the rank alone', async () => {
+    const { store } = boardStore({ completed: 4, dropped: 1 });
+
+    const text = textOf(await board(store));
+
+    expect(text).toContain('Standing: known · 4 contracts completed');
+  });
+
+  it('says one contract completed in the singular', async () => {
+    const { store } = boardStore({ completed: 1, dropped: 0 });
+
+    expect(textOf(await board(store))).toContain('Standing: unknown · 1 contract completed');
+  });
+
+  it('shows the standing above the current contract', async () => {
+    const { store } = boardStore({ current: FOURTH });
+
+    const text = textOf(await board(store));
+
+    expect(text.indexOf('Standing: trusted')).toBeGreaterThan(-1);
+    expect(text.indexOf('Standing: trusted')).toBeLessThan(text.indexOf('Current contract'));
+  });
+
+  it('shows the standing on the board a drop answers with', async () => {
+    const { store } = boardStore({ current: FOURTH, completed: 3, dropped: 0 });
+
+    expect(textOf(await drop(store))).toContain('Standing: known · 3 contracts completed');
+  });
+
+  it('offers an unknown contractor single-box jobs only, and still fills the board', async () => {
+    const { store, posts } = boardStore({ completed: 2, dropped: 0 });
+
+    await board(
+      store,
+      drawsFrom([TWO_HOP, SINGLE_A, CHAIN_OR_INCIDENT, SINGLE_B, TWO_HOP, SINGLE_C]),
+    );
+
+    expect(postedNumbers(posts)).toEqual([SINGLE_A, SINGLE_B, SINGLE_C]);
+  });
+
+  it('offers a known contractor two-hop jobs, but no chain or incident-response job', async () => {
+    const { store, posts } = boardStore({ completed: 3, dropped: 0 });
+
+    await board(store, drawsFrom([CHAIN_OR_INCIDENT, TWO_HOP, SINGLE_A, SINGLE_B]));
+
+    expect(postedNumbers(posts)).toEqual([TWO_HOP, SINGLE_A, SINGLE_B]);
+  });
+
+  it('offers a trusted contractor every grade', async () => {
+    const { store, posts } = boardStore({ completed: 8, dropped: 0 });
+
+    await board(store, drawsFrom([CHAIN_OR_INCIDENT, TWO_HOP, SINGLE_A]));
+
+    expect(postedNumbers(posts)).toEqual([CHAIN_OR_INCIDENT, TWO_HOP, SINGLE_A]);
+  });
+
+  it('keeps an offer posted before a drop lowered the rank', async () => {
+    const { store } = boardStore({
+      offers: [{ number: TWO_HOP, ref: 'aaa' }],
+      completed: 3,
+      dropped: 1,
+    });
+
+    const text = textOf(await board(store, drawsFrom([SINGLE_A, SINGLE_B])));
+
+    expect(text).toContain('Ref: aaa');
+    expect(text).toContain('Standing: unknown');
   });
 });
 

@@ -24,6 +24,7 @@ import { escapeHtml } from '../findit/page.js';
 import { writeAmount } from '../wallet/amount.js';
 import { hiremePage } from './pages.js';
 import type { MissionTerms } from '../missions/missionTerms.js';
+import type { Rank } from './standing.js';
 
 export type BoardOffer = {
   readonly ref: string;
@@ -41,6 +42,8 @@ export type ContractBoard = {
   readonly handle: string;
   /** The board's own address, for the curl lines. */
   readonly address: string;
+  /** The handle's rank, and how many contracts it has completed. */
+  readonly standing: { readonly rank: Rank['name']; readonly completed: number };
   readonly current: MissionTerms | null;
   readonly offers: readonly BoardOffer[];
   readonly notice?: BoardNotice;
@@ -56,6 +59,9 @@ const hasItsButton = (board: ContractBoard, notice: BoardNotice): boolean =>
   notice.under === 'contract'
     ? board.current !== null
     : board.offers.some((offer) => isUnderOffer(notice, offer.ref));
+
+const standingLine = ({ standing }: ContractBoard): string =>
+  `<p>Standing: ${standing.rank} · ${standing.completed} ${standing.completed === 1 ? 'contract' : 'contracts'} completed</p>`;
 
 const contractLine = (current: MissionTerms): string =>
   `<p>${escapeHtml(`${current.client.company} — ${current.kind} — ${current.targetCompany} — ${writeAmount(current.pay)}`)}</p>`;
@@ -90,6 +96,7 @@ export const contractBoardPage = (board: ContractBoard): string => {
   return hiremePage('hireme.io - contractor board', [
     `<h1>Welcome back, ${escapeHtml(board.handle)}.</h1>`,
     ...(atTop ? [alert(notice.message)] : []),
+    standingLine(board),
     ...(current === null ? [] : currentContract(board, current)),
     '<h2>Offers</h2>',
     ...board.offers.flatMap((offer) => offerBlock(board, offer)),
