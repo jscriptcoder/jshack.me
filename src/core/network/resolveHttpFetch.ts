@@ -55,6 +55,7 @@ import {
 } from '../generation/fixedSites.js';
 import { answerSignup, type SignUp } from '../emailit/signup.js';
 import { answerApply, type Apply } from '../hireme/apply.js';
+import { answerContractors, type ReadContractors } from '../hireme/contractors.js';
 import { loggedRequestPath, type FindBoardHandle } from '../hireme/boards.js';
 import {
   answerAccept,
@@ -195,6 +196,9 @@ export type ResolveHttpFetchDeps = WebTargetDeps & {
   /** A board's offers and current contract, topped up on every read. Only a board's own
    *  doors (`/`, `/accept`, `/drop`) reach it. */
   readonly contractStore: BoardStore;
+  /** hireme.io's roll of contractors, best first. Only a fetch of hireme's `/contractors`
+   *  reaches it. */
+  readonly readContractors: ReadContractors;
   /** The deployment's mission secret, which an infiltrate job's briefing draws the client's
    *  file from; undefined on a deployment that has none. */
   readonly missionSecret: string | undefined;
@@ -501,6 +505,9 @@ const SIGNUP_PATH = '/signup';
 
 /** Where hireme.io takes an application. */
 const APPLY_PATH = '/apply';
+
+/** Where hireme.io shows its roll of contractors. */
+const CONTRACTORS_PATH = '/contractors';
 
 /** Where the boards' server answers a contractor board. */
 const BOARD_PATH = '/';
@@ -864,6 +871,21 @@ export const handleResolveHttpFetch = async (
       size: METHOD_NOT_ALLOWED_PAGE.length,
     });
     return { status: 405, body: { error: 'method_not_allowed', server: target.server } };
+  }
+
+  // hireme.io's roll of contractors is answered from the missions table, never from a file: a
+  // root on hireme can deface the front page or plant a file at the roll's path, but cannot
+  // put a name on it. Reached only after the target resolved, so a dark hireme answers none.
+  if (target.essid === HIREME_NETWORK && pathOf(payload.path) === CONTRACTORS_PATH) {
+    const roll = await answerContractors(deps.readContractors);
+    // No page was served, so nothing is recorded, as for chainit's failed read.
+    if (roll === null) return { status: 500, body: { error: 'contractors_failed' } };
+    await logFetch(deps, target, publicKey, standing.standingEssid, {
+      path: loggedPath,
+      status: 200,
+      size: roll.length,
+    });
+    return { status: 200, body: { ok: true, content: roll, server: target.server } };
   }
 
   // rideit sells tickets from a function, never from a file: a root on rideit can deface

@@ -49,6 +49,12 @@ describe("hireme.io's front page", () => {
     );
   });
 
+  it('links to its roll of top contractors', () => {
+    const link = document().querySelector('a[href="/contractors"]');
+
+    expect(link?.textContent).toBe('Our top contractors');
+  });
+
   it('says nothing is wrong on a page nobody has submitted yet', () => {
     expect(document().querySelector('[role="alert"]')).toBeNull();
   });

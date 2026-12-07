@@ -50,6 +50,7 @@ import type { Apply } from '../hireme/apply.js';
 import type { FindBoardHandle } from '../hireme/boards.js';
 import { HIREME_FRONT_PAGE } from '../hireme/pages.js';
 import type { BoardStore } from '../hireme/contracts.js';
+import type { ReadContractors } from '../hireme/contractors.js';
 import type { PostThread } from '../talkit/answerPost.js';
 import type { PostComment } from '../talkit/answerComment.js';
 import { FINDIT_FRONT_PAGE } from '../findit/page.js';
@@ -242,6 +243,7 @@ type FetchOverrides = {
   apply?: Apply;
   findBoardHandle?: FindBoardHandle;
   contractStore?: Partial<BoardStore>;
+  readContractors?: ReadContractors;
   /** The deployment's mission secret; a test secret unless the case says there is none. */
   missionSecret?: string | null;
   findBalance?: WalletBalanceDeps['findBalance'];
@@ -309,6 +311,10 @@ const makeDeps = (over: FetchOverrides = {}) => {
     drop: vi.fn<BoardStore['drop']>(async () => ({ data: 'dropped', error: null })),
     ...over.contractStore,
   };
+  // Default: nobody is on the roll. Only hireme's `/contractors` ever asks.
+  const readContractors = vi.fn<ReadContractors>(
+    over.readContractors ?? (async () => ({ data: [], error: null })),
+  );
   let offersDrawn = 0;
   // Default: the ledger has never seen the address. Only chainit's `/address` ever asks.
   const findBalance = vi.fn<WalletBalanceDeps['findBalance']>(
@@ -381,6 +387,7 @@ const makeDeps = (over: FetchOverrides = {}) => {
     drawBoardAddress: () => '194.12.40.7',
     findBoardHandle,
     contractStore,
+    readContractors,
     missionSecret: over.missionSecret === null ? undefined : (over.missionSecret ?? 'test-secret'),
     rawSecrets: DEPLOYMENT_SECRETS,
     drawContractNumber: () => 100000,
@@ -409,6 +416,7 @@ const makeDeps = (over: FetchOverrides = {}) => {
     apply,
     findBoardHandle,
     contractStore,
+    readContractors,
     findBalance,
     findTransfers,
     findLatestTransfers,
@@ -1645,6 +1653,131 @@ describe('hireme.io takes an application', () => {
     expect(await handleResolveHttpFetch(request({ body: FORM }), deps)).toEqual({
       status: 500,
       body: { error: 'apply_failed' },
+    });
+    expect(accessLogOf(appendLog)).toBeUndefined();
+  });
+});
+
+/**
+ * hireme.io's roll of contractors is answered from the missions table, never from a file: a
+ * root on hireme can deface the front page or plant a file at `/contractors`, but cannot put a
+ * name on the roll. A dark hireme answers no roll at all.
+ */
+describe("hireme.io answers its roll of contractors", () => {
+  const HIREME_IP = siteAddress(HIREME_DOMAIN) ?? '';
+  const HIREME_ID = computeApGatewayId(HIREME_NETWORK);
+  const onHireme = {
+    lookup: async () => ({
+      data: { router_machine_id: HIREME_ID, essid: HIREME_NETWORK },
+      error: null,
+    }),
+    listOccupantsByEssid: async () => ({ data: [], error: null }),
+    listLeasesByEssid: async () => ({ data: [], error: null }),
+  };
+  const ROLL = [{ handle: 'trinity', completed: 12, dropped: 1 }];
+  const request = (fields: Record<string, unknown> = {}) =>
+    signRequest(BOB, 'resolveHttpFetch', {
+      target: HIREME_IP,
+      port: HTTP_DEFAULT_PORT,
+      path: '/contractors',
+      ...fields,
+    });
+  const contentOf = (response: { body: Record<string, unknown> }): string =>
+    typeof response.body.content === 'string' ? response.body.content : '';
+  const accessLogOf = (appendLog: ReturnType<typeof makeDeps>['appendLog']) =>
+    appendLog.mock.calls.map(([row]) => row).find((row) => row.path === ACCESS_LOG_PATH);
+
+  it('answers the roll as the store keeps it', async () => {
+    const { deps } = makeDeps({
+      ...onHireme,
+      readContractors: async () => ({ data: ROLL, error: null }),
+    });
+
+    const response = await handleResolveHttpFetch(request(), deps);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ ok: true, server: 'nginx' });
+    expect(contentOf(response)).toContain(
+      '1. trinity@emailit.io · trusted · 12 contracts completed',
+    );
+  });
+
+  it('answers the roll however its query string reads', async () => {
+    const { deps, readContractors } = makeDeps(onHireme);
+
+    const response = await handleResolveHttpFetch(request({ path: '/contractors?page=2' }), deps);
+
+    expect(contentOf(response)).toContain('No contractors yet.');
+    expect(readContractors).toHaveBeenCalledTimes(1);
+  });
+
+  it('records each fetch of the roll in its log as a GET', async () => {
+    const { deps, appendLog } = makeDeps(onHireme);
+
+    const response = await handleResolveHttpFetch(request(), deps);
+
+    expect(accessLogOf(appendLog)?.machine_id).toBe(HIREME_ID);
+    expect(accessLogOf(appendLog)?.text).toBe(
+      `${BOB_PUBLIC_IP} - - [30/Jul/2026:13:55:36 +0000] "GET /contractors HTTP/1.1" 200 ${contentOf(response).length}\n`,
+    );
+  });
+
+  it('never reads a file a root planted at /contractors', async () => {
+    const { deps } = makeDeps({
+      ...onHireme,
+      patches: patchesByMachine({ [HIREME_ID]: [publishedPage('<h1>OWNED</h1>', 'contractors')] }),
+    });
+
+    expect(contentOf(await handleResolveHttpFetch(request(), deps))).toContain(
+      'No contractors yet.',
+    );
+  });
+
+  it('takes no form at /contractors, as no other page does', async () => {
+    const { deps, readContractors } = makeDeps(onHireme);
+
+    const response = await handleResolveHttpFetch(request({ body: 'handle=neo' }), deps);
+
+    expect(response.status).toBe(405);
+    expect(readContractors).not.toHaveBeenCalled();
+  });
+
+  it('keeps no roll on any other site', async () => {
+    const { deps, readContractors } = makeDeps({ patches: aliceServing() });
+
+    const response = await handleResolveHttpFetch(envelope({ path: '/contractors' }), deps);
+
+    expect(response.status).toBe(404);
+    expect(readContractors).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['bricked', '/boot/vmlinuz'],
+    ['whose web server was stopped', `/var/run/${SERVICE_CATALOG.http.pidfile}`],
+  ])('answers no roll when the box is %s', async (_case, removed) => {
+    const { deps, readContractors } = makeDeps({
+      ...onHireme,
+      patches: patchesByMachine({
+        [HIREME_ID]: [{ ...publishedPage(''), path: removed, content: null, node_type: null }],
+      }),
+    });
+
+    expect(await handleResolveHttpFetch(request(), deps)).toEqual({
+      status: 404,
+      body: { error: 'host_unreachable' },
+    });
+    expect(readContractors).not.toHaveBeenCalled();
+  });
+
+  it('reports a store it could not reach as a server error, and records nothing', async () => {
+    const { deps, appendLog } = makeDeps({
+      ...onHireme,
+      readContractors: async () => ({ data: null, error: { message: 'connection refused' } }),
+    });
+
+    expect(await handleResolveHttpFetch(request(), deps)).toEqual({
+      status: 500,
+      body: { error: 'contractors_failed' },
     });
     expect(accessLogOf(appendLog)).toBeUndefined();
   });

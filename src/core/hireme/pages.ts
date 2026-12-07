@@ -65,6 +65,7 @@ export const hiremeFrontPage = ({
       '<pre>',
       '$ curl -d "email=neo@emailit.io" http://hireme.io/apply',
       '</pre>',
+      '<p><a href="/contractors">Our top contractors</a></p>',
     ],
     'Freelance jobs for independent IT and security people: contract work that pays in JSC. Apply with your emailit.io address.',
   );

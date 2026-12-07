@@ -693,6 +693,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return { data: data as unknown, error };
         },
       },
+      // Only a fetch of hireme's `/contractors` reaches this: the roll, ranked and cut in
+      // the function, answering as it came off the wire for the core to read.
+      readContractors: async () => {
+        const { data, error } = await supabase.rpc('hireme_contractors');
+        logFailure('http-fetch hireme contractors', error);
+        return { data: data as unknown, error };
+      },
       // A contract's number: its 195 address's low 24 bits, the last octet a host octet.
       // Drawn from the OS's randomness, since nobody may guess the next one; the store
       // skips one already drawn.
