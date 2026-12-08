@@ -27,7 +27,7 @@ const pageOf = async (rows: unknown) => {
 };
 
 const linesOf = async (rows: unknown) =>
-  [...(await pageOf(rows)).querySelectorAll('ul > li')].map((line) => line.textContent);
+  [...(await pageOf(rows)).querySelectorAll('body > p')].map((line) => line.textContent);
 
 describe("hireme.io's roll of contractors", () => {
   it('is titled and headed as the roll', async () => {
@@ -67,14 +67,11 @@ describe("hireme.io's roll of contractors", () => {
     const page = await pageOf([row({ handle: '<b>dozer</b>' })]);
 
     expect(page.querySelector('b')).toBeNull();
-    expect(page.querySelector('li')?.textContent).toContain('<b>dozer</b>@emailit.io');
+    expect(page.querySelector('p')?.textContent).toContain('<b>dozer</b>@emailit.io');
   });
 
   it('says nobody is listed when the roll is empty', async () => {
-    const page = await pageOf([]);
-
-    expect(page.querySelector('li')).toBeNull();
-    expect(page.body.textContent).toContain('No contractors yet.');
+    expect(await linesOf([])).toEqual(['No contractors yet.']);
   });
 
   it('does not say the roll is empty when somebody is on it', async () => {

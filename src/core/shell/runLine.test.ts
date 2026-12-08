@@ -554,6 +554,11 @@ describe('runCommandLine', () => {
                     owner: 'root',
                     perms: { write: ['root'] },
                   }),
+                  // root's, but the user tier may write it: a log left open to everyone
+                  'shared.log': buildFile('root line', {
+                    owner: 'root',
+                    perms: { read: ['root', 'user'], write: ['root', 'user'], execute: ['root'] },
+                  }),
                   docs: buildDirectory({}, { owner: 'alice' }),
                 },
                 { owner: 'alice' },
@@ -584,8 +589,26 @@ describe('runCommandLine', () => {
       await runCommandLine(env, 'echo replaced > notes.txt', pipeCommands);
 
       // notes.txt already exists → overwrite must omit isNew (preserve the row's flag).
-      expect(write).toHaveBeenCalledWith(asAbsPath('/home/alice/notes.txt'), 'replaced', {
+      expect(write).toHaveBeenCalledWith(
+        asAbsPath('/home/alice/notes.txt'),
+        'replaced',
+        expect.objectContaining({ isNew: false }),
+      );
+    });
+
+    it('leaves an existing file its owner and its permissions', async () => {
+      // Emptying a file is not taking it, as in bash, which truncates the file in place.
+      // A write that let the session's own name and tier defaults stand would change the
+      // file's mode under the player and hand a root-owned file — and with it the right
+      // to chmod it — to whoever overwrote it.
+      const { env, write } = redirectEnv();
+
+      await runCommandLine(env, 'echo emptied > shared.log', pipeCommands);
+
+      expect(write).toHaveBeenCalledWith(asAbsPath('/home/alice/shared.log'), 'emptied', {
         isNew: false,
+        owner: 'root',
+        permissions: { read: ['root', 'user'], write: ['root', 'user'], execute: ['root'] },
       });
     });
 
@@ -990,9 +1013,11 @@ describe('runCommandLine', () => {
 
       await runCommandLine(env, 'echo b > notes.txt', pipeCommands);
 
-      expect(write).toHaveBeenCalledWith(asAbsPath('/home/alice/notes.txt'), 'b', {
-        isNew: false,
-      });
+      expect(write).toHaveBeenCalledWith(
+        asAbsPath('/home/alice/notes.txt'),
+        'b',
+        expect.not.objectContaining({ baseContent: expect.anything() }),
+      );
     });
   });
 });

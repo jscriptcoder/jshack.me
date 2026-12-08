@@ -30,7 +30,7 @@ type Contractor = z.infer<typeof rollSchema>[number];
 const lineOf = (contractor: Contractor, index: number): string => {
   const { handle, completed } = contractor;
   const jobs = `${completed} ${completed === 1 ? 'contract' : 'contracts'} completed`;
-  return `<li>${index + 1}. ${escapeHtml(handle)}@${EMAILIT_DOMAIN} · ${rankOf(contractor).name} · ${jobs}</li>`;
+  return `<p>${index + 1}. ${escapeHtml(handle)}@${EMAILIT_DOMAIN} · ${rankOf(contractor).name} · ${jobs}</p>`;
 };
 
 const contractorsPage = (roll: readonly Contractor[]): string =>
@@ -38,7 +38,7 @@ const contractorsPage = (roll: readonly Contractor[]): string =>
     '<h1>Top contractors</h1>',
     ...(roll.length === 0
       ? ['<p>No contractors yet.</p>']
-      : ['<ul>', ...roll.map(lineOf), '</ul>']),
+      : roll.map(lineOf)),
   ]);
 
 /** The roll's page, or null when the store failed or answered what is not a roll. */

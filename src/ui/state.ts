@@ -1537,8 +1537,14 @@ const rebindPatchClient = (): void => {
   };
   patchApi = wrapWithRefetch(createPatchApi(patchClientDeps));
   if (machineChanged) setPatches([]);
-  void acquireTree(active, machineChanged);
+  treeArriving = acquireTree(active, machineChanged).catch(() => undefined);
 };
+
+/** The tree of the box the player last moved onto, while it is still on its way.
+ *  The next line waits for it: run against the box before its journal is back, a
+ *  line on the player's own box would see the bare image, without anything they
+ *  installed or wrote there, and an editor would save that emptiness back. */
+let treeArriving: Promise<void> = Promise.resolve();
 
 /**
  * Pull whatever tree the now-active session reads from — the own box's journal, or
@@ -2307,6 +2313,7 @@ const executeLine = async (line: string): Promise<void> => {
   setRunningCommand(commandNameOf(line));
 
   try {
+    await treeArriving;
     // A backdoor is the one session that can be taken away while it is being held,
     // and the pidfile that decides it lives on the TARGET — where another player's
     // `kill` lands, on a machine this client is not watching. Re-pull it before the

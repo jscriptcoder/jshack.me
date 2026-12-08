@@ -6,6 +6,7 @@ import { EMAILIT_FRONT_PAGE } from '../core/emailit/pages.js';
 import { TALKIT_FRONT_PAGE } from '../core/talkit/pages.js';
 import { ticketPage } from '../core/rideit/pages.js';
 import { TOWNS } from '../core/generation/world.js';
+import { answerContractors } from '../core/hireme/contractors.js';
 
 /** The page a test renders from, when where it came from does not matter. Links
  *  resolve against it, so it has to be a real address. */
@@ -1081,5 +1082,25 @@ describe("rideit.io's ticket page, as a reader of it sees it", () => {
         },
       })),
     );
+  });
+});
+
+describe("hireme.io's roll of contractors, as a reader of it sees it", () => {
+  it('shows each contractor after its position, with no bullet in front of the number', async () => {
+    const page = await answerContractors(() =>
+      Promise.resolve({
+        data: [
+          { handle: 'trinity', completed: 12, dropped: 1 },
+          { handle: 'neo', completed: 5, dropped: 0 },
+        ],
+        error: null,
+      }),
+    );
+    if (page === null) throw new Error('the roll was not answered');
+
+    const lines = asLines(page);
+
+    expect(lines).toContain('1. trinity@emailit.io · trusted · 12 contracts completed');
+    expect(lines).toContain('2. neo@emailit.io · known · 5 contracts completed');
   });
 });

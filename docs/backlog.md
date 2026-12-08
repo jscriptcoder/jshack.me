@@ -79,27 +79,31 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   (v0.488.0–v0.494.0, PRs #811–#817; see `project-status.md`). Coins having nothing to buy stays
   with the wallet follow-ups below, for the buyit.io grill.
 
-- **Missions stealth-and-deadlines close-out findings (2026-12-08, v0.501.0) — open, not yet
-  decided.** The browser run over both terms turned up two small things, neither caused by them:
-  - **A `>` onto an existing file changes its mode.** On a contract box `auth.log` lists as
-    `-rwxr--r--` (an executable log, itself odd); after `echo > /var/log/auth.log` as root it
-    lists as `-rw-------`. Bash keeps a file's mode when it truncates it. The client's log test
-    reads contents only, so the emptied log still passes.
-  - **The terminal's clock reads local time; a deadline reads UTC.** The header showed 00:11 while
-    the board said `Due 01:10 UTC · 1h 59m left`, and a mail's `Date:` carries `+0100`. The time
-    left ties them, so nothing is wrong, but a player reading the clock alone sees one hour, not
-    two.
+- **Missions stealth-and-deadlines close-out findings (2026-12-08, v0.501.0) — RESOLVED v0.501.1.**
+  The browser run over both terms turned up two small things, neither caused by them:
+  - **A `>` onto an existing file changed its mode.** On a contract box `auth.log` listed as
+    `-rwxr--r--`; after `echo > /var/log/auth.log` as root it listed as `-rw-------`. Every `>`
+    sent the writer's default mode and put the writer's name on the file as owner, which also
+    handed a root-owned file the player could write, and the right to `chmod` it, to whoever
+    overwrote it. `>` and a script's `fs.writeFile` now keep an existing file's owner and mode, as
+    bash does and as `>>` and `fs.appendFile` already did (owner, 2026-12-08); a new file is still
+    the writer's. Why the generated `auth.log` is executable at all was not looked into.
+  - **The terminal's clock reads local time; a deadline reads UTC — left as it is (owner,
+    2026-12-08).** The header showed 00:11 while the board said `Due 01:10 UTC · 1h 59m left`.
+    A board naming UTC is what a real one would do, and the time left is the answer.
 
-- **Missions-recognition close-out findings (2026-12-07, v0.499.0) — open, not yet decided.** The
+- **Missions-recognition close-out findings (2026-12-07, v0.499.0) — RESOLVED v0.501.1.** The
   browser run over standing and the roll turned up two small things, neither caused by them:
-  - **The roll reads `* 1.` in lynx.** `/contractors` is a `<ul>` whose lines carry their own
-    positions, so lynx draws a bullet and the number. Plain `<p>` lines would keep the positions
-    for `curl` and drop the bullet; a `<ol>` would number in lynx but leave `curl` without them.
-  - **The first command after `exit` from a remote shell can run against the box just left.**
-    Seen once: after `exit` from a root shell on a contract's key box, the prompt already read
-    `wren@wrenbox`, but `mail reply 3` typed at once answered `bash: mail: command not found.
-    Install with: apt install mailutils`, as on the remote box, which has no `mail`. The same
-    command a moment later worked. Not reproduced or investigated yet.
+  - **The roll read `* 1.` in lynx.** `/contractors` was a `<ul>` whose lines carry their own
+    positions. Each line is now its own `<p>` (owner, 2026-12-08), so lynx draws no bullet and
+    `curl` still shows the positions; an `<ol>` would have left `curl` without them.
+  - **The first command after `exit` from a remote shell saw a bare box.** After `exit` from a
+    root shell on a contract's key box, `mail reply 3` typed at once answered `bash: mail: command
+    not found`. The line did not run on the box just left: going back, the terminal empties the
+    player's own journal and pulls it again, and a line on the own box re-read nothing, so until
+    the journal landed it ran against the bare image, without anything installed or written
+    there. `nano` opened in that window would have saved an empty file back. Every line now waits
+    for the tree of the box it moved onto (`treeArriving` in `ui/state.ts`).
 
 - **Playthrough-fixes close-out findings (2026-12-06, v0.494.0) — RESOLVED v0.495.0.** Three
   small things the browser run over the fixes turned up, none of them caused by the fixes:

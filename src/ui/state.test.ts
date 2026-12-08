@@ -962,6 +962,9 @@ describe('the tree of a machine across a machine change', () => {
       afterNextServe: null,
       heldServe: null,
     };
+    // The player's own box, once startup has had its answer. `heldJournal`, while set,
+    // keeps a later read of its journal waiting, as `hop.heldServe` does for the hop.
+    const ownBox: { heldJournal: Promise<void> | null } = { heldJournal: null };
     const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
     vi.stubGlobal(
       'fetch',
@@ -990,6 +993,7 @@ describe('the tree of a machine across a machine change', () => {
           return json({ patches: [patchRow(REMOTE_FILE), patchRow(ABOVE_THE_TIER)] });
         }
         await ownJournalGate;
+        await ownBox.heldJournal;
         markOwnJournalAnswered();
         return json({ patches: [patchRow(OWN_BOX_FILE)] });
       }),
@@ -1004,7 +1008,7 @@ describe('the tree of a machine across a machine change', () => {
       await ownJournalAnswered;
       await settle();
     };
-    return { state, releaseOwnJournal, journalsAsked, written, hop };
+    return { state, releaseOwnJournal, journalsAsked, written, hop, ownBox };
   };
 
   /** A log on the hop that anybody may add a line to. */
@@ -1059,6 +1063,36 @@ describe('the tree of a machine across a machine change', () => {
       await settle();
     };
   };
+
+  it('shows the player own box as it stands on the first line after leaving a hop', async () => {
+    // The box is pulled again on the way back, and a line typed straight after `exit`
+    // must wait for it. Run against the box without its journal, it saw the bare image:
+    // a command the player had installed answered `command not found`, a file they
+    // wrote was missing, and an editor opened on it would save an empty file back.
+    const { state, ownBox } = await standOnTheHop();
+    let releaseOwnJournal = (): void => undefined;
+    ownBox.heldJournal = new Promise<void>((resolve) => {
+      releaseOwnJournal = resolve;
+    });
+
+    state.setInput('exit');
+    const leaving = state.runInput();
+    state.setInput('ls /tmp');
+    const listing = state.runInput();
+    await settle();
+    ownBox.heldJournal = null;
+    releaseOwnJournal();
+    await leaving;
+    await listing;
+
+    expect(state.promptHost()).toBe('box');
+    expect(
+      state
+        .scrollback()
+        .map((line) => line.content)
+        .join('\n'),
+    ).toContain(OWN_BOX_FILE);
+  });
 
   it('reads as busy from the moment a line is echoed, while it re-reads the box', async () => {
     // Re-reading the box is a server round-trip. Were the shell idle through it, the

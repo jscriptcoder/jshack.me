@@ -103,10 +103,16 @@ export const buildFsApi = (env: CommandEnv): ScriptFs => ({
     // value it saved can never render two different ways. A `string[]` joins
     // with newlines and gains no trailing one, which is byte-for-byte what the
     // `>` redirect writes for the same command output.
+    //
+    // Replacing what a file says is not taking it, as `>` does not: an existing node
+    // keeps its owner and permissions. A new file is the session's.
+    const node = env.fs.stat(resolved.target);
+    const keep = node === null ? {} : { owner: node.owner, permissions: node.perms };
     orThrow(
       path,
       await env.patches.write(resolved.target, formatScriptValue(data), {
         isNew: resolved.isNew,
+        ...keep,
       }),
     );
   },
