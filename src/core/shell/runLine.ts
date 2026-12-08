@@ -349,7 +349,12 @@ const applyRedirect = async (
   finalResult: CommandResult,
 ): Promise<CommandResult> => {
   const { stdout, passthrough, exitCode } = await collectStageOutput(finalResult);
-  const written = await env.patches.write(target, stdout.join('\n'), { isNew });
+  // Emptying a file is not taking it: bash truncates in place, so an existing file keeps
+  // its owner and mode, where the write's defaults would stamp the session's own name and
+  // tier on it. A new file is the session's.
+  const node = env.fs.stat(target);
+  const keep = node === null ? {} : { owner: node.owner, permissions: node.perms };
+  const written = await env.patches.write(target, stdout.join('\n'), { isNew, ...keep });
   const lines = [...carried, ...passthrough];
   if (!written.ok) {
     return {

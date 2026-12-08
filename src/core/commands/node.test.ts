@@ -871,8 +871,26 @@ describe("a script's filesystem", () => {
     const result = await drain(await node.execute(env, ['sweep.js'], NO_FLAGS));
 
     expect(result.exitCode).toBe(0);
-    expect(writeFn).toHaveBeenCalledWith(asAbsPath('/home/alice/notes.txt'), 'replaced', {
+    expect(writeFn).toHaveBeenCalledWith(
+      asAbsPath('/home/alice/notes.txt'),
+      'replaced',
+      expect.objectContaining({ isNew: false }),
+    );
+  });
+
+  it('leaves a file it overwrites its owner and its permissions', async () => {
+    // Replacing what a file says is not taking it, as the shell's `>` does not: the
+    // session's own name and tier defaults would hand a root-owned file — and the
+    // right to chmod it — to whoever overwrote it, and close one the guest tier read.
+    const { env, writeFn } = scriptEnv("await fs.writeFile('shared.txt', 'mine')");
+
+    const result = await drain(await node.execute(env, ['sweep.js'], NO_FLAGS));
+
+    expect(result.exitCode).toBe(0);
+    expect(writeFn).toHaveBeenCalledWith(asAbsPath('/home/alice/shared.txt'), 'mine', {
       isNew: false,
+      owner: 'root',
+      permissions: { read: ['root', 'user', 'guest'], write: ['root', 'user'], execute: [] },
     });
   });
 
