@@ -431,17 +431,57 @@ describe('the lines a contract box was born holding', () => {
     });
   });
 
-  it('keeps a line in every log whose daemon runs, even when a trail leaves only minutes', () => {
-    const [missionNumber = 0] = contractsWhere(isSingleHop);
-    const box = boxOf({ missionNumber, role: 'key' });
+  it('keeps a session in every log whose daemon runs when a trail leaves only minutes, and no more than fits', () => {
+    // The longest session any daemon here leaves is four lines: a database connect and its
+    // three queries, or the store's save.
+    const LONGEST_SESSION = 4;
     const trail = { staffHomes: ['81.20.33.7'], endsAt: POSTED_AT - 3 * 60_000 };
-    const written = staffLogs(request({ missionNumber, trail }));
 
-    written.forEach(({ path, content }) => {
+    contractsWhere(isSingleHop, 10).forEach((missionNumber) => {
+      const box = boxOf({ missionNumber, role: 'key' });
+      staffLogs(request({ missionNumber, trail })).forEach(({ path, content }) => {
+        const lines = linesOf(content);
+        if (path === '/var/log/access.log' && !servesWeb(box)) return;
+        expect(lines.length, `${missionNumber} ${path}`).toBeGreaterThan(0);
+        expect(lines.length, `${missionNumber} ${path}`).toBeLessThanOrEqual(LONGEST_SESSION);
+        lines.forEach((line) => expect(stampOf(line)).toBeGreaterThan(trail.endsAt));
+      });
+    });
+  });
+
+  it('keeps whole sessions after a trail, never a line torn from one that began before it', () => {
+    /** The lines whose session's opening line the log does not hold before them. */
+    const tornLines = (content: string): readonly string[] => {
       const lines = linesOf(content);
-      if (path === '/var/log/access.log' && !servesWeb(box)) return;
-      expect(lines.length, path).toBeGreaterThan(0);
-      lines.forEach((line) => expect(stampOf(line)).toBeGreaterThan(trail.endsAt));
+      return lines.filter((line, index) => {
+        const before = lines.slice(0, index);
+        const opened = (pattern: string) =>
+          before.some((earlier) => new RegExp(pattern).test(earlier));
+        const session = /sshd\[(\d+)\]: pam_unix\(sshd:session\): session (opened|closed)/.exec(
+          line,
+        );
+        if (session) {
+          const opener = session[2] === 'opened' ? 'Accepted password' : String.raw`session opened`;
+          return !opened(String.raw`sshd\[${session[1]}\]: .*${opener}`);
+        }
+        const login = /\[pid (\d+)\] \[anonymous\] OK LOGIN/.exec(line);
+        if (login) return !opened(String.raw`\[pid ${login[1]}\] CONNECT`);
+        const query = /\t(\d+) Query\t/.exec(line);
+        if (query) return !opened(String.raw`\t${query[1]} Connect\t`);
+        const saved = /^(\d+):C .*DB saved on disk$/.exec(line);
+        if (saved) return !opened(String.raw`Background saving started by pid ${saved[1]}$`);
+        return false;
+      });
+    };
+    const endings = [3, 30, 180, 540, 1_200].map((minutes) => POSTED_AT - minutes * 60_000);
+
+    contractsWhere(isSingleHop, 40).forEach((missionNumber) => {
+      endings.forEach((endsAt) => {
+        const trail = { staffHomes: ['81.20.33.7'], endsAt };
+        staffLogs(request({ missionNumber, trail })).forEach(({ path, content }) => {
+          expect(tornLines(content), `${missionNumber} ${path} after ${endsAt}`).toEqual([]);
+        });
+      });
     });
   });
 });
