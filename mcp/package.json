@@ -2,6 +2,20 @@
   "name": "jshack-mcp",
   "version": "0.2.0",
   "description": "Play JSHACK.ME from an MCP client: a server that drives the game's terminal in a headless browser.",
+  "license": "MIT",
+  "homepage": "https://jshack.me/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jscriptcoder/jshack.me.git",
+    "directory": "mcp"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "game",
+    "terminal",
+    "jshack"
+  ],
   "type": "module",
   "bin": {
     "jshack-mcp": "dist/server.js"
@@ -11,7 +25,8 @@
     "!dist/**/*.test.*"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json --noEmit false --outDir dist"
+    "build": "tsc -p tsconfig.json --noEmit false --outDir dist",
+    "prepublishOnly": "npm run build"
   },
   "engines": {
     "node": ">=22"
