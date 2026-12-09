@@ -1,6 +1,8 @@
 # Plan: missions live logs
 
-**Status:** Grilled 2026-12-09. Slice 1 shipped at v0.502.0 (#826, 2026-12-09); slice 2 next.
+**Status:** Grilled 2026-12-09. Slice 1 shipped at v0.502.0 (#826), slice 2 at v0.503.0 (#827),
+both 2026-12-09. The close-out browser run passed; one finding to fix (an orphan line, below),
+then the close-out docs.
 
 The next missions follow-up in `backlog.md` ("missions — deferred", "Stealth and deadlines", set
 aside: "a box born with a live log of its own, so the contractor must cut only their own lines").
@@ -180,6 +182,17 @@ Found during slice 1, both confirmed by the owner:
   (no source favoured) is moot under this model, and criterion 2's neighbours and CRON lines
   are replaced by it (a contract box has no crontab).
 
+Found during slice 2, confirmed by the owner:
+
+- **R8. The router logs only what it runs.** A portforward job's router runs sshd and nothing else
+  that logs: no web, no SNMP agent (`hasSnmp: false` on every contract gateway), no DHCP leases.
+  Its own `syslog.1` holds only the midnight logrotate run and it has no `access.log.1`. So R3
+  applies: `auth.log` holds the admin's root sessions from the machine `auth.log.1` names and
+  strangers' failed tries, `kern.log` the firewall dropping strangers' probes of ports it neither
+  serves nor forwards, `syslog` the logrotate run at the midnight inside the day (3 lines, below
+  the quiet 5–20), and `access.log` stays empty. Slice 2's acceptance criterion 1 (admin page,
+  DHCP lines, `snmpd.log`) is replaced by this.
+
 ---
 
 ## Slice 1: the key box and the front box (v0.502.0)
@@ -278,6 +291,13 @@ bump in `package.json` and `package-lock.json`. No migration expected.
 
 ## Slice 2: the portforward router (v0.503.0)
 
+**Shipped** at v0.503.0 (#827). As built: `staffLogRows` writes the router's rows on a portforward
+job (`routerStaffLogs` in `staffLogs.ts`, R8), a shared `liveLogsWritten` skips the `.1`
+rotations, and `routerUnseen` reads the router as born with the rows under the staff key.
+Wire-check `testMissionStealth` 15/15 (a portforward job emptied is seen, cut back pays),
+`testMissionPortforward`, `CloseDoor`, `Board`, `Contracts` and the three hireme checks green;
+mutation 122 killed, 15 survived (equivalent or unreachable after two new tests), 5 no coverage.
+
 **Value:** on a portforward job, the router the contractor must root was in use too, and an
 unseen portforward job is beaten only by cutting back to the staff's lines.
 
@@ -309,6 +329,27 @@ unseen portforward job is beaten only by cutting back to the staff's lines.
 ---
 
 ## Close-out
+
+**Browser run** 2026-12-09 (v0.503.0), a fresh Kingsford player on a trusted board, three unseen
+jobs offered with the service role and taken through the board:
+
+- An unseen key job rooted with msfconsole, `echo > /var/log/auth.log`, key mailed: "They know
+  someone was in." Every log on the box was born with staff lines; the exploit's own line was the
+  last in `auth.log`.
+- Another: `head -n 71 /var/log/auth.log > /tmp/a; cat /tmp/a > /var/log/auth.log` (71 staff
+  lines, the exploit's the 72nd), key mailed: paid §2,200. Slice 1's open item is proven.
+- An unseen portforward job, the router rooted with msfconsole on `:22`, the forward written in
+  nano, `auth.log` cut back to its 55 staff lines: paid §2,950. The router's `syslog` held the
+  midnight rotation, `kern.log` strangers' drops at its public address, and every admin login came
+  from the address `auth.log.1` names.
+- A forensics box: its live `auth.log` begins after the trail's last line in `auth.log.1`, with
+  the trail's staff logging in.
+
+**Finding:** the forensics box's `mysql.log` held one `Query SHOW TABLES` with no `Connect`
+before it. Where a trail leaves no room, the keep-one-line rule (R6) keeps the last line rather
+than the last whole session, which can strand a query, a `session closed` or a login without its
+connect. To fix in its own PR (v0.503.1): keep the last whole session.
+
 
 One browser run with a fresh player staged trusted, contracts offered with the service role and
 worked through the board: an unseen job where `echo > /var/log/auth.log` is now seen, one where
