@@ -259,6 +259,10 @@ const [sessionStack, setSessionStack] = createSignal<readonly Session[]>([]);
 const [returnCwdStack, setReturnCwdStack] = createSignal<readonly AbsPath[]>([]);
 
 const [scrollback, setScrollback] = createSignal<readonly TerminalLine[]>([]);
+// How many times the scrollback has been emptied. Anything counting lines to find
+// the new ones cannot tell a cleared screen that filled up again from one that only
+// grew, unless it can see that a clear happened in between.
+const [screenCount, setScreenCount] = createSignal(0);
 // Whether the boot banner is still up. It is chrome rather than a scrollback
 // line — modelling it as one would make "the banner" a renderable line kind that
 // every consumer of the scrollback then has to know about. `clear` takes it down
@@ -517,6 +521,34 @@ const [runningCommand, setRunningCommand] = createSignal<string | null>(null);
  *  core/ having to know what that name was. */
 const [childCommand, setChildCommand] = createSignal<string | null>(null);
 
+/** The label for the busy bar, or null when the prompt should be live. A command
+ *  blocked on an interactive prompt (su's password) is still running, but it is
+ *  waiting on the PLAYER — so the prompt wins and stays typeable. A child wins when
+ *  there is one: a script's `nmap` is what is actually taking the time, and `node`
+ *  for the whole run tells the player nothing. Falling back rather than being
+ *  overwritten is what restores `node` between calls. */
+export const busyLabel = (): string | null =>
+  pendingPrompt() ? null : (childCommand() ?? runningCommand());
+
+/** What the shell is waiting on, as the page tells whatever reads it. A full-screen
+ *  program holds the keyboard whatever the shell beneath it is doing, so it is asked
+ *  about first. */
+export type ShellState = 'ready' | 'busy' | 'question' | 'editor' | 'browser' | 'card';
+
+const OVERLAY_STATE: Record<OverlayMode['kind'], ShellState> = {
+  nano: 'editor',
+  compose: 'editor',
+  lynx: 'browser',
+  author: 'card',
+};
+
+export const shellState = (): ShellState => {
+  const overlay = overlayMode();
+  if (overlay !== null) return OVERLAY_STATE[overlay.kind];
+  if (pendingPrompt()) return 'question';
+  return busyLabel() === null ? 'ready' : 'busy';
+};
+
 export {
   bannerVisible,
   childCommand,
@@ -526,6 +558,7 @@ export {
   input,
   overlayMode,
   runningCommand,
+  screenCount,
   scrollback,
   setInput,
   setOverlayMode,
@@ -1895,6 +1928,7 @@ export const startGame = (gameConfig: GameConfig, options?: StartGameOptions): v
 
   setCwd(homePathFor(gameConfig.username));
   setScrollback([]);
+  setScreenCount((count) => count + 1);
   setBannerVisible(true);
   setPatches([]);
   setCommandHistory([]);
@@ -1980,6 +2014,7 @@ export const setEffect = (name: EffectName, on: boolean): void => {
  *  forgets nothing, it only stops showing it. */
 export const clearScreen = (): void => {
   setScrollback([]);
+  setScreenCount((count) => count + 1);
   setBannerVisible(false);
 };
 

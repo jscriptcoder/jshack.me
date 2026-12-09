@@ -15,13 +15,14 @@
  */
 
 import { createSignal, Match, Switch } from 'solid-js';
+import type { BootReport } from '../../core/boot/bootFiles.js';
 import {
   type GameConfig,
   type GameConfigStorage,
   getStoredGameConfig,
   storeGameConfig,
 } from '../../core/gameConfig/gameConfig.js';
-import { resolveBootCheck, startGame } from '../state.js';
+import { resolveBootCheck, screenCount, shellState, startGame } from '../state.js';
 import { Intro } from './Intro.js';
 import { BootScreen } from './BootScreen.js';
 import { Terminal } from './Terminal.js';
@@ -33,9 +34,18 @@ export type AppProps = {
    *  ordinary boot, which is a reload and is meant to put them back where they
    *  were. */
   readonly fresh?: boolean;
+  /** Whether the player's own box can boot. Defaults to the real check; injected so a
+   *  box that cannot boot is testable without a journal that bricks it. */
+  readonly resolveBoot?: () => Promise<BootReport>;
 };
 
-type Phase = 'intro' | 'booting' | 'terminal';
+type Phase = 'intro' | 'booting' | 'halted' | 'terminal';
+
+/** The version of the markup a program driving the page reads (`data-state`,
+ *  `data-screen`, `data-terminal-output`, `data-terminal-prompt`). It goes up when
+ *  any of them changes meaning, so a reader built for the old one refuses the page
+ *  instead of misreading it. */
+const TERMINAL_CONTRACT = '1';
 
 export const App = (props: AppProps) => {
   // `storage` and `fresh` are genuinely static for the app's lifetime — injected
@@ -47,6 +57,8 @@ export const App = (props: AppProps) => {
   const storage = props.storage;
   // eslint-disable-next-line solid/reactivity -- static injected dependency, read once at boot
   const fresh = props.fresh === true;
+  // eslint-disable-next-line solid/reactivity -- static injected dependency, read once at boot
+  const resolveBoot = props.resolveBoot ?? resolveBootCheck;
   const existing = getStoredGameConfig(storage);
   // A returning player skips the intro but STILL boots — the boot screen checks
   // whether the box can come up (brick detection), so it can't be skipped.
@@ -61,24 +73,40 @@ export const App = (props: AppProps) => {
     setPhase('booting');
   };
 
+  // The phase outside the shell, or what the shell is waiting on once it is up.
+  const contractState = () => {
+    const current = phase();
+    if (current === 'intro') return 'start';
+    if (current === 'terminal') return shellState();
+    return current;
+  };
+
   return (
-    <Switch>
-      <Match when={phase() === 'intro'}>
-        <Intro onSubmit={handleSubmit} />
-      </Match>
-      <Match when={phase() === 'booting' && config()}>
-        {(active) => (
-          <BootScreen
-            machineName={active().machineName}
-            username={active().username}
-            resolveBoot={resolveBootCheck}
-            onComplete={() => setPhase('terminal')}
-          />
-        )}
-      </Match>
-      <Match when={phase() === 'terminal'}>
-        <Terminal />
-      </Match>
-    </Switch>
+    <div
+      class="contents"
+      data-terminal-contract={TERMINAL_CONTRACT}
+      data-state={contractState()}
+      data-screen={screenCount()}
+    >
+      <Switch>
+        <Match when={phase() === 'intro'}>
+          <Intro onSubmit={handleSubmit} />
+        </Match>
+        <Match when={(phase() === 'booting' || phase() === 'halted') && config()}>
+          {(active) => (
+            <BootScreen
+              machineName={active().machineName}
+              username={active().username}
+              resolveBoot={resolveBoot}
+              onComplete={() => setPhase('terminal')}
+              onHalt={() => setPhase('halted')}
+            />
+          )}
+        </Match>
+        <Match when={phase() === 'terminal'}>
+          <Terminal />
+        </Match>
+      </Switch>
+    </div>
   );
 };
