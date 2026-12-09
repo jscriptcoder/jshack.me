@@ -320,6 +320,12 @@ const makeDeps = (over: FetchOverrides = {}) => {
     }),
     accept: vi.fn<BoardStore['accept']>(async () => ({ data: 'accepted', error: null })),
     drop: vi.fn<BoardStore['drop']>(async () => ({ data: 'dropped', error: null })),
+    // Every offer was posted the day the world's clock reads, and the staff's lines land.
+    readPostedAt: vi.fn<BoardStore['readPostedAt']>(async () => ({
+      data: Date.UTC(2026, 11, 8, 9, 0, 0),
+      error: null,
+    })),
+    writeStaffLogs: vi.fn<BoardStore['writeStaffLogs']>(async () => ({ error: null })),
     ...over.contractStore,
   };
   // Default: nobody is on the roll. Only hireme's `/contractors` ever asks.

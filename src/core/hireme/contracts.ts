@@ -68,6 +68,7 @@ import {
 import { contractBoardPage, dropContractPage, type BoardNotice } from './contractBoard.js';
 import { rankOf } from './standing.js';
 import { utcClock, utcDay } from './dueTime.js';
+import { staffLogRows, type StaffLogRow } from '../missions/staffLogs.js';
 
 export type OfferCandidate = {
   readonly number: number;
@@ -109,6 +110,13 @@ export type BoardStore = {
     readonly number: number;
     readonly line: ContractMail;
   }) => StoreReply;
+  /** When the offer numbered `number` was posted, or null when no row holds it. */
+  readonly readPostedAt: (
+    number: number,
+  ) => Promise<{ readonly data: number | null; readonly error: unknown }>;
+  /** Write the staff's lines into the contract's boxes, leaving any row already written under
+   *  the staff's key as it is. */
+  readonly writeStaffLogs: (rows: readonly StaffLogRow[]) => Promise<{ readonly error: unknown }>;
 };
 
 /** Where a door is, and how fresh offers are drawn for it. */
@@ -959,6 +967,16 @@ export const answerAccept = async ({
   const dueAt = hours === null ? null : door.now() + hours * HOUR_MS;
   const briefing = briefingOf(offer.number, dueAt, missionSecret, rawSecrets);
   if (briefing === null) return null;
+  // The boxes were in use before the job was posted. Their staff's lines are written before the
+  // job is taken, so a write that fails takes nothing and a second try writes them again, and
+  // they only depend on when the offer was posted, so a job the store then refuses leaves rows
+  // that are the boxes' truth anyway.
+  const posted = await door.store.readPostedAt(offer.number);
+  if (posted.error || posted.data === null) return null;
+  const written = await door.store.writeStaffLogs(
+    staffLogRows(offer.number, posted.data, missionSecret),
+  );
+  if (written.error) return null;
   const reply = await door.store.accept({
     handle: door.handle,
     number: offer.number,

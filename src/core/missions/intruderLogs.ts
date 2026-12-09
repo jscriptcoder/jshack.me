@@ -134,6 +134,18 @@ export const workdayStay = (
   return { loggedIn, closed: loggedIn + prng.nextInt(10, 60) * MINUTE_MS };
 };
 
+/** What the live logs beside a trail need of it: the staff who come and go in it, so the same
+ *  people keep logging in after the rotation, and the moment its last line was written, which is
+ *  when the log was rotated and the live one began. */
+export type TrailStaffView = {
+  readonly staffHomes: readonly string[];
+  readonly endsAt: number;
+};
+
+/** The moment the last of `events` happened. */
+export const lastMoment = (events: readonly LogEvent[]): number =>
+  events.reduce((latest, { time }) => Math.max(latest, time), Number.NEGATIVE_INFINITY);
+
 /** The days a log covers: from its first moment to when the offer was posted. */
 export type LogWindow = { readonly start: number; readonly postedAt: number };
 

@@ -61,6 +61,7 @@ import {
 import { isMissionNumber } from '../missions/missionNetwork.js';
 import { DATADIR_PATH, databaseIn } from '../mysql/datadir.js';
 import { buildMissionKeyBoxFs } from '../generation/missionKeyBoxFs.js';
+import { staffLogRows, type StaffLogRow } from '../missions/staffLogs.js';
 import { writeAmount } from '../wallet/amount.js';
 import {
   FRONT_BOX_SUFFIX,
@@ -81,6 +82,8 @@ const BOARD_ADDRESS = '194.12.34.56';
 /** The server's clock as every door here reads it: 13:30 UTC on 8 December 2026. */
 const NOW = Date.UTC(2026, 11, 8, 13, 30, 0);
 const CLOCK = { now: () => NOW };
+/** When the store says an offer was posted: an hour before the accept. */
+const POSTED_AT = NOW - 3_600_000;
 
 /** Contract numbers with a host last octet, each a different client and target. The first
  *  two are two-hop contracts, the last two single-hop. */
@@ -477,7 +480,13 @@ const boardStore = ({
   completed = 8,
   dropped = 0,
   dueAt = null,
+  postedAt = POSTED_AT,
+  staffWritesFail = false,
 }: {
+  /** When the store says each offer was posted; null as for a number it holds no row for. */
+  readonly postedAt?: number | null;
+  /** Whether writing the staff's lines fails. */
+  readonly staffWritesFail?: boolean;
   readonly offers?: readonly Slot[];
   readonly current?: number | null;
   /** When the current job is due, as the store answers it; null for no deadline. */
@@ -506,6 +515,9 @@ const boardStore = ({
     late: ContractMail | null;
   }[] = [];
   const drops: { number: number; line: ContractMail }[] = [];
+  const staffWrites: (readonly StaffLogRow[])[] = [];
+  /** What the store was asked to do, in the order it was asked. */
+  const asked: string[] = [];
   const reply = (data: unknown): StoreReply => ({ data, error: null });
   const slotsFree = () => 3 - held.offers.length - (held.current === null ? 0 : 1) - waiting;
 
@@ -529,6 +541,7 @@ const boardStore = ({
     },
     accept: async ({ handle, number, briefing, dueAt: due, late }) => {
       expect(handle).toBe(HANDLE);
+      asked.push('accept');
       accepts.push({ number, briefing, dueAt: due, late });
       if (acceptWord === 'accepted') {
         held = {
@@ -545,8 +558,18 @@ const boardStore = ({
       if (dropWord === 'dropped') held = { ...held, current: null, dueAt: null };
       return reply(dropWord);
     },
+    readPostedAt: async () => {
+      asked.push('readPostedAt');
+      return { data: postedAt, error: null };
+    },
+    writeStaffLogs: async (rows) => {
+      asked.push('writeStaffLogs');
+      if (staffWritesFail) return { error: new Error('down') };
+      staffWrites.push(rows);
+      return { error: null };
+    },
   };
-  return { store, posts, accepts, drops };
+  return { store, posts, accepts, drops, staffWrites, asked };
 };
 
 /** Another contract against the same target as `like`: its boxes stand on the same stem. */
@@ -584,6 +607,8 @@ const failing: BoardStore = {
   postOffers: async () => ({ data: null, error: new Error('down') }),
   accept: async () => ({ data: null, error: new Error('down') }),
   drop: async () => ({ data: null, error: new Error('down') }),
+  readPostedAt: async () => ({ data: null, error: new Error('down') }),
+  writeStaffLogs: async () => ({ error: new Error('down') }),
 };
 
 const textOf = (page: string | null): string =>
@@ -620,6 +645,8 @@ const downAfterTheJob = (store: BoardStore): BoardStore => {
       down = true;
       return store.drop(asked);
     },
+    readPostedAt: store.readPostedAt,
+    writeStaffLogs: store.writeStaffLogs,
   };
 };
 
@@ -997,6 +1024,36 @@ describe('accepting an offer', () => {
     );
     expect(textOf(page)).toContain('Current contract');
     expect(answeredForm(page)).toBe('/drop');
+  });
+
+  it("writes the staff's lines onto the job's boxes before taking it", async () => {
+    const { store, staffWrites, asked } = offered();
+
+    await accept('offer=bbb', store);
+
+    expect(asked).toEqual(['readPostedAt', 'writeStaffLogs', 'accept']);
+    expect(staffWrites).toEqual([staffLogRows(SECOND, POSTED_AT, MISSION_SECRET)]);
+  });
+
+  it("takes nothing when the staff's lines cannot be written", async () => {
+    const { store, accepts } = boardStore({
+      offers: [{ number: SECOND, ref: 'bbb' }],
+      staffWritesFail: true,
+    });
+
+    expect(await accept('offer=bbb', store)).toBeNull();
+    expect(accepts).toEqual([]);
+  });
+
+  it('takes nothing and writes nothing when the store cannot say when the offer was posted', async () => {
+    const { store, accepts, staffWrites } = boardStore({
+      offers: [{ number: SECOND, ref: 'bbb' }],
+      postedAt: null,
+    });
+
+    expect(await accept('offer=bbb', store)).toBeNull();
+    expect(staffWrites).toEqual([]);
+    expect(accepts).toEqual([]);
   });
 
   it('mails a briefing from the client, naming the target, the address and the rules', async () => {

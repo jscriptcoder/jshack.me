@@ -37,6 +37,7 @@ import {
   breakInBefore,
   hostnamesOn,
   knocksFrom,
+  lastMoment,
   moreAddresses,
   pidOf,
   sessionFrom,
@@ -45,6 +46,7 @@ import {
   startOfDay,
   workdayStay,
   writtenLog,
+  type TrailStaffView,
   type FailedTry,
   type LogEvent,
   type LogWindow,
@@ -133,6 +135,7 @@ type Trail = {
   readonly breakIn: number;
   readonly auth: readonly LogEvent[];
   readonly redis: readonly LogEvent[];
+  readonly staffHomes: readonly string[];
 };
 
 const trailOf = (missionNumber: number, secret: string, postedAt: number): Trail => {
@@ -180,7 +183,19 @@ const trailOf = (missionNumber: number, secret: string, postedAt: number): Trail
       ...knocksFrom(prng, redisScanners, window, failedRedisLogin),
       ...failedExploits(prng, 'redis', redisProbers, window),
     ],
+    staffHomes,
   };
+};
+
+/** Who of the customer's staff comes and goes in the edge machine's trail, and when its last
+ *  line was written, given the secret and when the offer was posted. */
+export const incidentStaffView = (
+  missionNumber: number,
+  secret: string,
+  postedAt: number,
+): TrailStaffView => {
+  const { auth, redis, staffHomes } = trailOf(missionNumber, secret, postedAt);
+  return { staffHomes, endsAt: lastMoment([...auth, ...redis]) };
 };
 
 /** When the intruder got in, as the operator's report prints it, given when the offer was

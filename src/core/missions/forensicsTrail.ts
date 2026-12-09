@@ -38,7 +38,9 @@ import {
   stamp,
   startOfDay,
   workdayStay,
+  lastMoment,
   type LogEvent,
+  type TrailStaffView,
 } from './intruderLogs.js';
 import type { MissionFile } from './missionLeak.js';
 
@@ -318,6 +320,20 @@ const trailFor = (missionNumber: number, secret: string, postedAt: number): Trai
  *  it, given when the offer was posted. */
 export const forensicsBreakIn = (missionNumber: number, secret: string, postedAt: number): string =>
   `${stamp(trailFor(missionNumber, secret, postedAt).breakIn)} UTC`;
+
+/** Who of the customer's staff comes and goes in the trail, and when its last line was written
+ *  on either box, given the secret and when the offer was posted. */
+export const forensicsStaffView = (
+  missionNumber: number,
+  secret: string,
+  postedAt: number,
+): TrailStaffView => {
+  const { edge, inside } = trailFor(missionNumber, secret, postedAt);
+  return {
+    staffHomes: castOf(missionNumber, secret).staffHomes,
+    endsAt: lastMoment([...edge, ...(inside ?? [])]),
+  };
+};
 
 /** What the server lays on a forensics job's box, given the secret and when the offer was
  *  posted: the rotated log on each box in scope, and the calling card on the target. */

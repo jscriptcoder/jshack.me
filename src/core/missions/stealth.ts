@@ -2,11 +2,13 @@
  * What a client reads to know whether a job was done unseen: the logs on every machine the job
  * needed rooted, against that machine as it was born.
  *
- * A mission box is born with its live logs empty (logrotate ran at the world's epoch) and no NPC
- * ever writes one, so every line there was left by someone who came in. The client asks for
- * `/var/log` exactly as it was born: the same files, each holding what it held. A line, a file
- * that was not there, or a log gone all give somebody away, whoever left them. Nothing outside
- * `/var/log` counts: what changed elsewhere is the job itself.
+ * A contract's box was in use before the job was posted: its live logs hold its own staff's lines,
+ * written once when the job is taken, and nobody else writes them afterwards, so every other line
+ * there was left by someone who came in. The client asks for `/var/log` exactly as it was born:
+ * the same files, each holding the staff's lines and nothing else, in their order. A line of
+ * someone else's, a staff line cut or changed, a file that was not there, or a log gone all give
+ * somebody away, whoever did it, so a log emptied reads as plainly as one left alone. Nothing
+ * outside `/var/log` counts: what changed elsewhere is the job itself.
  *
  * Server-only: the client's door reads it, and nothing in the bundle needs it.
  */
@@ -30,8 +32,18 @@ const childAt = (root: Directory, path: readonly string[]): FileNode | undefined
     root,
   );
 
+/** A log's lines as an admin reads them: a blank line, or the newline closing the last, is not
+ *  something anybody notices, so a careful cut need not reproduce it byte for byte. */
+const linesOf = (content: string): string =>
+  content
+    .split('\n')
+    .filter((line) => line !== '')
+    .join('\n');
+
 const sameNode = (born: FileNode, now: FileNode): boolean => {
-  if (born.kind === 'file') return now.kind === 'file' && now.content === born.content;
+  if (born.kind === 'file') {
+    return now.kind === 'file' && linesOf(now.content) === linesOf(born.content);
+  }
   if (now.kind !== 'directory' || now.entries.size !== born.entries.size) return false;
   return [...born.entries].every(([name, node]) => {
     const current = now.entries.get(name);
