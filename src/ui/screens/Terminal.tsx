@@ -5,6 +5,7 @@ import { BANNER } from '../banner.js';
 import {
   abortRunning,
   bannerVisible,
+  busyLabel,
   cancelPrompt,
   clearScreen,
   closeOverlay,
@@ -21,8 +22,6 @@ import {
   promptUsername,
   runInput,
   overlayMode,
-  childCommand,
-  runningCommand,
   saveEditor,
   scrollback,
   setInput,
@@ -72,15 +71,6 @@ const livePrompt = () =>
 export const Terminal = () => {
   let output: HTMLDivElement | undefined;
   let inputEl: HTMLInputElement | undefined;
-
-  // The label for the busy bar, or null when the prompt should be live. A
-  // command blocked on an interactive prompt (su's password) is still running,
-  // but it is waiting on the PLAYER — so the prompt wins and stays typeable.
-  // A child wins when there is one: a script's `nmap` is what is actually taking
-  // the time, and `node` for the whole run tells the player nothing. Falling
-  // back rather than being overwritten is what restores `node` between calls.
-  const busyLabel = (): string | null =>
-    pendingPrompt() ? null : (childCommand() ?? runningCommand());
 
   // Where the caret sits in the input, for the block a neon theme draws there. The
   // input moves its own caret without saying so, so this is read back after each
@@ -232,7 +222,7 @@ export const Terminal = () => {
             class="flex h-full flex-col p-4 font-mono text-sm leading-relaxed"
             onClick={refocusPrompt}
           >
-            <div ref={output} class="flex-1 overflow-y-auto">
+            <div ref={output} data-terminal-output class="flex-1 overflow-y-auto">
               <Show when={bannerVisible()}>
                 <pre
                   data-testid="terminal-banner"
@@ -254,7 +244,11 @@ export const Terminal = () => {
               when={busyLabel()}
               fallback={
                 <div class="flex items-baseline gap-2">
-                  <span data-kind="prompt" class="whitespace-pre text-[var(--theme-text-bright)]">
+                  <span
+                    data-kind="prompt"
+                    data-terminal-prompt
+                    class="whitespace-pre text-[var(--theme-text-bright)]"
+                  >
                     {livePrompt()}
                   </span>
                   {/* The real input keeps focus, the keyboard and its label under
@@ -295,41 +289,43 @@ export const Terminal = () => {
         }
       >
         {(mode) => (
-          <Switch>
-            <Match when={asNano(mode())}>
-              {(nano) => (
-                <Nano
-                  title={nano().path}
-                  content={nano().content}
-                  onSave={saveEditor}
-                  onExit={closeOverlay}
-                />
-              )}
-            </Match>
-            <Match when={asCompose(mode())}>
-              {(message) => (
-                <Nano
-                  title={message().title}
-                  content={message().content}
-                  onSave={saveEditor}
-                  onExit={closeOverlay}
-                />
-              )}
-            </Match>
-            <Match when={asLynx(mode())}>
-              {(browser) => (
-                <Lynx
-                  url={browser().url}
-                  content={browser().content}
-                  onExit={closeOverlay}
-                  onFollow={followLink}
-                />
-              )}
-            </Match>
-            <Match when={asAuthor(mode())}>
-              <Author onExit={closeOverlay} />
-            </Match>
-          </Switch>
+          <div class="contents" data-terminal-overlay>
+            <Switch>
+              <Match when={asNano(mode())}>
+                {(nano) => (
+                  <Nano
+                    title={nano().path}
+                    content={nano().content}
+                    onSave={saveEditor}
+                    onExit={closeOverlay}
+                  />
+                )}
+              </Match>
+              <Match when={asCompose(mode())}>
+                {(message) => (
+                  <Nano
+                    title={message().title}
+                    content={message().content}
+                    onSave={saveEditor}
+                    onExit={closeOverlay}
+                  />
+                )}
+              </Match>
+              <Match when={asLynx(mode())}>
+                {(browser) => (
+                  <Lynx
+                    url={browser().url}
+                    content={browser().content}
+                    onExit={closeOverlay}
+                    onFollow={followLink}
+                  />
+                )}
+              </Match>
+              <Match when={asAuthor(mode())}>
+                <Author onExit={closeOverlay} />
+              </Match>
+            </Switch>
+          </div>
         )}
       </Show>
     </Hud>

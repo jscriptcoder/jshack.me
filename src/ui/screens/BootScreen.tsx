@@ -31,6 +31,9 @@ export type BootScreenProps = {
   /** Called once when the boot succeeds and hands off to the terminal. A bricked
    *  box (a missing boot file) never calls this — it halts on the panic screen. */
   readonly onComplete: () => void;
+  /** Called once the panic has played on a box that cannot boot: the boot ends there,
+   *  and whatever reads the page needs to know it was not just slow. */
+  readonly onHalt?: () => void;
 };
 
 type BootLine = {
@@ -176,8 +179,9 @@ export const BootScreen = (props: BootScreenProps) => {
       if (cancelled) return;
 
       if (!result.ok) {
-        await play(panicTail(result.missing));
-        return; // bricked — halt, never hand off to the terminal.
+        // Bricked: halt, never hand off to the terminal.
+        if (await play(panicTail(result.missing))) props.onHalt?.();
+        return;
       }
 
       if (!(await play(successTail(props.machineName, props.username, result.started)))) return;
