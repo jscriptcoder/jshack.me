@@ -1577,6 +1577,19 @@ describe('one request at a time', () => {
     expect(screen.getByText('HTTP request sent; waiting for response.')).toBeInTheDocument();
   });
 
+  // A program reading the page has no eyes for the status line's wording: the
+  // browser says it is waiting in the markup too, the way assistive tech is told.
+  it('marks itself busy while a request is out, and not once its answer has come', async () => {
+    const { answerAll } = renderWaiting();
+    expect(browser()).not.toHaveAttribute('aria-busy', 'true');
+
+    await press('Enter');
+    expect(browser()).toHaveAttribute('aria-busy', 'true');
+
+    await answerAll();
+    expect(browser()).not.toHaveAttribute('aria-busy', 'true');
+  });
+
   it('says nothing about a request before one is sent', () => {
     renderWaiting();
 

@@ -62,6 +62,26 @@ describe('Nano editor', () => {
     expect(editor()).toHaveValue('typed text');
   });
 
+  // The write-out goes to the server and its answer comes later. A program driving
+  // the editor cannot tell a write still out from one that wrote the same status
+  // line as the last, so the editor says it is waiting in the markup.
+  it('marks itself busy while a write-out is out, and not once it has been answered', async () => {
+    let answer: (result: PatchResult) => void = () => {};
+    const onSave: NanoProps['onSave'] = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    renderNano({ onSave });
+    expect(editor()).not.toHaveAttribute('aria-busy', 'true');
+
+    fireEvent.keyDown(editor(), { key: 'o', ctrlKey: true });
+    expect(editor()).toHaveAttribute('aria-busy', 'true');
+
+    answer({ ok: true });
+    await screen.findByText('[ Wrote 2 lines ]');
+    expect(editor()).not.toHaveAttribute('aria-busy', 'true');
+  });
+
   it('writes the buffer through onSave on Ctrl-O, shows a wrote-status, and stays open', async () => {
     const onSave = okSave();
     renderNano({ content: 'seed', onSave });

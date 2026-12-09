@@ -115,8 +115,10 @@ import {
  *  (ssh-keygen, the key pair's framing and fingerprint, ssh and scp offering a key before a
  *  password, and -i) went 2,155 B past it, which rose 2,400; then ssh-copy-id went 796 B
  *  past it, which rose 1,000; then the terminal's markup contract for jshack-mcp (the state,
- *  the screen count and the markers it reads) went 94 B past it, which rose 150. */
-const BUNDLE_CEILING_BYTES = 319_174;
+ *  the screen count and the markers it reads) went 94 B past it, which rose 150; then the
+ *  editor and the browser marking a wait on the server, and the editor's question as the
+ *  prompt, went 31 B past it, which rose 100. */
+const BUNDLE_CEILING_BYTES = 319_274;
 
 /** About a tenth of that before world content, so a loaded machine's noise cannot fail
  *  the check while a content change that makes boxes ten times dearer still does. */

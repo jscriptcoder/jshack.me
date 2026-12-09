@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { KeyPress } from './keys.js';
 import type { TerminalReading } from './readTerminal.js';
 import {
   createPlayer,
@@ -15,6 +16,7 @@ const reading = (overrides: Partial<TerminalReading> = {}): TerminalReading => (
   prompt: 'neo@skylab:/home/neo$',
   lines: [],
   text: null,
+  status: null,
   ...overrides,
 });
 
@@ -22,18 +24,52 @@ const shellLines = (...texts: string[]) => texts.map((text) => ({ kind: 'text', 
 
 const FORM: NewGameForm = { workstation: 'skylab', username: 'neo', rootPassword: 'hunter2' };
 
+/** Something done to the page, in the order it was done. */
+type Action = { readonly kind: 'fill'; readonly content: string } | KeyPress;
+
+/** What the page shows next after an action, given what it showed when the action
+ *  came; nothing, to go on showing what it was. */
+type Reaction = (
+  action: Action,
+  showing: TerminalReading,
+) => readonly TerminalReading[] | undefined;
+
 /** A page that answers each read with the next scripted reading, holding the last;
- *  `typed` and `forms` record what was sent to it. */
-const scriptedTerminal = (...readings: TerminalReading[]) => {
+ *  `typed`, `forms` and `actions` record what was sent to it. A reaction swaps in the
+ *  readings that follow an action, so a test says what the screen does after a key. */
+const scriptedTerminal = (...initial: TerminalReading[]) => {
   const typed: string[] = [];
   const forms: NewGameForm[] = [];
+  const actions: Action[] = [];
+  let readings: readonly TerminalReading[] = initial;
   let next = 0;
+  let reaction: Reaction = () => undefined;
+  const showing = (): TerminalReading => {
+    const current = readings[Math.min(next, readings.length - 1)];
+    if (current === undefined) throw new Error('a scripted terminal needs a reading');
+    return current;
+  };
+  const act = (action: Action) => {
+    actions.push(action);
+    const following = reaction(action, showing());
+    if (following !== undefined) {
+      readings = following;
+      next = 0;
+    }
+  };
   const terminal: Terminal = {
     read: () => {
-      const current = readings[Math.min(next, readings.length - 1)];
+      const current = showing();
       next += 1;
-      if (current === undefined) throw new Error('a scripted terminal needs a reading');
       return Promise.resolve(current);
+    },
+    press: (presses) => {
+      presses.forEach(act);
+      return Promise.resolve();
+    },
+    fillEditor: (content) => {
+      act({ kind: 'fill', content });
+      return Promise.resolve();
     },
     typeLine: (line) => {
       typed.push(line);
@@ -44,8 +80,15 @@ const scriptedTerminal = (...readings: TerminalReading[]) => {
       return Promise.resolve();
     },
   };
-  return { terminal, typed, forms };
+  const reactTo = (react: Reaction) => {
+    reaction = react;
+  };
+  return { terminal, typed, forms, actions, reactTo };
 };
+
+const press = (key: string): Action => ({ kind: 'press', key });
+const CTRL_O = 'Control+o';
+const CTRL_X = 'Control+x';
 
 /** Time that passes only when the player waits. It starts well past zero, so a wait
  *  measured against the wrong origin cannot pass for the right one. */
@@ -306,6 +349,243 @@ describe('new_game', () => {
       refusal: 'new_game works on the start screen; the terminal is ready.',
     });
     expect(forms).toEqual([]);
+  });
+});
+
+describe('keys', () => {
+  it('refuses a chord it does not know, pressing nothing', async () => {
+    const { terminal, actions } = scriptedTerminal(reading());
+    const player = createPlayer({ terminal, clock: fakeClock().clock });
+
+    const outcome = await player.keys(['3', 'Ctrl-Z']);
+
+    expect(actions).toEqual([]);
+    expect(outcome).toEqual({ ok: false, refusal: expect.stringContaining('"Ctrl-Z"') });
+  });
+
+  it('presses the keys in order and replies once the screen has held still for 300 ms', async () => {
+    const page = reading({ state: 'browser', lines: null, prompt: null, text: 'findit.io' });
+    const followed = reading({ ...page, text: 'findit.io/jobs' });
+    const { terminal, actions, reactTo } = scriptedTerminal(page);
+    reactTo((action) => (action.kind === 'press' ? [page, followed] : undefined));
+    const { clock, elapsed } = fakeClock();
+    const player = createPlayer({ terminal, clock });
+
+    const outcome = await player.keys(['3', 'Enter']);
+
+    expect(actions).toEqual([{ kind: 'type', text: '3' }, press('Enter')]);
+    expect(outcome).toEqual({
+      ok: true,
+      reply: { state: 'browser', prompt: null, lines: [], text: 'findit.io/jobs' },
+    });
+    // The page changed at 100 ms and held still from there: 300 ms later, not sooner.
+    expect(elapsed()).toBe(400);
+  });
+
+  it('waits out a busy screen that holds still, until it is no longer busy', async () => {
+    const running = reading({ state: 'busy', prompt: null, lines: shellLines('$ ping 10.0.0.1') });
+    const stopped = reading({ lines: shellLines('$ ping 10.0.0.1', '^C') });
+    const { terminal, reactTo } = scriptedTerminal(running);
+    reactTo((action) =>
+      action.kind === 'press' && action.key === 'Control+c'
+        ? [running, running, running, running, running, stopped]
+        : undefined,
+    );
+    const player = createPlayer({ terminal, clock: fakeClock().clock });
+
+    const outcome = await player.keys(['Ctrl-C']);
+
+    expect(outcome).toMatchObject({
+      ok: true,
+      reply: { state: 'ready', lines: ['$ ping 10.0.0.1', '^C'] },
+    });
+  });
+
+  it('gives up at exactly 10 seconds on a screen that never settles, replying as it stands', async () => {
+    const running = reading({ state: 'busy', prompt: null });
+    const { terminal } = scriptedTerminal(running);
+    const { clock, elapsed } = fakeClock();
+    const player = createPlayer({ terminal, clock });
+
+    const outcome = await player.keys(['Enter']);
+
+    expect(outcome).toMatchObject({ ok: true, reply: { state: 'busy' } });
+    expect(elapsed()).toBe(10_000);
+  });
+});
+
+describe('editor_save', () => {
+  const editing = (overrides: Partial<TerminalReading> = {}) =>
+    reading({
+      state: 'editor',
+      prompt: null,
+      lines: null,
+      text: 'GNU nano · /tmp/x\n\n^O Write Out   ^X Exit',
+      ...overrides,
+    });
+
+  it.each(['ready', 'busy', 'browser', 'question', 'start'])(
+    'refuses while the terminal is %s, touching nothing',
+    async (state) => {
+      const { terminal, actions } = scriptedTerminal(reading({ state }));
+      const player = createPlayer({ terminal, clock: fakeClock().clock });
+
+      const outcome = await player.editorSave('hello');
+
+      expect(actions).toEqual([]);
+      expect(outcome).toEqual({
+        ok: false,
+        refusal: `editor_save works in the editor; the terminal is ${state}.`,
+      });
+    },
+  );
+
+  it('refuses on a page that is not showing the game', async () => {
+    const { terminal } = scriptedTerminal(reading({ state: null }));
+    const player = createPlayer({ terminal, clock: fakeClock().clock });
+
+    expect(await player.editorSave('hello')).toEqual({
+      ok: false,
+      refusal: 'editor_save works in the editor; the terminal is not showing the game.',
+    });
+  });
+
+  it('replaces the buffer, writes it out, leaves once written, and replies with what it wrote', async () => {
+    const shell = reading({ lines: shellLines('$ nano /tmp/x') });
+    const { terminal, actions, reactTo } = scriptedTerminal(editing());
+    const leftFrom: (string | null)[] = [];
+    reactTo((action, showing) => {
+      if (action.kind === 'press' && action.key === CTRL_O) {
+        return [editing({ state: 'busy' }), editing({ status: '[ Wrote 1 lines ]' })];
+      }
+      if (action.kind === 'press' && action.key === CTRL_X) {
+        leftFrom.push(showing.state);
+        return [shell];
+      }
+      return undefined;
+    });
+    const player = createPlayer({ terminal, clock: fakeClock().clock });
+
+    const outcome = await player.editorSave('hello');
+
+    expect(actions).toEqual([{ kind: 'fill', content: 'hello' }, press(CTRL_O), press(CTRL_X)]);
+    // Left only once the write-out had been answered, never while it was out.
+    expect(leftFrom).toEqual(['editor']);
+    expect(outcome).toEqual({
+      ok: true,
+      reply: {
+        state: 'ready',
+        prompt: 'neo@skylab:/home/neo$',
+        lines: ['$ nano /tmp/x'],
+        text: '[ Wrote 1 lines ]',
+      },
+    });
+  });
+
+  it('replies as soon as the shell is back, though the editor took a read to close', async () => {
+    const shell = reading({ lines: shellLines('$ nano /tmp/x') });
+    const { terminal, reactTo } = scriptedTerminal(editing());
+    reactTo((action) => {
+      if (action.kind === 'press' && action.key === CTRL_O) {
+        return [editing({ status: '[ Wrote 1 lines ]' })];
+      }
+      if (action.kind === 'press' && action.key === CTRL_X) return [editing(), shell];
+      return undefined;
+    });
+    const { clock, elapsed } = fakeClock();
+    const player = createPlayer({ terminal, clock });
+
+    const outcome = await player.editorSave('hello');
+
+    expect(outcome).toMatchObject({
+      ok: true,
+      reply: { state: 'ready', text: '[ Wrote 1 lines ]' },
+    });
+    expect(elapsed()).toBe(100);
+  });
+
+  it('waits for the shell to finish what the editor handed it, such as a mail to send', async () => {
+    const { terminal, reactTo } = scriptedTerminal(editing());
+    reactTo((action) => {
+      if (action.kind === 'press' && action.key === CTRL_O) {
+        return [editing({ status: '[ Wrote 2 lines ]' })];
+      }
+      if (action.kind === 'press' && action.key === CTRL_X) {
+        return [
+          reading({ state: 'busy', prompt: null, lines: shellLines('$ mail neo@emailit.io') }),
+          reading({ lines: shellLines('$ mail neo@emailit.io', 'Message sent.') }),
+        ];
+      }
+      return undefined;
+    });
+    const player = createPlayer({ terminal, clock: fakeClock().clock });
+
+    expect(await player.editorSave('hi\nthere')).toMatchObject({
+      ok: true,
+      reply: { state: 'ready', lines: ['$ mail neo@emailit.io', 'Message sent.'] },
+    });
+  });
+
+  it('stays in the editor when the write-out asks a question, replying with it', async () => {
+    const asking = editing({
+      prompt: 'File was modified since you opened it, continue saving? (y/n)',
+    });
+    const { terminal, actions, reactTo } = scriptedTerminal(editing());
+    reactTo((action) =>
+      action.kind === 'press' && action.key === CTRL_O
+        ? [editing({ state: 'busy' }), asking]
+        : undefined,
+    );
+    const player = createPlayer({ terminal, clock: fakeClock().clock });
+
+    const outcome = await player.editorSave('hello');
+
+    expect(actions).toEqual([{ kind: 'fill', content: 'hello' }, press(CTRL_O)]);
+    expect(outcome).toEqual({
+      ok: true,
+      reply: {
+        state: 'editor',
+        prompt: 'File was modified since you opened it, continue saving? (y/n)',
+        lines: [],
+        text: asking.text,
+      },
+    });
+  });
+
+  it('gives up at exactly 60 seconds on a write-out never answered, staying in the editor', async () => {
+    const { terminal, actions, reactTo } = scriptedTerminal(editing());
+    reactTo((action) =>
+      action.kind === 'press' && action.key === CTRL_O ? [editing({ state: 'busy' })] : undefined,
+    );
+    const { clock, elapsed } = fakeClock();
+    const player = createPlayer({ terminal, clock });
+
+    const outcome = await player.editorSave('hello');
+
+    expect(actions).not.toContainEqual(press(CTRL_X));
+    expect(outcome).toMatchObject({ ok: true, reply: { state: 'busy' } });
+    expect(elapsed()).toBe(60_000);
+  });
+
+  it('gives up at exactly 60 seconds on a shell that never comes back after leaving', async () => {
+    const { terminal, reactTo } = scriptedTerminal(editing());
+    reactTo((action) => {
+      if (action.kind === 'press' && action.key === CTRL_O)
+        return [editing({ status: '[ Wrote 1 lines ]' })];
+      if (action.kind === 'press' && action.key === CTRL_X)
+        return [reading({ state: 'busy', prompt: null })];
+      return undefined;
+    });
+    const { clock, elapsed } = fakeClock();
+    const player = createPlayer({ terminal, clock });
+
+    const outcome = await player.editorSave('hello');
+
+    expect(outcome).toMatchObject({
+      ok: true,
+      reply: { state: 'busy', text: '[ Wrote 1 lines ]' },
+    });
+    expect(elapsed()).toBe(60_000);
   });
 });
 

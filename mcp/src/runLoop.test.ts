@@ -9,6 +9,7 @@ const reading = (overrides: Partial<TerminalReading> = {}): TerminalReading => (
   prompt: 'neo@skylab:/home/neo$',
   lines: [],
   text: null,
+  status: null,
   ...overrides,
 });
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * jshack-mcp: play JSHACK.ME from an MCP client. Opens the game in a browser of its
- * own, one player per profile, and offers the terminal as three tools over stdio.
+ * own, one player per profile, and offers the terminal as five tools over stdio.
  */
 
 import { readFileSync } from 'node:fs';
@@ -19,7 +19,7 @@ const { version } = JSON.parse(
 const STATES =
   'The terminal is in one state at a time: start (the new-game form), booting, halted ' +
   '(the box cannot boot), ready (the shell waits for a line), busy (a command is ' +
-  'running), question (a command waits for an answer, such as the Password: su asks), ' +
+  'running, or a full-screen program waits on the server), question (a command waits for an answer, such as the Password: su asks), ' +
   'editor (nano, or a mail being written), browser (lynx) or card (the author card).';
 
 const asToolResult = (outcome: Outcome) => {
@@ -88,6 +88,39 @@ const main = async (): Promise<void> => {
         STATES,
     },
     async () => asToolResult(await player.screen()),
+  );
+
+  server.registerTool(
+    'keys',
+    {
+      description:
+        'Press keys in order: for nano, lynx and the author card, and for keys a line ' +
+        'cannot carry. Each entry is a key name (Enter, Escape, Tab, Backspace, ArrowUp, ' +
+        'ArrowDown, ArrowLeft, ArrowRight, Ctrl-C, Ctrl-L, Ctrl-O, Ctrl-X) or text, typed ' +
+        'one key at a time. In lynx, ["3", "Enter"] follows link 3, the arrows and Tab ' +
+        'move between links and fields, and "q" quits; Ctrl-C stops a running command. ' +
+        'Replies with the screen once it holds still. ' +
+        STATES,
+      inputSchema: {
+        keys: z.array(z.string()).describe('Key names or text, pressed in this order'),
+      },
+    },
+    async ({ keys }) => asToolResult(await player.keys(keys)),
+  );
+
+  server.registerTool(
+    'editor_save',
+    {
+      description:
+        'In the editor (nano, or a mail being written): replace everything it holds with ' +
+        'content, write it out and leave. A mail is sent this way. Replies with what the ' +
+        "shell printed and the editor's report on the write. If the editor asks whether " +
+        'to overwrite a file changed since it was opened, it stays open with the question ' +
+        'as the prompt: answer with keys ["y"] or ["n"], then leave with keys ["Ctrl-X"]. ' +
+        STATES,
+      inputSchema: { content: z.string().describe('Everything the file or mail is to hold') },
+    },
+    async ({ content }) => asToolResult(await player.editorSave(content)),
   );
 
   // The profile's storage reaches the disk only when the browser closes cleanly, and it

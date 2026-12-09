@@ -2939,6 +2939,34 @@ describe('nano editor mode', () => {
     expect(lastWrite()?.base_hash).toBe(contentHash('first pass\n'));
   });
 
+  it('does not reopen the editor when a write-out lands after the player left it', async () => {
+    // Ctrl-O then Ctrl-X in quick succession: the write is still out when the
+    // editor closes, and its answer must not bring the editor back.
+    const { state } = await startEditorGame();
+    state.setInput('nano /tmp/fresh.txt');
+    await state.runInput();
+
+    const saving = state.saveEditor('written on the way out');
+    state.closeOverlay();
+    await saving;
+
+    expect(state.overlayMode()).toBeNull();
+  });
+
+  it('leaves another file the player opened alone when a late write-out lands', async () => {
+    const { state } = await startEditorGame();
+    state.setInput('nano /tmp/fresh.txt');
+    await state.runInput();
+
+    const saving = state.saveEditor('written on the way out');
+    state.closeOverlay();
+    state.setInput('nano /tmp/other.txt');
+    await state.runInput();
+    await saving;
+
+    expect(state.overlayMode()).toMatchObject({ kind: 'nano', path: '/tmp/other.txt' });
+  });
+
   it('leaves the base alone when a save is refused, since nothing was written', async () => {
     // A refused save changed nothing on the machine, so the next attempt must
     // still be judged against what the player was actually shown — advancing to

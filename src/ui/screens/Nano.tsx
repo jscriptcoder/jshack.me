@@ -48,6 +48,8 @@ export const Nano = (props: NanoProps) => {
   const [buffer, setBuffer] = createSignal(props.content);
   const [status, setStatus] = createSignal('');
   const [confirmingOverwrite, setConfirmingOverwrite] = createSignal(false);
+  /** Whether a write-out is with the server and its answer not yet back. */
+  const [writing, setWriting] = createSignal(false);
   let textarea: HTMLTextAreaElement | undefined;
 
   // The editor fills the screen the moment it opens, so put the cursor in the
@@ -72,6 +74,20 @@ export const Nano = (props: NanoProps) => {
     );
   };
 
+  /** Write the buffer out; `overwriteUnseen` only once the player has said yes. */
+  const writeOut = async (overwriteUnseen: boolean) => {
+    setWriting(true);
+    try {
+      reportSave(
+        await (overwriteUnseen
+          ? props.onSave(buffer(), { overwriteUnseen: true })
+          : props.onSave(buffer())),
+      );
+    } finally {
+      setWriting(false);
+    }
+  };
+
   const onKeyDown = async (event: KeyboardEvent) => {
     // While the question stands it owns the keyboard entirely — the chords are
     // out of reach, so ^X cannot discard a buffer the player still believes they
@@ -83,7 +99,7 @@ export const Nano = (props: NanoProps) => {
         // Sent WITHOUT a base, which is the unconditional write the server
         // already accepts — the overwrite is deliberate now, so there is nothing
         // left to check it against.
-        reportSave(await props.onSave(buffer(), { overwriteUnseen: true }));
+        await writeOut(true);
         return;
       }
       if (declines(event)) setConfirmingOverwrite(false);
@@ -92,7 +108,7 @@ export const Nano = (props: NanoProps) => {
     // Ctrl-O writes the buffer out and stays in the editor.
     if (event.ctrlKey && event.key === 'o') {
       event.preventDefault();
-      reportSave(await props.onSave(buffer()));
+      await writeOut(false);
       return;
     }
     // Ctrl-X leaves the editor (back to the terminal).
@@ -117,12 +133,18 @@ export const Nano = (props: NanoProps) => {
         // The question is about the buffer as it stands, so the buffer stops
         // moving until it is answered.
         readOnly={confirmingOverwrite()}
+        // Said in the markup as well as on the status line, for a reader without eyes.
+        aria-busy={writing()}
         value={buffer()}
         onInput={(event) => setBuffer(event.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
       <Show when={confirmingOverwrite()}>
-        <div class="px-2 text-center text-[var(--theme-text-bright)]">{OVERWRITE_CONFIRM}</div>
+        {/* The terminal's prompt marker: while it stands, this question is what the
+            screen waits on an answer to. */}
+        <div data-terminal-prompt class="px-2 text-center text-[var(--theme-text-bright)]">
+          {OVERWRITE_CONFIRM}
+        </div>
       </Show>
       <Show when={status()}>
         <div role="status" class="px-2 text-center text-[var(--theme-text-dim)]">

@@ -1702,7 +1702,11 @@ export const saveEditor = async (
   // Ctrl-O keeps the editor open, so what was just written becomes the base the
   // NEXT write-out is judged against — otherwise a second save would still claim
   // the pre-save content and be refused against the row this one just created.
-  if (result.ok) setOverlayMode({ kind: 'nano', path: mode.path, content });
+  // A write still out when the player left the editor must not bring it back.
+  const current = overlayMode();
+  if (result.ok && current?.kind === 'nano' && current.path === mode.path) {
+    setOverlayMode({ kind: 'nano', path: mode.path, content });
+  }
   return result;
 };
 
