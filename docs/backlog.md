@@ -362,14 +362,25 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     box's root"; and a white-hat **"rogue key" job** beside the cleanup jobs, a planted
     `authorized_keys` line to find and remove.
 
-- **A way for LLM agents to play without a browser — not yet grilled (2026-11-20).** Since
-  v0.476.0 an agent can read `/llms.txt`, `/llms/commands.md` and `/llms-full.txt` before it plays,
-  but it still has to drive the browser terminal, and most agents cannot. An MCP server or a public
-  text API would let any agent play. Left out of the llms.txt work as an epic of its own. It runs
-  against two things `llms.txt` states today: the HTTP API is an internal, signed interface, and a
-  player is an Ed25519 key kept in the browser's `localStorage`, with the world generated on the
-  client. To grill: where the shell would run for such a player, how it holds its key, and whether
-  agents and humans stay indistinguishable in the world.
+- **A way for LLM agents to play without a browser — SHIPPED as `jshack-mcp` (v0.504.0–v0.507.0,
+  2026-12-09).** Shape 1 below: an MCP server, published on npm, that drives a headless Chromium
+  of the deployed game and offers its terminal as five tools, reading a markup contract the game
+  keeps (`data-terminal-contract`). Agents stay indistinguishable in the world; the server's
+  user-agent names it to the operator. A WAF rate limit caps `/api/*` per IP. As-built in
+  `project-status.md`, item 69. Left out on purpose:
+  - **Shape 2, a local `core/` client**, built only if agents are seen held back by the browser.
+    The first one was not.
+  - **Key import and export**: the profile folder is the player.
+  - **An exit code** in a reply: agents read output as players do.
+  - **A delay in the server**: pace is asked for, not enforced; the lever, if ever needed, is a
+    per-key limit on the server.
+
+  The original note (2026-11-20): since v0.476.0 an agent can read `/llms.txt`,
+  `/llms/commands.md` and `/llms-full.txt` before it plays, but it still has to drive the
+  browser terminal, and most agents cannot. An MCP server or a public text API would let any
+  agent play. It runs against two things `llms.txt` states: the HTTP API is an internal, signed
+  interface, and a player is an Ed25519 key kept in the browser's `localStorage`, with the world
+  generated on the client.
   - **What it brings.** Reach: Claude Desktop, Claude Code, Cursor and the like call MCP tools, but
     few drive a browser well, and half of `llms.txt` is browser workarounds (the busy spinner,
     `lynx`'s per-key input, `nano` focus). Clean turns: `run_command` returns the output, exit code

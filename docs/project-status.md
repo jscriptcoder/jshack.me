@@ -2149,6 +2149,41 @@ agreed order:
     live logs began after its trail. One finding, a database query left without its connect
     beside a trail, was fixed as v0.503.1. Not announced, by the owner's choice. The plan is
     retired.
+69. ✅ **Agents play without a browser: `jshack-mcp` (v0.504.0–v0.507.0, PRs #829–#832, merged
+    2026-12-09).** The `backlog.md` item "A way for LLM agents to play without a browser",
+    grilled into 20 decisions: an MCP server that drives a headless browser of the deployed
+    game, so no game logic ships outside the bundle. As built:
+    - **The terminal contract** (v0.504.0, #829): the app's root carries
+      `data-terminal-contract="1"`, a `data-state` (`start`, `booting`, `halted`, `ready`, `busy`,
+      `question`, `editor`, `browser`, `card`) and a `data-screen` counter that goes up on every
+      scrollback reset; output lines, the live prompt and the full-screen programs carry markers.
+      `Nano` and `Lynx` set `aria-busy` while a write-out or a request is out (read as `busy`), and
+      nano's overwrite question is marked as the prompt (v0.505.0). jsdom tests render the real
+      `<App>` and read it with the server's own reader, so the two cannot drift.
+    - **The server** (`mcp/`, an npm workspace; `jshack-mcp` 0.2.0 on npm): Playwright and
+      Chromium, one persistent profile per `--profile` under `~/.jshack-mcp/profiles/`, which is
+      the player; `--url` (default prod) and `--headed`; it refuses a page whose contract it does
+      not read. Its user-agent ends `jshack-mcp/<version>`. Five tools: `new_game`, `run` (60 s,
+      then `busy`), `screen`, `keys` (named keys or text; settles 300 ms after the screen holds
+      still, at most 10 s) and `editor_save` (Ctrl-O, wait out the write, Ctrl-X; a mail is sent
+      this way). Replies keep the newest 400 lines and end with `[state] prompt`. A real bug found
+      on the way: Ctrl-O then Ctrl-X quickly reopened `nano` when the write landed; fixed.
+    - **The docs** (v0.506.0–v0.507.0, #831–#832): `llms.txt` gained "Play through MCP" (setup
+      with `npx -y jshack-mcp`, the profile, the tools and states, Escape before `q` on a lynx
+      form page); `mcp/README.md` holds the client setup for Claude Code and Claude Desktop.
+    - **A WAF rate limit** on prod, added with `vercel firewall rules add`: `/api/*` per IP, 300
+      per 60 s, fixed window, 429 (Hobby allows one such rule). Sized from the wire-check, an agent
+      at machine speed, whose busiest minute was 32 requests; a 320-request burst got 300 through.
+
+    No migration. Mutation gates: slice 1, 368 of 384 killed or timed out; slice 2, 238 of 251;
+    every survivor worth killing killed, the rest equivalent, unreachable or older than the
+    slice. Wire-check `scripts/testMcpSession.ts` 30/30 against `vercel dev` (needs
+    `npx playwright install chromium` once). Bundle ceiling 319,274 B. **Close-out
+    (2026-12-09):** a fresh headless Claude with only the server and `llms.txt`, no repo and no
+    skills, played prod: online, hireme found, a §1,000 portforward contract finished, in 57
+    turns. What slowed it is in `backlog.md` under the shipped item. The owner published
+    `jshack-mcp@0.2.0` (npm needs 2FA to publish), and `npx -y jshack-mcp` from an empty folder
+    reached `ready` on prod. The plan is retired.
     **Pick up here (2026-12-09):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
