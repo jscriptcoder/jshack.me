@@ -1,6 +1,24 @@
 # Plan: agents play without a browser
 
-**Status:** Grilled 2026-12-09. Three slices and a close-out, planned below. None started.
+**Status:** Grilled 2026-12-09. Three slices and a close-out, planned below. Slice 1 built on
+`feat/mcp-session` (v0.504.0, `jshack-mcp` 0.1.0), PR pending.
+
+**Slice 1 as built (2026-12-09).** The contract is on a `display: contents` element in `App.tsx`;
+`state.ts` gained `screenCount`, `busyLabel` (moved from `Terminal.tsx`) and `shellState()`;
+`BootScreen` reports `onHalt`; `App` takes an optional `resolveBoot`. Two markers beyond the
+plan: `data-terminal-overlay` around the full-screen programs, and `readTerminal()` returning
+`lines: null` (not `[]`) while the shell is off screen, with `text` holding what is on it
+instead, because Solid unmounts the shell's output under an overlay and an empty list would read
+as a cleared screen. The prompt is read with its trailing space trimmed (`Password:`). `mcp/` is
+an npm workspace; the root `tsconfig.json` references it and vitest includes
+`mcp/src/**/*.test.ts`. A reply renders as the new lines, then any screen text, then
+`[state] prompt`. `new_game` treats a form still showing after 1.5 s as the form's refusal. The
+main chunk went 94 B past the bundle ceiling, which rose 150. Wire-check
+`scripts/testMcpSession.ts` 14/14 against `vercel dev`, including the user-agent and the refusal
+of a page with no contract. Mutation: 368 killed or timed out of 384 in scope (one runtime
+error); the 15 survivors worth killing were killed; 8 are equivalent or unreachable (a null
+`textContent`, guards a ready page cannot reach); 7 sit on lines that existed before the slice
+(`App.tsx`'s `fresh`, `clearScreen`'s `setScrollback`).
 
 The backlog's "A way for LLM agents to play without a browser — not yet grilled (2026-11-20)".
 Since v0.476.0 an agent can read `/llms.txt`, `/llms/commands.md` and `/llms-full.txt` before it
