@@ -1,8 +1,8 @@
 # Plan: missions live logs
 
 **Status:** Grilled 2026-12-09. Slice 1 shipped at v0.502.0 (#826), slice 2 at v0.503.0 (#827),
-both 2026-12-09. The close-out browser run passed; one finding to fix (an orphan line, below),
-then the close-out docs.
+both 2026-12-09. The close-out browser run passed; its one finding is fixed at v0.503.1 (#828).
+Left: the close-out docs.
 
 The next missions follow-up in `backlog.md` ("missions — deferred", "Stealth and deadlines", set
 aside: "a box born with a live log of its own, so the contractor must cut only their own lines").
@@ -348,7 +348,8 @@ jobs offered with the service role and taken through the board:
 **Finding:** the forensics box's `mysql.log` held one `Query SHOW TABLES` with no `Connect`
 before it. Where a trail leaves no room, the keep-one-line rule (R6) keeps the last line rather
 than the last whole session, which can strand a query, a `session closed` or a login without its
-connect. To fix in its own PR (v0.503.1): keep the last whole session.
+connect. Fixed at v0.503.1 (#828): each writer hands over whole sessions, the rotation keeps or
+drops a session entire, and where nothing fits the redraw keeps one whole session.
 
 
 One browser run with a fresh player staged trusted, contracts offered with the service role and
