@@ -9,6 +9,7 @@ import { generateHomeLan } from '../generation/generateHomeLan.js';
 import { resolveLanHostIdentity } from '../generation/lanHostIdentity.js';
 import { computeApGatewayId } from '../identity/router.js';
 import type { OwnerPatchRow } from '../network/materializeMachineFs.js';
+import { staffLogWriterKey } from '../logging/staffLogWriter.js';
 
 /** A box with the given files under `/var/log` and a config file elsewhere. */
 const boxWith = (
@@ -102,6 +103,92 @@ describe('whether a box reads as unseen', () => {
   });
 });
 
+describe('whether a box born with lines of its own reads as unseen', () => {
+  const STAFF_LINES = [
+    'Dec  8 09:14:02 halden-files sshd[2211]: Accepted password for mira from 10.4.7.23 port 50112 ssh2',
+    'Dec  8 09:14:02 halden-files sshd[2211]: pam_unix(sshd:session): session opened for user mira',
+    'Dec  8 09:41:37 halden-files sshd[2211]: pam_unix(sshd:session): session closed for user mira',
+  ];
+
+  const authLog = (lines: readonly string[], ending = '\n') =>
+    file(lines.length === 0 ? '' : `${lines.join('\n')}${ending}`, AUTH_LOG_PERMISSIONS);
+
+  const bornWithStaff = () => boxWith({ 'auth.log': authLog(STAFF_LINES), 'kern.log': emptyLog() });
+
+  const nowWithAuth = (log: FileNode) => boxWith({ 'auth.log': log, 'kern.log': emptyLog() });
+
+  it('does when its logs were cut back to the last line the staff left', () => {
+    expect(logsAsBorn(bornWithStaff(), nowWithAuth(authLog(STAFF_LINES)))).toBe(true);
+  });
+
+  it('does not when the contractor emptied a log the staff had written in', () => {
+    expect(logsAsBorn(bornWithStaff(), nowWithAuth(emptyLog()))).toBe(false);
+  });
+
+  it("does not when the contractor's own line is still after the staff's", () => {
+    const now = nowWithAuth(authLog([...STAFF_LINES, LOGIN_LINE.trimEnd()]));
+
+    expect(logsAsBorn(bornWithStaff(), now)).toBe(false);
+  });
+
+  it('does not when a staff line was cut with the rest: a gap in a log is a tell', () => {
+    expect(logsAsBorn(bornWithStaff(), nowWithAuth(authLog(STAFF_LINES.slice(0, 2))))).toBe(false);
+  });
+
+  it('does not when a staff line was cut from the middle', () => {
+    const now = nowWithAuth(authLog([STAFF_LINES[0] ?? '', STAFF_LINES[2] ?? '']));
+
+    expect(logsAsBorn(bornWithStaff(), now)).toBe(false);
+  });
+
+  it('does not when a staff line was edited', () => {
+    const edited = STAFF_LINES.map((line) => line.replace('10.4.7.23', '10.4.7.24'));
+
+    expect(logsAsBorn(bornWithStaff(), nowWithAuth(authLog(edited)))).toBe(false);
+  });
+
+  it('does not when two staff lines were run together into one', () => {
+    const [first = '', second = '', ...rest] = STAFF_LINES;
+
+    expect(logsAsBorn(bornWithStaff(), nowWithAuth(authLog([first + second, ...rest])))).toBe(
+      false,
+    );
+  });
+
+  it('does not when the staff lines were put back out of order', () => {
+    const now = nowWithAuth(authLog([...STAFF_LINES].reverse()));
+
+    expect(logsAsBorn(bornWithStaff(), now)).toBe(false);
+  });
+
+  it('does when the cut left the last line without its newline', () => {
+    expect(logsAsBorn(bornWithStaff(), nowWithAuth(authLog(STAFF_LINES, '')))).toBe(true);
+  });
+
+  it('does when the cut left blank lines behind', () => {
+    const now = nowWithAuth(
+      authLog(['', STAFF_LINES[0] ?? '', '', ...STAFF_LINES.slice(1)], '\n\n'),
+    );
+
+    expect(logsAsBorn(bornWithStaff(), now)).toBe(true);
+  });
+
+  it('does when a log born empty holds only a blank line, as `echo >` leaves it', () => {
+    expect(
+      logsAsBorn(
+        BORN,
+        boxWith({ 'auth.log': file('\n', AUTH_LOG_PERMISSIONS), 'kern.log': emptyLog() }),
+      ),
+    ).toBe(true);
+  });
+
+  it('does not when a line differs only by the spaces inside it', () => {
+    const now = nowWithAuth(authLog(STAFF_LINES.map((line) => line.replace('Dec  8', 'Dec 8'))));
+
+    expect(logsAsBorn(bornWithStaff(), now)).toBe(false);
+  });
+});
+
 describe("reading a contract's logs as its client does", () => {
   const firstStealth = (wanted: (missionNumber: number) => boolean): number => {
     for (let candidate = 70_000; candidate < 3_000_000; candidate++) {
@@ -133,15 +220,40 @@ describe("reading a contract's logs as its client does", () => {
     machineAt(missionNumber, missionTopology(missionNumber).frontBoxOctet ?? 0);
   const routerOf = (missionNumber: number) => computeApGatewayId(missionEssid(missionNumber));
 
-  const row = (path: string, content: string | null): OwnerPatchRow => ({
+  const row = (
+    path: string,
+    content: string | null,
+    { writerKey = 'ap:mission', updatedAt = '2026-12-07T17:02:11.000Z' } = {},
+  ): OwnerPatchRow => ({
     path,
     content,
     owner: 'root',
     permissions: content === null ? null : AUTH_LOG_PERMISSIONS,
     node_type: content === null ? null : 'file',
-    updated_at: '2026-12-07T17:02:11.000Z',
-    writer_key: 'ap:mission',
+    updated_at: updatedAt,
+    writer_key: writerKey,
   });
+
+  const STAFF_AUTH =
+    'Dec  6 10:02:44 web-12 sshd[3301]: Accepted password for ops from 10.0.0.7 port 40112 ssh2\n';
+  const STAFF_KERN =
+    'Dec  6 11:20:05 web-12 kernel: [UFW AUDIT] IN=eth0 SRC=10.0.0.7 DST=10.0.0.12 PROTO=TCP\n';
+
+  /** The staff's rows, written when the job was accepted, before anybody came in. */
+  const staffRows = (missionNumber: number): readonly OwnerPatchRow[] => {
+    const staff = {
+      writerKey: staffLogWriterKey(missionEssid(missionNumber)),
+      updatedAt: '2026-12-07T09:00:00.000Z',
+    };
+    return [
+      row('/var/log/auth.log', STAFF_AUTH, staff),
+      row('/var/log/kern.log', STAFF_KERN, staff),
+    ];
+  };
+
+  /** A row the contractor's visit left, later than the staff's. */
+  const laterRow = (path: string, content: string, writerKey = 'ap:mission') =>
+    row(path, content, { writerKey, updatedAt: '2026-12-07T18:30:00.000Z' });
 
   /** A journal holding `rows` for each machine named, and nothing for any other. */
   const journal = (rows: Readonly<Record<string, readonly OwnerPatchRow[]>>) => ({
@@ -198,6 +310,62 @@ describe("reading a contract's logs as its client does", () => {
 
     expect(await readUnseen(journal(bricked), singleHopKey)).toBe('seen');
     expect(await readUnseen(journal(routerBricked), portforward)).toBe('seen');
+  });
+
+  it("finds a box holding only the staff's lines unseen", async () => {
+    const lines = { [keyBoxOf(singleHopKey)]: staffRows(singleHopKey) };
+
+    expect(await readUnseen(journal(lines), singleHopKey)).toBe('unseen');
+  });
+
+  it("sees the contractor's login landed after the staff's lines", async () => {
+    const lines = {
+      [keyBoxOf(singleHopKey)]: [
+        ...staffRows(singleHopKey),
+        laterRow('/var/log/auth.log', `${STAFF_AUTH}${LOGIN_LINE}`),
+      ],
+    };
+
+    expect(await readUnseen(journal(lines), singleHopKey)).toBe('seen');
+  });
+
+  it('sees a log the contractor emptied where the staff had written', async () => {
+    const lines = {
+      [keyBoxOf(singleHopKey)]: [
+        ...staffRows(singleHopKey),
+        laterRow('/var/log/auth.log', '', 'a'.repeat(64)),
+      ],
+    };
+
+    expect(await readUnseen(journal(lines), singleHopKey)).toBe('seen');
+  });
+
+  it("finds the box unseen once the contractor cut back to the staff's last line", async () => {
+    const lines = {
+      [keyBoxOf(singleHopKey)]: [
+        ...staffRows(singleHopKey),
+        laterRow('/var/log/auth.log', `${STAFF_AUTH}${LOGIN_LINE}`),
+        // The cut, as root, after the login it cuts.
+        row('/var/log/auth.log', STAFF_AUTH, {
+          writerKey: 'a'.repeat(64),
+          updatedAt: '2026-12-07T18:45:00.000Z',
+        }),
+      ],
+    };
+
+    expect(await readUnseen(journal(lines), singleHopKey)).toBe('unseen');
+  });
+
+  it('sees the front box of a two-hop job emptied where the staff had written', async () => {
+    const lines = {
+      [frontBoxOf(twoHopKey)]: [
+        ...staffRows(twoHopKey),
+        laterRow('/var/log/kern.log', '', 'a'.repeat(64)),
+      ],
+      [keyBoxOf(twoHopKey)]: staffRows(twoHopKey),
+    };
+
+    expect(await readUnseen(journal(lines), twoHopKey)).toBe('seen');
   });
 
   it('answers error when a journal cannot be read', async () => {

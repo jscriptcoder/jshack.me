@@ -143,6 +143,20 @@ const networkByPublicIpVia = (spec: QuerySpec) =>
     findMissionState: findMissionStateVia(spec),
   });
 
+// When a contract's offer was posted, off its row; null when no row holds the number.
+const readPostedAtVia =
+  ({ supabase, label }: QuerySpec) =>
+  async (missionNumber: number) => {
+    const { data, error } = await supabase
+      .from('hireme_missions')
+      .select('posted_at')
+      .eq('number', missionNumber)
+      .maybeSingle();
+    logFailure(label, error);
+    const row = data as { posted_at: string } | null;
+    return { data: row === null ? null : Date.parse(row.posted_at), error };
+  };
+
 /**
  * Finding the box behind a public address and a port — the reads shared by every web
  * tool that reaches across networks. One definition at the adapter as well as in core:
@@ -160,16 +174,7 @@ const findMissionFilesVia =
     missionFilesForBox(query, {
       keySecret: process.env.MISSION_KEY_SECRET,
       rawSecrets: process.env.JSHACK_SECRETS,
-      readPostedAt: async (missionNumber) => {
-        const { data, error } = await supabase
-          .from('hireme_missions')
-          .select('posted_at')
-          .eq('number', missionNumber)
-          .maybeSingle();
-        logFailure(label, error);
-        const row = data as { posted_at: string } | null;
-        return { data: row === null ? null : Date.parse(row.posted_at), error };
-      },
+      readPostedAt: readPostedAtVia({ supabase, label }),
     });
 
 const webTargetDepsVia = ({ supabase, label }: QuerySpec): WebTargetDeps => ({
@@ -696,6 +701,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           });
           logFailure('http-fetch hireme drop', error);
           return { data: data as unknown, error };
+        },
+        readPostedAt: readPostedAtVia({ supabase, label: 'http-fetch hireme posted-at' }),
+        // The staff's lines on the contract's boxes, each a whole file under the staff's key. A
+        // row already there is kept: the lines are the box as it was born, written once.
+        writeStaffLogs: async (rows) => {
+          if (rows.length === 0) return { error: null };
+          const { error } = await supabase.from('patches').upsert(
+            rows.map((row) => ({ ...row, node_type: 'file' })),
+            { onConflict: 'machine_id,path,writer_key', ignoreDuplicates: true },
+          );
+          logFailure('http-fetch hireme staff logs', error);
+          return { error };
         },
       },
       // Only a fetch of hireme's `/contractors` reaches this: the roll, ranked and cut in

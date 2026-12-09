@@ -8,7 +8,10 @@
 //                                 number may be chosen (how a dev gets a contract with given
 //                                 axes) or drawn free at random. Prints the address the
 //                                 network now answers at. A job with a deadline is held due
-//                                 its hours from now, as the board would hold it.
+//                                 its hours from now, as the board would hold it, and its
+//                                 boxes' live logs are written their staff's lines, as the
+//                                 board writes them (a forensics or incident-response job
+//                                 needs MISSION_KEY_SECRET for that).
 //   drop <handle>                 Abandons the handle's active contract. The network stays
 //                                 reachable (it is persistent and shared); the handle is free
 //                                 to accept again. Refuses a handle with no active contract.
@@ -50,7 +53,11 @@ import {
   missionAddressForNumber,
   missionNumberForAddress,
 } from '../src/core/missions/missionNetwork.js';
-import { requireMissionSecret } from '../src/core/missions/missionSecret.js';
+import {
+  MissionSecretMissingError,
+  requireMissionSecret,
+} from '../src/core/missions/missionSecret.js';
+import { staffLogRows } from '../src/core/missions/staffLogs.js';
 import { missionDeadlineHours } from '../src/core/missions/missionShape.js';
 import { lateMailOf } from '../src/core/hireme/contracts.js';
 
@@ -99,6 +106,19 @@ const drawFreeNumber = async (): Promise<number> => {
   return refuse('Could not draw a free contract number');
 };
 
+/** The staff's lines for a job's boxes, or a refusal when the job is one whose trail needs the
+ *  mission secret and the operator has not supplied it. */
+const staffLogRowsOrRefuse = (missionNumber: number, postedAt: number) => {
+  try {
+    return staffLogRows(missionNumber, postedAt, process.env.MISSION_KEY_SECRET);
+  } catch (error) {
+    if (error instanceof MissionSecretMissingError) {
+      return refuse(`contract ${missionNumber} needs MISSION_KEY_SECRET; nothing accepted`);
+    }
+    throw error;
+  }
+};
+
 const accept = async (handle: string, chosen: number | null) => {
   const mailbox = await sr.from('email_accounts').select('handle').eq('handle', handle).maybeSingle();
   if (mailbox.error) fail('reading the mailbox', mailbox.error);
@@ -133,9 +153,20 @@ const accept = async (handle: string, chosen: number | null) => {
   const acceptedAt = Date.now();
   const hours = missionDeadlineHours(missionNumber);
   const late = hours === null ? null : lateMailOf(missionNumber);
+  // The boxes' staff lines, as the board writes them before it takes a job: dated from the
+  // posting, which a staged job's row records as the moment it was accepted.
+  const staffRows = staffLogRowsOrRefuse(missionNumber, acceptedAt);
+  if (staffRows.length > 0) {
+    const written = await sr.from('patches').upsert(
+      staffRows.map((row) => ({ ...row, node_type: 'file' })),
+      { onConflict: 'machine_id,path,writer_key', ignoreDuplicates: true },
+    );
+    if (written.error) fail("writing the staff's lines", written.error);
+  }
   const inserted = await sr.from('hireme_missions').insert({
     number: missionNumber,
     handle,
+    posted_at: new Date(acceptedAt).toISOString(),
     state: 'accepted',
     accepted_at: new Date(acceptedAt).toISOString(),
     due_at: hours === null ? null : new Date(acceptedAt + hours * 3_600_000).toISOString(),

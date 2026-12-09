@@ -13,6 +13,7 @@ import { canBoot } from '../boot/bootFiles.js';
 import { materializeMachineFs, type OwnerPatchRow } from './materializeMachineFs.js';
 import { withMissionFiles, type FindMissionFiles } from './missionBoxFiles.js';
 import type { Directory } from '../filesystem/types.js';
+import { staffLogWriterKey } from '../logging/staffLogWriter.js';
 
 export type FindMachinePatches = (query: {
   readonly machine_id: string;
@@ -27,7 +28,8 @@ export type GeneratedLanBox =
       readonly host: LanHost;
       readonly machineId: string;
       readonly fs: Directory;
-      /** The box as it was born: its base with any server-laid files, before the journal. */
+      /** The box as it was born: its base with any server-laid files and the lines its own
+       *  staff left in its logs before anybody came in, before the rest of the journal. */
       readonly born: Directory;
     }
   | { readonly kind: 'absent' }
@@ -49,7 +51,12 @@ export const generatedLanBox = async (
   const patches = await findPatches({ machine_id: machineId });
   if (patches.error) return { kind: 'error', cause: 'patches' };
   const fs = materializeMachineFs(laidFs, patches.data);
+  const staffKey = staffLogWriterKey(essid);
+  const born = materializeMachineFs(
+    laidFs,
+    (patches.data ?? []).filter(({ writer_key }) => writer_key === staffKey),
+  );
   // A bricked box cannot come up, so the forward reaches a dead host — whatever its
   // document root still holds.
-  return canBoot(fs).ok ? { kind: 'up', host, machineId, fs, born: laidFs } : { kind: 'absent' };
+  return canBoot(fs).ok ? { kind: 'up', host, machineId, fs, born } : { kind: 'absent' };
 };

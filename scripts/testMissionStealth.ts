@@ -1,16 +1,21 @@
 // Wire-check for A JOB THAT MUST BE DONE UNSEEN: the client, about to pay, reads the logs of the
 // machine the job needed rooted against that machine as it was born, and calls the deal off when
-// anyone was in. Driven end to end against a running `vercel dev` + supabase, staging each job
-// through the REAL `scripts/hireme.ts` and working it through the REAL /api endpoints.
+// anyone was in. Driven end to end against a running `vercel dev` + supabase, accepting each job
+// through the REAL board (or staging it through the REAL `scripts/hireme.ts`) and working it
+// through the REAL /api endpoints.
 //
 // Net-new under test (the locally-untypechecked api/ runtime):
+//   - ACCEPTING WRITES THE STAFF'S LINES: the board's accept leaves the target's live logs holding
+//     its staff's lines, under the staff's key, and a login's line lands after them.
 //   - THE LOGIN'S OWN LINES GIVE THE CONTRACTOR AWAY: the target rooted over :2222, the key mailed,
 //     and the job closes as dropped, nothing minted, the client saying the deal is off; a later
 //     mail is told there is no contract.
-//   - EMPTIED LOGS PAY: the target rooted, every log it was born with emptied as root, the key
-//     mailed, and the job completes at its unseen pay, half as much again.
-//   - AN EMPTIED LOG STAYS EMPTIED: a later login lands its one line on the emptied file, and none
-//     of the lines from before come back.
+//   - EMPTIED LOGS ARE SEEN: every log emptied as root reads as plainly as the login left alone.
+//   - LOGS CUT BACK TO THE STAFF'S LINES PAY: the job completes at its unseen pay, half as much
+//     again, and a later login lands its one line after the staff's.
+//   - A STAFF LINE CUT WITH THE REST IS SEEN.
+//   - A JOB WITH NO STAFF LINES (taken before they were written) still pays with its logs emptied.
+//   - THE OPERATOR'S STAGING WRITES THE STAFF'S LINES too, as the board does.
 //   - THE LOGS ARE READ ONLY ONCE THE JOB IS DONE: on a destroy job, a mail with the file still
 //     there is a miss and leaves the job open, dirty logs and all; the file removed, the next mail
 //     closes the job as dropped.
@@ -24,6 +29,7 @@
 // Exits 0 when all checks pass, 1 on failure, 2 on missing env or an unusable world.
 
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { signRequest } from '../src/core/signedRequest/sign.js';
 import type { Identity } from '../src/core/commands/types.js';
@@ -34,6 +40,9 @@ import { generateHomeLan } from '../src/core/generation/generateHomeLan.js';
 import { wifiPoolOf } from '../src/core/generation/generateWifi.js';
 import { machineIdForLanHost } from '../src/core/generation/lanTopology.js';
 import { RIDGEMONT } from '../src/core/generation/world.js';
+import { siteAddress } from '../src/core/generation/publisher.js';
+import { HIREME_DOMAIN } from '../src/core/generation/fixedSites.js';
+import { staffLogWriterKey } from '../src/core/logging/staffLogWriter.js';
 import { AUTH_LOG_PERMISSIONS } from '../src/core/logging/authLog.js';
 import { md5 } from '../src/core/generation/md5.js';
 import {
@@ -123,7 +132,10 @@ const stealthJobs = (kind: MissionKind, count: number): readonly number[] => {
   return found;
 };
 
-const [SEEN_KEY_JOB, CLEAN_KEY_JOB] = stealthJobs('key', 2) as [number, number];
+const [SEEN_KEY_JOB, EMPTIED_KEY_JOB, TRIMMED_KEY_JOB, CUT_KEY_JOB, BARE_KEY_JOB] = stealthJobs(
+  'key',
+  5,
+) as [number, number, number, number, number];
 const [DESTROY_JOB] = stealthJobs('destroy', 1) as [number];
 
 type Job = {
@@ -134,6 +146,8 @@ type Job = {
   readonly target: string;
   readonly gateway: string;
   readonly wallet: string;
+  /** The key the target's staff lines are written under. */
+  readonly staffKey: string;
 };
 
 const jobOf = (missionNumber: number, label: string, index: number): Job => {
@@ -150,13 +164,18 @@ const jobOf = (missionNumber: number, label: string, index: number): Job => {
     target: machineIdForLanHost(host, essid),
     gateway: computeApGatewayId(essid),
     wallet: `jsc${md5(`${RUN}:${missionNumber}`)}${md5(String(missionNumber)).slice(0, 8)}`,
+    staffKey: staffLogWriterKey(essid),
   };
 };
 
 const SEEN_KEY = jobOf(SEEN_KEY_JOB, 'a key job, its login left in the logs', 0);
-const CLEAN_KEY = jobOf(CLEAN_KEY_JOB, 'a key job, its logs emptied', 1);
-const DESTROY = jobOf(DESTROY_JOB, 'a destroy job, its logs left dirty', 2);
-const ALL_JOBS = [SEEN_KEY, CLEAN_KEY, DESTROY] as const;
+const EMPTIED_KEY = jobOf(EMPTIED_KEY_JOB, 'a key job, its logs emptied', 1);
+const TRIMMED_KEY = jobOf(TRIMMED_KEY_JOB, "a key job, its logs cut back to the staff's lines", 2);
+const CUT_KEY = jobOf(CUT_KEY_JOB, 'a key job, a staff line cut with the rest', 3);
+const BARE_KEY = jobOf(BARE_KEY_JOB, 'a key job with no staff lines, its logs emptied', 4);
+const DESTROY = jobOf(DESTROY_JOB, 'a destroy job, its logs left dirty', 5);
+const ALL_JOBS = [SEEN_KEY, EMPTIED_KEY, TRIMMED_KEY, CUT_KEY, BARE_KEY, DESTROY] as const;
+const HIREME_IP = siteAddress(HIREME_DOMAIN) ?? '';
 
 const contractor = generateIdentityIn(RIDGEMONT);
 const [homeEssid] = wifiPoolOf(RIDGEMONT);
@@ -248,6 +267,30 @@ const logsOn = async (job: Job): Promise<ReadonlyMap<string, string | null>> => 
   return new Map(rows.map(({ path, content }) => [path, content]));
 };
 
+/** The target's live logs as its staff left them: the rows under the staff's key, by path. */
+const staffLinesOn = async (job: Job): Promise<ReadonlyMap<string, string>> => {
+  const { data, error } = await sr
+    .from('patches')
+    .select('path, content')
+    .eq('machine_id', job.target)
+    .eq('writer_key', job.staffKey);
+  if (error) throw new Error(`staff read failed: ${error.message}`);
+  const rows = (data ?? []) as readonly { path: string; content: string | null }[];
+  return new Map(rows.map(({ path, content }) => [path, content ?? '']));
+};
+
+const linesOf = (content: string): readonly string[] => content.split('\n').filter(Boolean);
+
+/** Every log on the target written back as root to hold `staffContent` of it: what a careful
+ *  contractor's `head -n` and `>` leave. */
+const cutBackAsRoot = async (job: Job, staffContent: (path: string, staff: string) => string) => {
+  const staff = await staffLinesOn(job);
+  const paths = [...new Set([...(await logsOn(job)).keys(), ...staff.keys()])];
+  return Promise.all(
+    paths.map((path) => writeAsRoot(job, path, staffContent(path, staff.get(path) ?? ''))),
+  );
+};
+
 /** A root's write of `content` at `path` on the target, as the contractor would `>` it. */
 const writeAsRoot = (job: Job, path: string, content: string) =>
   post(
@@ -309,13 +352,49 @@ const balanceOf = async (address: string): Promise<number> => {
   return typeof balance === 'number' ? balance : -1;
 };
 
-const stage = async (job: Job) => {
+const fetchAt = (target: string, path: string, form: string) =>
+  post(
+    NETWORK,
+    signRequest(contractor, 'resolveHttpFetch', { target, port: 80, path, body: form }),
+  );
+
+const openMailbox = async (job: Job) => {
   const { error } = await sr.from('email_accounts').insert({
     handle: job.handle,
     password_md5: md5('s3cret'),
     signed_up_by: contractor.publicKeyHex,
   });
   if (error) throw new Error(`mailbox insert failed: ${error.message}`);
+};
+
+/** The job taken through the handle's own board, applied for at hireme.io's real door and
+ *  offered as a read of the board would offer it. */
+const stage = async (job: Job) => {
+  await openMailbox(job);
+  await fetchAt(HIREME_IP, '/apply', `email=${job.handle}`);
+  const board = await sr
+    .from('hireme_boards')
+    .select('address')
+    .eq('handle', job.handle)
+    .maybeSingle();
+  if (board.error || board.data === null) throw new Error(`no board for ${job.handle}`);
+  const ref = randomBytes(3).toString('hex');
+  const offered = await sr
+    .from('hireme_missions')
+    .insert({ number: job.missionNumber, handle: job.handle, state: 'offered', ref });
+  if (offered.error) throw new Error(`offer insert failed: ${offered.error.message}`);
+  const accepted = await fetchAt(
+    (board.data as { address: string }).address,
+    '/accept',
+    `offer=${ref}`,
+  );
+  if (accepted.status !== 200) throw new Error(`accept answered ${accepted.status}`);
+  console.log(`\n${job.label}: job ${job.missionNumber} at ${job.address}`);
+};
+
+/** The job staged by the operator's desk instead of a board. */
+const stageByOperator = async (job: Job) => {
+  await openMailbox(job);
   runHireme(['accept', job.handle, '--number', String(job.missionNumber)]);
   console.log(`\n${job.label}: job ${job.missionNumber} at ${job.address}`);
 };
@@ -349,12 +428,22 @@ const keyMail = (job: Job): string =>
 const workTheSeenKeyJob = async () => {
   const job = SEEN_KEY;
   await stage(job);
-  const rooted = await rootOver2222(job, 'seen');
-  const authLog = (await logsOn(job)).get('/var/log/auth.log') ?? '';
+  const staff = await staffLinesOn(job);
+  const staffAuth = linesOf(staff.get('/var/log/auth.log') ?? '');
   check(
-    'rooting the target over :2222 leaves its login in auth.log',
-    rooted.status === 200 && authLog.includes('Accepted password for root'),
-    `${rooted.detail}, auth.log ${authLog.split('\n').filter(Boolean).length} lines`,
+    "accepting through the board writes the target's live logs its staff's lines",
+    staff.size >= 3 && staffAuth.length > 0,
+    `${staff.size} logs under ${job.staffKey}, auth.log ${staffAuth.length} lines`,
+  );
+
+  const rooted = await rootOver2222(job, 'seen');
+  const authLog = linesOf((await logsOn(job)).get('/var/log/auth.log') ?? '');
+  check(
+    "rooting the target over :2222 leaves its login in auth.log, after the staff's lines",
+    rooted.status === 200 &&
+      authLog.slice(0, staffAuth.length).join('\n') === staffAuth.join('\n') &&
+      authLog.slice(staffAuth.length).some((line) => line.includes('Accepted password for root')),
+    `${rooted.detail}, auth.log ${authLog.length} lines`,
   );
 
   const mailed = await mailClient(job, keyMail(job));
@@ -377,41 +466,107 @@ const workTheSeenKeyJob = async () => {
   );
 };
 
-const workTheCleanKeyJob = async () => {
-  const job = CLEAN_KEY;
-  await stage(job);
-  const rooted = await rootOver2222(job, 'clean');
-  const dirty = [...(await logsOn(job))].filter(([, content]) => (content ?? '') !== '');
-  const emptied = await Promise.all(dirty.map(([path]) => writeAsRoot(job, path, '')));
+/** The job's key and wallet mailed, the client answering that the deal is off. */
+const checkSeen = async (job: Job, name: string, detail: string) => {
+  const mailed = await mailClient(job, keyMail(job));
   check(
-    'every log the login wrote can be emptied by its root',
-    rooted.status === 200 &&
-      dirty.length > 0 &&
-      emptied.every((answer) => answer.status === 200) &&
-      [...(await logsOn(job)).values()].every((content) => (content ?? '') === ''),
-    `${rooted.detail}, ${dirty.length} logs emptied: ${dirty.map(([path]) => path).join(', ')}`,
+    name,
+    mailed.status === 200 &&
+      (await stateOf(job)) === 'abandoned' &&
+      (await lastReply(job)).startsWith(SEEN) &&
+      (await balanceOf(job.wallet)) <= 0,
+    `${detail}, mail ${mailed.status}, state ${await stateOf(job)}`,
   );
+};
 
+/** The job's key and wallet mailed, the job completing at its unseen pay. */
+const checkPaid = async (job: Job, name: string, detail: string) => {
   const { pay, kind } = missionTerms(job.missionNumber);
   const mailed = await mailClient(job, keyMail(job));
   check(
-    'the right key with the logs as they were born pays the unseen pay',
+    name,
     mailed.status === 200 &&
       kind.endsWith(', unseen') &&
       (await stateOf(job)) === 'completed' &&
       (await balanceOf(job.wallet)) === pay,
-    `mail ${mailed.status}, state ${await stateOf(job)}, balance ${await balanceOf(job.wallet)} of ${pay}`,
+    `${detail}, mail ${mailed.status}, state ${await stateOf(job)}, balance ${await balanceOf(job.wallet)} of ${pay}`,
+  );
+};
+
+const allAnswered = (answers: readonly { status: number }[]): boolean =>
+  answers.length > 0 && answers.every((answer) => answer.status === 200);
+
+const workTheEmptiedKeyJob = async () => {
+  const job = EMPTIED_KEY;
+  await stage(job);
+  const rooted = await rootOver2222(job, 'emptied');
+  const emptied = await cutBackAsRoot(job, () => '');
+  await checkSeen(
+    job,
+    "every log emptied, the staff's lines with the login's, calls the deal off",
+    `${rooted.detail}, ${emptied.length} logs emptied ${allAnswered(emptied) ? 'ok' : 'FAILED'}`,
+  );
+};
+
+const workTheTrimmedKeyJob = async () => {
+  const job = TRIMMED_KEY;
+  await stage(job);
+  const rooted = await rootOver2222(job, 'trimmed');
+  const trimmed = await cutBackAsRoot(job, (_path, staff) => staff);
+  await checkPaid(
+    job,
+    "every log cut back to its staff's lines pays the unseen pay",
+    `${rooted.detail}, ${trimmed.length} logs cut back ${allAnswered(trimmed) ? 'ok' : 'FAILED'}`,
   );
 
-  // A plain login with the word already cracked, so the one line it writes is the whole log: the
-  // sweep's own lines, which would come back if the emptying had not stuck, are many.
-  const relogged = await sshAsRoot(job, 'clean-again', rooted.password ?? '');
-  const authLog = (await logsOn(job)).get('/var/log/auth.log') ?? '';
-  const lines = authLog.split('\n').filter(Boolean);
+  // A plain login with the word already cracked, so it writes one line: the sweep's own lines,
+  // which would come back if the cut had not stuck, are many.
+  const staffAuth = linesOf((await staffLinesOn(job)).get('/var/log/auth.log') ?? '');
+  const relogged = await sshAsRoot(job, 'trimmed-again', rooted.password ?? '');
+  const authLog = linesOf((await logsOn(job)).get('/var/log/auth.log') ?? '');
   check(
-    'an emptied log stays emptied: a later login lands on it alone',
-    relogged.status === 200 && lines.length === 1 && lines[0]!.includes('Accepted password'),
-    `ssh ${relogged.status}, auth.log ${lines.length} lines`,
+    "a log cut back stays cut back: a later login lands one line after the staff's",
+    relogged.status === 200 &&
+      authLog.length === staffAuth.length + 1 &&
+      authLog.slice(0, -1).join('\n') === staffAuth.join('\n') &&
+      authLog.at(-1)!.includes('Accepted password'),
+    `ssh ${relogged.status}, auth.log ${authLog.length} lines over ${staffAuth.length} staff`,
+  );
+};
+
+const workTheCutKeyJob = async () => {
+  const job = CUT_KEY;
+  await stage(job);
+  const rooted = await rootOver2222(job, 'cut');
+  // auth.log is cut back one line too far: the staff's first line goes with the login's.
+  const cut = await cutBackAsRoot(job, (path, staff) =>
+    path === '/var/log/auth.log' ? linesOf(staff).slice(1).join('\n') + '\n' : staff,
+  );
+  await checkSeen(
+    job,
+    "a staff line cut with the login's calls the deal off",
+    `${rooted.detail}, ${cut.length} logs cut back ${allAnswered(cut) ? 'ok' : 'FAILED'}`,
+  );
+};
+
+const workTheBareKeyJob = async () => {
+  const job = BARE_KEY;
+  await stageByOperator(job);
+  const staff = await staffLinesOn(job);
+  check(
+    "the operator's staging writes the target's staff lines, as the board does",
+    staff.size >= 3 && linesOf(staff.get('/var/log/auth.log') ?? '').length > 0,
+    `${staff.size} logs under ${job.staffKey}`,
+  );
+  // As a job taken before the staff's lines were ever written.
+  await sr.from('patches').delete().eq('machine_id', job.target).eq('writer_key', job.staffKey);
+
+  const rooted = await rootOver2222(job, 'bare');
+  const emptied = await cutBackAsRoot(job, () => '');
+  await checkPaid(
+    job,
+    'a job with no staff lines still pays with its logs emptied',
+    `${rooted.detail}, ${emptied.length} logs emptied ${allAnswered(emptied) ? 'ok' : 'FAILED'}`,
   );
 };
 
@@ -444,7 +599,7 @@ const workTheDestroyJob = async () => {
 };
 
 const main = async () => {
-  if (homeEssid === undefined || ALL_JOBS.some((job) => job.address === '')) {
+  if (homeEssid === undefined || HIREME_IP === '' || ALL_JOBS.some((job) => job.address === '')) {
     console.error('the world does not hold what this check assumes');
     process.exit(2);
   }
@@ -458,7 +613,10 @@ const main = async () => {
   await seedWordlist(contractor);
 
   await workTheSeenKeyJob();
-  await workTheCleanKeyJob();
+  await workTheEmptiedKeyJob();
+  await workTheTrimmedKeyJob();
+  await workTheCutKeyJob();
+  await workTheBareKeyJob();
   await workTheDestroyJob();
 
   await cleanup();
