@@ -42,7 +42,8 @@ record put back ("Restore-the-record jobs", v0.483.0, PR #805, 2026-11-25), and 
 an intruder named ("Forensics jobs", v0.484.0, PR #806, 2026-11-26), and the seventh, an intruder
 shut out and their damage undone ("Incident-response jobs", v0.485.0–v0.486.0, PRs #807–#808,
 2026-12-02), and two terms a client can set, a job done unseen or done in time ("Stealth and
-deadlines", v0.500.0–v0.501.0, PRs #823–#824, 2026-12-07).
+deadlines", v0.500.0–v0.501.0, PRs #823–#824, 2026-12-07), with every box an unseen job reads
+born with its staff's lines (v0.502.0–v0.503.1, PRs #826–#828, 2026-12-09).
 It sits
 on top of the contractor boards
 ([`hireme-architecture.md`](./hireme-architecture.md)), emailit.io
@@ -580,9 +581,44 @@ job can carry both.
   `core/missions/stealth.ts`): the same files, each holding what it held. Anything else, a line,
   a missing or extra log, a machine that no longer boots, closes the job as dropped through
   `hireme_drop` with "They know someone was in. The deal is off.", and nothing is paid. Logs are
-  read only after the work checks out, so a miss leaves the job open. The way through is to empty
-  what the logins wrote, as root, on each box: `echo > /var/log/auth.log` on the inside box, then
-  again on the front box after leaving it.
+  read only after the work checks out, so a miss leaves the job open. Logs are compared by lines:
+  blank lines and a missing last newline are not noticed, so a careful cut need not match byte for
+  byte, but a line cut, changed, run into another or moved is.
+- **Born in use** (v0.502.0–v0.503.1, PRs #826–#828, 2026-12-09): every machine an unseen job
+  reads was in use before the job was posted, on every job and not only unseen ones, so its live
+  logs hold its staff's lines and an emptied log is as plain a tell as a left one. The way through
+  is to cut each log back to the staff's last line, as root, the contractor's own lines after it
+  (`head -n <staff lines> /var/log/auth.log > /tmp/a; cat /tmp/a > /var/log/auth.log`).
+  - **Written at accept**, before the store's accept, as journal rows under the staff's key
+    `staff:<essid>` (`staffLogWriterKey`, `core/logging/staffLogWriter.ts`), one per live log, by
+    the board's door and by `hireme.ts accept` alike (`staffLogRows`,
+    `core/missions/staffLogs.ts`, server only). Nobody else writes under that key and a row
+    already there is left as it is, so the rows are exactly what the box was born holding: the
+    client's check reads the box as generated plus those rows alone (`generatedLanBox`'s `born`;
+    `routerUnseen`'s for the router). A failed write accepts nothing. A job accepted before
+    v0.502.0 has no rows and is checked against empty logs. Forensics and incident jobs need
+    `MISSION_KEY_SECRET` to write them, as their trails do. A stranger's line written on a box
+    before its job is accepted is lost under the newer staff row, which reaching it first would
+    mean guessing its 195 address; accepted.
+  - **The lines** are a pure function of the number and `posted_at`, on the stream
+    `mission-staff-<number>-<box>-<posted_at>`, dated in the day before the posting, in time
+    order, and only what is true on the box. The box facing the internet (the target on one hop,
+    the front box on two) takes root sessions from one to three staff homes and strangers' failed
+    tries; the target behind a front box takes sessions from the front box only. `access.log`
+    names the pages the box serves at their sizes, `kern.log` the firewall dropping the gateway's
+    SSDP broadcast, `vsftpd.log` anonymous logins, `mysql.log` the application's queries on its
+    own tables, `redis.log` and `snmpd.log` saves, connects and polls. A log whose daemon does not
+    run stays empty. A busy log holds 30 to 80 lines, a quiet one 5 to 20.
+  - **The router** of a portforward job runs sshd and nothing else that logs: its admin's root
+    sessions from the machine its own `auth.log.1` names and strangers' failed tries
+    (`auth.log`), the firewall dropping strangers' probes of a port it neither serves nor forwards
+    (`kern.log`), and logrotate at the midnight inside the day (`syslog`). It serves no web and
+    runs no agent, so `access.log` stays empty and there is no `snmpd.log`.
+  - **Beside a trail**, the live logs carry on from it: they begin after the last line of the
+    forensics or incident trail in `auth.log.1`, and the trail's own staff keep logging in.
+    Sessions that began before it are dropped whole, never cut in two; where none is left, the
+    log is drawn again over the minutes that remain and keeps one session, so a running daemon's
+    log is never empty.
 - **In time** (`missionDeadlineHours`): about a quarter of all jobs, black-hat and white-hat,
   independent of the first draw: **2 hours** on a single-box job, **4** on a two-hop one.
   Accepting stores `due_at`, the server's clock plus the hours, counted once so the briefing names
@@ -2103,8 +2139,11 @@ against a ceiling of 313,375 B.
   lowering the rank); `testContractorsRoll.ts` (7: the roll's order, a standing-0 handle left
   off, twenty at most, a planted file ignored, a form refused, the front page's link, the log);
   `testMissionPay.ts` (15: every reply, the race paying once, the hole, the send
-  limit); `testMissionStealth.ts` (8: a login left in the logs drops the job, emptied logs pay,
-  an emptied log stays emptied, a destroy job's logs unread while the file stands);
+  limit); `testMissionStealth.ts` (15: accepting through the board or the operator writes the
+  staff's lines, a login lands after them and drops the job, emptied logs are seen, cut back to
+  the staff's lines pays and stays cut back, a staff line cut with the rest is seen, a job with no
+  staff lines pays emptied, a destroy job's logs unread while the file stands, and a portforward
+  job's router emptied is seen and cut back pays);
   `testMissionDeadline.ts` (10: the due time held and briefed, a read past it closing the job
   once, the slot held a day, a late key and a late drop, a key in time paid, two reads at once); `testMissionContracts.ts` (11: the root view, through real accepts, a drop and a
   completion); one per leak route, each from the scan to the payout and each way a route closes:
@@ -2452,7 +2491,9 @@ Set aside by the white-hat kinds, in `backlog.md`: the script jobs (legacy's `sc
   the portforward job's table); `cleanupPlant.ts` (a cleanup target's implant, decoys, listener
   and placeholders, server only), `forensicsTrail.ts` (a forensics job's intruder, card and
   trail, server only), `incidentTrail.ts` (an incident-response job's way in and its two logs, server
-  only), `intruderLogs.ts` (the log lines the two share), `secretDraws.ts` (the streams under the mission secret and the outside
+  only), `intruderLogs.ts` (the log lines the two share), `staffLogs.ts` (the staff's lines a
+  box is born with and the rows the accept writes, server only), `stealth.ts` (the unseen check,
+  server only), `secretDraws.ts` (the streams under the mission secret and the outside
   addresses an intruder's work names, server only) and `whiteHatLogin.ts` (a white-hat hash
   back to its word, server only).
 - **The lay-in and the doors**: `core/network/missionBoxFiles.ts`, `core/sessions/doorAdmission.ts`,

@@ -2122,7 +2122,34 @@ agreed order:
     "Too late. The deal is off." in the inbox once. Two small findings, neither caused by the
     slices, are in `backlog.md` ("Missions stealth-and-deadlines close-out findings"). Announced
     on valleynews.io `/dev` (story 35). The plan is retired.
-    **Pick up here (2026-12-08):** the owner's choice from `backlog.md`.
+68. ✅ **Missions live logs (v0.502.0–v0.503.1, PRs #826–#828, merged 2026-12-09).** The next
+    missions follow-up: a box born with live logs of its own, so emptying them no longer beats an
+    unseen job. As built ([`missions-architecture.md`](./missions-architecture.md), "Stealth and
+    deadlines", "Born in use"):
+    - **The boxes** (v0.502.0, #826): accepting any job writes, before the store's accept, one
+      journal row per live log on the target and, on two hops, the front box, under the staff's
+      key `staff:<essid>` (`staffLogRows`, `core/missions/staffLogs.ts`). The lines are dated in
+      the day before the posting and hold only what is true on the box: staff sessions from their
+      homes or the front box, strangers' failed tries, its pages, its tables. The unseen check
+      reads the box as born with those rows alone, compared by lines.
+    - **The router** (v0.503.0, #827): a portforward job's router gets its admin's sessions,
+      strangers' tries and dropped probes, and the night's log rotation; it runs no web, so its
+      web log stays empty.
+    - **Beside a trail** (v0.503.1, #828): sessions that began before a forensics or incident
+      trail's last line are dropped whole, never cut in two.
+
+    No migration. Mutation gates: the boxes 292 killed, 25 survived; the router 122 killed, 15
+    survived; the trail fix 20 killed, 2 survived; every survivor equivalent or unreachable.
+    Wire-checks: `testMissionStealth` 15/15, the other mission and hireme checks green.
+    **Close-out (2026-12-09, v0.503.0):** one browser run with a fresh player staged trusted and
+    three unseen jobs offered with the service role. `echo > /var/log/auth.log` on a key job got
+    "They know someone was in."; `head -n 71 /var/log/auth.log > /tmp/a; cat /tmp/a >
+    /var/log/auth.log` on another paid §2,200; a portforward router rooted with msfconsole, the
+    forward written and `auth.log` cut back to its staff's lines paid §2,950; a forensics box's
+    live logs began after its trail. One finding, a database query left without its connect
+    beside a trail, was fixed as v0.503.1. Not announced, by the owner's choice. The plan is
+    retired.
+    **Pick up here (2026-12-09):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan

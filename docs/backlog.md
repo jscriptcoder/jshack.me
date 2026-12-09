@@ -265,11 +265,15 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     black-hat jobs must be done unseen (`/var/log` on every box in scope as born) and about a
     quarter of all jobs in time (2 hours, 4 on two hops); each pays half again and is a grade
     harder, and a failure counts as a drop (`missions-architecture.md`, "Stealth and deadlines";
-    `project-status.md`, item 67). Set aside: **a box born with a live log of its own**, so the
-    contractor must cut only their own lines; **a hidden listener** that must not show in `ps`;
+    `project-status.md`, item 67). Set aside: **a hidden listener** that must not show in `ps`;
     **the tamper job's `audit_log` table**; **the gateway's logs**; **white-hat stealth**; **a
     listener that must survive a later check** (pay after a delay); **a late fee** instead of the
     job lost; **an extension**.
+  - **Live logs — SHIPPED (v0.502.0–v0.503.1, 2026-12-09).** Every box an unseen job reads is
+    born with its staff's lines, written at accept, so an emptied log is seen and the contractor
+    must cut back to the staff's last line (`missions-architecture.md`, "Stealth and deadlines";
+    `project-status.md`, item 68). Set aside: the gateway of any job but a portforward one, which
+    nobody's check reads.
   - **Places posting vacancies** that say how they run (the old `hireit.io` idea), and a second,
     darknet operator.
   - **Look-alike offers.** An offer's line shows only client, kind, pay and pitch, so two jobs read
