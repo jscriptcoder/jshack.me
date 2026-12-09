@@ -16,12 +16,14 @@ opening or merging a pull request.
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | **Core unit** (`src/core/**/*.test.ts`)             | Pure logic: commands through `execute(env, args, flags)`, generators, resolvers, server handlers called as `handleX(envelope, deps)` with injected fakes, permission walks, signature verification | Real database columns and constraints, whether `api/*.ts` routes to a handler, Vercel's module resolution, anything in a real browser | `npm run test:run`, or `npx vitest run <path>`                                              |
 | **UI and adapter** (`src/ui/**`, `src/adapters/**`) | Solid components rendered in jsdom; the state module; adapters sending real signed envelopes to a stubbed `fetch`                                                                                  | Real keyboard focus, CSS and layout (Tailwind is not loaded in tests), timing, a real network                                         | same                                                                                        |
+| **MCP server unit** (`mcp/src/**/*.test.ts`)        | `jshack-mcp`'s logic: flags, key names, when a `run` is done, the tools over a scripted terminal and a fake clock                                                                                  | A real browser and the deployed page                                                                                                  | same                                                                                        |
+| **MCP wire-check** (`scripts/testMcpSession.ts`)    | The built server driven over stdio as a client does, against `vercel dev`: every tool through real play                                                                                            | Anything on production                                                                                                                | `npx tsx scripts/testMcpSession.ts` after `npm run build -w mcp`, with the local stack up   |
 | **Wire-checks** (`scripts/test*.ts`)                | The `api/` runtime: envelope → handler → Supabase → status and body, and which rows land or do not land in tables                                                                                  | The client and the browser                                                                                                            | `npx dotenv -e .env.development.local -- npx tsx scripts/<name>.ts` with the local stack up |
 | **Browser E2E** (`agent-browser`, the `e2e` skill)  | The playable loop through the real UI against the real server: the editor, keyboard, two-player journeys                                                                                           | Nothing is recorded or replayable; each run is driven by hand                                                                         | `.claude/skills/e2e/SKILL.md`                                                               |
 | **Mutation** (Stryker)                              | That the tests would fail if the code changed                                                                                                                                                      | It produces hypotheses; survivors need hand-checking                                                                                  | the scoped recipe below                                                                     |
 | **Secrets** (`scripts/checkSecrets.ts`)             | That no uncrackable password reaches `dist/`                                                                                                                                                       | Lint also forbids `__plaintext.js` and `src/test/` to code that ships                                                                 | `npm run build`                                                                             |
 | **Budget** (`scripts/checkBudgets.ts`)              | Bundle size, the average box build time of each set (the landmarks, each town, the corporations), and the time to build findit's generated web                                                     | Timing is skipped on Vercel                                                                                                           | `npm run build`                                                                             |
-| **Types** (`npm run typecheck` = `tsc -b`)          | `src/` (tests included), `api/`, `scripts/`, `vite.config.ts` under strict settings                                                                                                                | SQL column names (strings), swapped arguments of the same type                                                                        | `npm run typecheck`                                                                         |
+| **Types** (`npm run typecheck` = `tsc -b`)          | `src/` (tests included), `api/`, `scripts/`, `mcp/`, `vite.config.ts` under strict settings                                                                                                        | SQL column names (strings), swapped arguments of the same type                                                                        | `npm run typecheck`                                                                         |
 | **Lint** (`npm run lint`)                           | ESLint recommended + TypeScript rules, Solid rules on non-test code, the `.js` import rule                                                                                                         | Formatting                                                                                                                            | `npm run lint`                                                                              |
 
 Size as of 2026-11-22 (v0.478.0): **347 test files** and **155 wire-check scripts**; the whole
@@ -36,7 +38,7 @@ Prettier's output). `npm run lint` does not check formatting.
 
 `vite.config.ts` configures Vitest: `globals: true`, `environment: 'jsdom'` for every file,
 `setupFiles: './src/test/setup.ts'` (the jest-dom matchers, and a no-op `scrollIntoView`, which jsdom
-does not implement), `testTimeout: 30000`, `include: ['src/**/*.test.{ts,tsx}']`, and
+does not implement), `testTimeout: 30000`, `include: ['src/**/*.test.{ts,tsx}', 'mcp/src/**/*.test.ts']`, and
 `css: { include: [/src\/index\.css/] }`, so the theme tests can read `index.css`. The 30-second timeout is a correctness setting: under
 Stryker's instrumentation the default 5 seconds failed the dry run, so no mutants ran at all.
 Solid's hot reload is off under test (its virtual module does not resolve in jsdom), and Tailwind is
@@ -185,10 +187,18 @@ Wire-check rules:
   colliding). Re-run before treating it as a regression.
 - Many older scripts still ignore seed-insert errors. Treat a suspicious pass as "was the fixture
   really built?" first.
+- **`testMcpSession.ts` is different:** it plays through `jshack-mcp`, not the endpoints. It drives
+  the **built** server (`mcp/dist/server.js`) over stdio with the MCP SDK's client, so run
+  `npm run build -w mcp` first, and `npx playwright install chromium` once per machine. It plays a
+  fresh player: a nano round trip, a network cracked and joined, a lynx form, a mail sent through
+  the editor, Ctrl-C, a second start on the same profile, and a page with no contract refused (30
+  checks). `GAME_URL` points it elsewhere than `http://localhost:3100`. It needs no service-role
+  key and deletes its `~/.jshack-mcp/profiles/wirecheck-*` folder.
 
 ## Mutation testing
 
-`stryker.config.json` mutates `src/core/**/*.ts` with the Vitest runner and per-test coverage. A
+`stryker.config.json` mutates `src/core/**/*.ts` with the Vitest runner and per-test coverage
+(`--mutate` reaches other files too: `mcp/src/<file>.ts`, or a UI file's changed lines). A
 **whole-suite run never finishes on this repository** (Stryker's dry run of the full suite under
 instrumentation is too slow), so every real run is a scoped battery. Run it once per phase, at the
 end, before the pull request, not on every change. `npm run test:mutation` runs that whole-suite

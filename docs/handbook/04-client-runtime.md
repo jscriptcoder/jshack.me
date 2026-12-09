@@ -425,6 +425,35 @@ is the one effect that is not neon-only: its bars show live game state, so it dr
 theme. A plain theme shows no glow, glitch or cursor but keeps the player's choice for the next neon
 one. Reduced motion stops the glitch and the blink whatever the effects say.
 
+## The terminal contract
+
+The terminal's markup is read by a program outside this repository's deployment: `jshack-mcp`
+(`mcp/`, published on npm), the MCP server agents play through. It opens the deployed game and
+reads the page, never the code, so every installed copy depends on these attributes:
+
+- **On the app's root** (`App.tsx`): `data-terminal-contract` (the contract's version,
+  `TERMINAL_CONTRACT`), `data-state` and `data-screen`. `data-state` is derived from the phase, a
+  halted boot, `pendingPrompt`, `overlayMode` and `shellState()` in `state.ts`: `start` (the form),
+  `booting`, `halted` (a bricked box's panic), `ready`, `busy`, `question` (a prompt such as
+  `su`'s `Password:`), `editor` (nano or a mail being written), `browser` (lynx) or `card`
+  (author). `data-screen` goes up by one on every scrollback reset (`clear`, Ctrl-L, the reset in
+  `state.ts`), so a reader can tell a cleared screen from an unchanged one.
+- **Markers:** `data-terminal-output` around the shell's lines (each a `data-kind` div),
+  `data-terminal-prompt` on the live prompt and on nano's overwrite question,
+  `data-terminal-overlay` around the full-screen programs.
+- **Waiting on the server:** `Nano`'s textarea carries `aria-busy` while a write-out is out, and
+  `Lynx`'s `main` while a request is; the reader reports either as `busy`. An overlay's
+  `role="status"` line is the reply's status. Nano's buffer is read from the textarea's value,
+  which no `innerText` includes.
+
+The reader is `mcp/src/readTerminal.ts`. `src/ui/screens/terminalContract.test.tsx` renders the real
+`<App>` and reads it with that same function, so renaming a marker fails a test here. A change that
+an already-published server would misread (a state renamed or removed, a marker moved, a meaning
+changed) bumps `TERMINAL_CONTRACT` in both `App.tsx` and `mcp/src/startup.ts` in the same pull
+request, and needs a new `jshack-mcp` release; an older server then refuses the page with "Update
+jshack-mcp" rather than misreading it. The e2e skill's `wait-for-prompt.js` waits on the same
+`data-state`.
+
 ## Rules you must not break
 
 1. **Importing `ui/state.ts` has no side effects.** Anything derived from config or storage is built
@@ -448,6 +477,8 @@ one. Reduced motion stops the glitch and the blink whatever the effects say.
     error must not brick a box.
 11. **The `?fresh` flag is spent when read.** Otherwise every reload of an `xterm` tab would boot
     fresh and demote an elevated player while their `su` row stays open.
+12. **The terminal's markup is a public contract.** A change `jshack-mcp` would misread bumps
+    `TERMINAL_CONTRACT` on both sides (see "The terminal contract" above).
 
 ## How to…
 
@@ -542,6 +573,7 @@ clears it automatically.
 | `src/ui/screens/Terminal.test.tsx`                                                                       | Renders the terminal, types with `fireEvent`, and waits for the prompt with an `awaitPrompt()` helper: echo, busy bar, completion, Ctrl-L, themes, focus, overlays, sub-shell prompts.                               |
 | `App.test.tsx`, `BootScreen.test.tsx`, `Intro.test.tsx`                                                  | Phase gate with fake storage and fake timers; boot hand-off and panics with an injected `resolveBoot`; form validation.                                                                                              |
 | `Nano.test.tsx`, `Lynx.test.tsx`, `TerminalLoading.test.tsx`                                             | Prop-driven: an `onSave` or `onFollow` spy stands in for the state module; the busy bar takes only a command name.                                                                                                   |
+| `terminalContract.test.tsx`                                                                              | The terminal contract: renders the real `<App>` in each state and reads it with `jshack-mcp`'s own `readTerminal`.                                                                                                   |
 | `renderPage.test.ts`, `env.test.ts`, `activeRoot.test.ts`, `sessionRehydrate.test.ts`, persistence tests | Pure units.                                                                                                                                                                                                          |
 
 Patterns worth copying: inject storage, location and history rather than touching globals; keep

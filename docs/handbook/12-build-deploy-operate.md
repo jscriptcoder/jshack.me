@@ -99,6 +99,26 @@ The client and the server are one deployment, so they always ship together. That
 regenerate the world, and a client and server built from different generator versions would
 disagree about every machine.
 
+### Releasing `jshack-mcp`
+
+The MCP server in `mcp/` ships separately, to npm, and agents run whatever version they installed.
+
+1. Any change to `mcp/` bumps the version in `mcp/package.json`, which is the server's own (a game
+   change still bumps the game's). The tool descriptions in `mcp/src/server.ts`, `mcp/README.md`
+   and `llms.txt`'s "Play through MCP" describe the same tools and flags; change them together.
+2. Merge the change, then the owner publishes from the repository root: `npm publish -w mcp`.
+   `prepublishOnly` rebuilds `dist/` first. npm refuses to publish without two-factor
+   authentication on the account. A registry read can trail a publish by a few seconds.
+3. To try the package before publishing: `npm pack -w mcp`, then
+   `npx -y --package <path>.tgz jshack-mcp`. A bare `npx -y <path>.tgz` never starts the command.
+4. Check it: `npx -y jshack-mcp --profile <name>` from an empty folder, driven by an MCP client, reaches
+   `ready` on production after a `new_game`.
+
+A game change that breaks the terminal contract needs both: the bumped contract on the game's side
+and a published server that reads it ([chapter 4](./04-client-runtime.md#the-terminal-contract)).
+Deploy the game first and publish straight after; an older server refuses the new page with
+"Update jshack-mcp" in between.
+
 ## Changing the cloud schema
 
 The Supabase CLI is normally **unlinked**. For each cloud project, dev first, then prod:
@@ -216,6 +236,17 @@ installed with until it is reinstalled.
     from a file, keeping its id and its day; `remove <id>` deletes it, and its address is a 404
     from then on. Each prints the story it is about to change, and the database, before it
     writes. There is no undo.
+- **The firewall.** The team is on Vercel's Hobby plan: runtime and request logs keep one hour, and
+  there are no Observability queries. One custom rule is live, `api-per-ip`: `/api/*` at 300
+  requests per 60 seconds per IP, fixed window, answered `429`. Hobby allows one rate-limit rule a
+  project, and its counters are per region. It was sized at about ten times the busiest minute of
+  `testMcpSession.ts`, an agent playing at machine speed (32 requests); measure again if the client
+  starts making more requests per command. Manage it with the CLI: `vercel firewall rules list`,
+  `vercel firewall rules add … --yes` (stages a draft), `vercel firewall diff`, `vercel firewall
+publish --yes`.
+- **Agents.** Players driving `jshack-mcp` are told apart only by the user-agent their browser sends,
+  which ends ` jshack-mcp/<version>` and shows in Vercel's request logs. Nothing in the game marks
+  them.
 - **Querying the local database**:
   `docker exec supabase_db_jshack-me psql -U postgres -tAc "select count(*) from patches"`.
   (`supabase db psql -c` does not exist in the CLI version used.)

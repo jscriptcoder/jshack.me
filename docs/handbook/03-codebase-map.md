@@ -12,6 +12,7 @@ Sizes are as of v0.478.0 (2026-11-22): about 90,300 lines of non-test TypeScript
 index.html              Static page shell: meta tags, favicon, <div id="root">, loads src/main.tsx
 src/                    The game (client) and the shared core
 api/                    The four Vercel Functions (every file here is an endpoint)
+mcp/                    jshack-mcp, the MCP server agents play through (an npm workspace, published on its own)
 scripts/                Build helpers, wire-checks, operator scripts
 supabase/               Database migrations and local stack config
 public/                 Static assets served as-is (favicon, social image, robots.txt, sitemap.xml)
@@ -120,6 +121,26 @@ the generated world), `passwords.ts` (the word behind a generated hash), and `fa
 `network.ts`, `patches.ts`, `sessions.ts`, `wallet.ts`. Each is one `POST` endpoint routing on the payload's
 `action`. Do not add helper modules here: every file becomes a deployed function. See
 [chapter 10](./10-server-and-database.md).
+
+## `mcp/`
+
+`jshack-mcp`, published on npm: an MCP server that opens the deployed game in a headless Chromium
+(Playwright) and offers its terminal to an agent as five tools over stdio. No game logic lives here;
+it reads the terminal's markup contract ([chapter 4](./04-client-runtime.md#the-terminal-contract)).
+
+```text
+mcp/src/server.ts        Entry point and the five tools (new_game, run, screen, keys, editor_save)
+mcp/src/startup.ts       Flags (--profile, --url, --headed), the contract version it reads, the user-agent
+mcp/src/browser.ts       Playwright: one persistent profile per --profile, key presses, filling nano
+mcp/src/readTerminal.ts  Reads the page's contract; serialised into the page, so self-contained
+mcp/src/runLoop.ts       When a run is done, which lines it returns, the 400-line cap
+mcp/src/player.ts        The tools' logic over a terminal and a clock, both injected
+mcp/src/keys.ts          Key names and text into presses
+mcp/README.md            The package's README: install, client setup, tools, states
+```
+
+`npm run build -w mcp` writes `mcp/dist/` (git-ignored); the game's build does not build it. A
+player's profile lives outside the repo, in `~/.jshack-mcp/profiles/<name>`.
 
 ## `scripts/`
 

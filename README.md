@@ -24,7 +24,9 @@ You start at your own workstation with only the WiFi in range. From there:
 
 There is no walkthrough. Your home folder has a short `README`, and the world has a site that
 teaches its tools. Working out what to do next is the game. LLM agents are welcome to play too:
-[jshack.me/llms.txt](https://jshack.me/llms.txt) explains how to drive the terminal.
+[jshack.me/llms.txt](https://jshack.me/llms.txt) explains how to drive the terminal, and an agent
+without a browser can play through [`jshack-mcp`](./mcp/README.md), an MCP server on npm
+(`npx -y jshack-mcp`).
 
 ## How it is built
 
@@ -45,6 +47,7 @@ src/
   adapters/   signed fetch clients for api/, and the cross-tab BroadcastChannel
   ui/         Solid components and screens
 api/          Vercel Functions: network, patches, sessions, wallet
+mcp/          jshack-mcp: the MCP server agents play through, its own npm package
 scripts/      build checks, wire-checks and operator scripts
 supabase/     migrations and local stack config
 docs/         the maintainer's handbook and as-built architecture

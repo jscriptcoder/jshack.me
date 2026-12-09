@@ -2289,3 +2289,60 @@ state costs you more than one wrong attempt.
   `gh pr view <#> --json state,mergeCommit` before touching anything. The recovery is
   `git reset --hard origin/main`, but verify first that the squash really contains the orphaned
   commit (`git diff origin/main <sha>` should show only later additions).
+
+---
+
+## 8. The MCP server (`jshack-mcp`)
+
+`mcp/` is `jshack-mcp`, the MCP server agents play through without a browser of their own
+(published on npm; users' docs are [`mcp/README.md`](../mcp/README.md) and `llms.txt`'s "Play
+through MCP"). It opens the **deployed** game in a headless Chromium through Playwright and offers
+its terminal as five tools; no game logic lives in it. As-built:
+[`project-status.md`](./project-status.md), item 69.
+
+- **The terminal markup is a public contract.** The server reads the page, not the code, so a UI
+  change can break every installed copy. What it reads:
+  - on the app's root (`App.tsx`): `data-terminal-contract` (the version, `TERMINAL_CONTRACT`),
+    `data-state` (`start`, `booting`, `halted`, `ready`, `busy`, `question`, `editor`,
+    `browser`, `card`) and `data-screen` (goes up on every scrollback reset);
+  - `data-terminal-output` around the shell's lines (each `data-kind`), `data-terminal-prompt`
+    on the live prompt and on nano's overwrite question, `data-terminal-overlay` around the
+    full-screen programs;
+  - `aria-busy` on `Nano`'s textarea and `Lynx`'s `main` while a write-out or a request is out
+    (read as `busy`), and an overlay's `role="status"` line.
+
+  `src/ui/screens/terminalContract.test.tsx` renders the real `<App>` and reads it with the
+  server's own `mcp/src/readTerminal.ts`, so renaming a marker fails a test. **A change that a
+  published server would misread** (a state renamed or removed, a marker moved, a meaning changed)
+  bumps the version in both places, `App.tsx`'s and `mcp/src/startup.ts`'s `TERMINAL_CONTRACT`, in
+  the same PR, and needs a new `jshack-mcp` release: an older server then refuses the page with
+  "Update jshack-mcp" instead of misreading it. The e2e skill's `wait-for-prompt.js` reads the
+  same `data-state`.
+- **`readTerminal()` is serialised into the page** with `page.evaluate`, so it takes no imports and
+  closes over nothing, and declares no named inner functions (the bundler's name helper is not in
+  the page). Keep it one self-contained function.
+- **The workspace.** `mcp/` is an npm workspace with its own `package.json`. The root gates cover
+  it: `npm run typecheck` (the root `tsconfig.json` references `mcp/`), `npm run lint`, and
+  `npm run test:run` (vitest includes `mcp/src/**/*.test.ts`). The game's `npm run build` does
+  **not** build it: `npm run build -w mcp` writes `mcp/dist/` (git-ignored).
+- **Its wire-check**, `scripts/testMcpSession.ts`, drives the **built** server over stdio as a
+  client does, against `vercel dev` (or `GAME_URL`): every tool, a nano round trip, a network
+  joined, a lynx form, a mail sent through the editor, Ctrl-C, a second start on the same profile,
+  and a page with no contract refused. Run `npm run build -w mcp` first and
+  `npx playwright install chromium` once per machine. It plays fresh players into the local
+  database and deletes its `~/.jshack-mcp/profiles/wirecheck-*` folder.
+- **Versions.** Any change to `mcp/` bumps `mcp/package.json`'s version, which is the server's own
+  and separate from the game's (a game change still bumps the game's). The tool descriptions in
+  `mcp/src/server.ts`, the README and `llms.txt` describe the same tools and flags: change them
+  together.
+- **Publishing is the owner's.** `npm publish -w mcp` from the repo root; `prepublishOnly`
+  rebuilds `dist/` first, and npm refuses without 2FA on the account. To try a package before
+  publishing, `npm pack -w mcp`, then `npx -y --package <path>.tgz jshack-mcp`: `npx -y
+  <path>.tgz` alone never starts the command. A registry read can trail a publish by seconds.
+- **On production.** The server's browser sends a user-agent ending ` jshack-mcp/<version>`, so
+  Vercel's request logs tell its players apart; nothing in the game does. A Vercel Firewall rule,
+  `api-per-ip`, caps `/api/*` at 300 requests per 60 s per IP (fixed window, 429), sized at about
+  ten times the busiest minute of the wire-check, an agent at machine speed (32 requests). It is
+  the one rate-limit rule the Hobby plan allows, its counters are per region, and it is managed
+  with `vercel firewall` (`rules list`, `rules add`, `publish`). A change to the client that makes
+  more requests per command is a reason to measure again.
