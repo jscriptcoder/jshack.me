@@ -368,6 +368,50 @@ describe("reading a contract's logs as its client does", () => {
     expect(await readUnseen(journal(lines), twoHopKey)).toBe('seen');
   });
 
+  describe("a portforward job's router, born with its admin's lines", () => {
+    const routerRows = (...rows: readonly OwnerPatchRow[]) => ({
+      [routerOf(portforward)]: [...staffRows(portforward), ...rows],
+    });
+    const byRoot = (path: string, content: string) =>
+      row(path, content, { writerKey: 'a'.repeat(64), updatedAt: '2026-12-07T18:45:00.000Z' });
+
+    it("finds it unseen holding only the staff's lines", async () => {
+      expect(await readUnseen(journal(routerRows()), portforward)).toBe('unseen');
+    });
+
+    it("sees the contractor's line landed after the staff's", async () => {
+      const left = laterRow('/var/log/auth.log', `${STAFF_AUTH}${LOGIN_LINE}`);
+
+      expect(await readUnseen(journal(routerRows(left)), portforward)).toBe('seen');
+    });
+
+    it('sees a log emptied where the staff had written', async () => {
+      const emptied = byRoot('/var/log/kern.log', '');
+
+      expect(await readUnseen(journal(routerRows(emptied)), portforward)).toBe('seen');
+    });
+
+    it("finds it unseen once cut back to the staff's last line", async () => {
+      const left = laterRow('/var/log/auth.log', `${STAFF_AUTH}${LOGIN_LINE}`);
+      const cut = byRoot('/var/log/auth.log', STAFF_AUTH);
+
+      expect(await readUnseen(journal(routerRows(left, cut)), portforward)).toBe('unseen');
+    });
+
+    it('sees a staff line deleted', async () => {
+      const deleted = byRoot('/var/log/auth.log', '');
+
+      expect(await readUnseen(journal(routerRows(deleted)), portforward)).toBe('seen');
+    });
+
+    it("reads only the staff's own key as born: a row under the network's key is a visit", async () => {
+      const visit = laterRow('/var/log/kern.log', STAFF_KERN);
+      const onRouter = { [routerOf(portforward)]: [visit] };
+
+      expect(await readUnseen(journal(onRouter), portforward)).toBe('seen');
+    });
+  });
+
   it('answers error when a journal cannot be read', async () => {
     const failing = {
       findPatches: async () => ({ data: null, error: new Error('down') }),

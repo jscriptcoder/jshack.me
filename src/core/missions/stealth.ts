@@ -23,6 +23,7 @@ import type { FindMissionFiles } from '../network/missionBoxFiles.js';
 import { materializeApGatewayFs } from '../network/materializeRouterFs.js';
 import { computeApGatewayId } from '../identity/router.js';
 import { canBoot } from '../boot/bootFiles.js';
+import { staffLogWriterKey } from '../logging/staffLogWriter.js';
 
 const LOG_DIR = ['var', 'log'] as const;
 
@@ -64,14 +65,20 @@ export type UnseenDeps = {
   readonly findMissionFiles: FindMissionFiles;
 };
 
-/** A portforward job's router, as it stands and as it was born. */
+/** A portforward job's router, as it stands and as it was born: its base, with the lines its
+ *  admin had left in it when the job was taken. */
 const routerUnseen = async (deps: UnseenDeps, missionNumber: number): Promise<UnseenRead> => {
   const essid = missionEssid(missionNumber);
   const patches = await deps.findPatches({ machine_id: computeApGatewayId(essid) });
   if (patches.error || patches.data === null) return 'error';
   const now = materializeApGatewayFs({ essid }, patches.data);
   if (!canBoot(now).ok) return 'seen';
-  return logsAsBorn(materializeApGatewayFs({ essid }, []), now) ? 'unseen' : 'seen';
+  const staffKey = staffLogWriterKey(essid);
+  const born = materializeApGatewayFs(
+    { essid },
+    patches.data.filter(({ writer_key }) => writer_key === staffKey),
+  );
+  return logsAsBorn(born, now) ? 'unseen' : 'seen';
 };
 
 /** One box on the contract's LAN, as it stands and as it was born. A box that no longer boots is

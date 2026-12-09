@@ -13,7 +13,10 @@
  * the pages the box serves, at their sizes; the database log queries the tables of the
  * application the box was built with. The box is read as generated, never with what the server
  * lays on it, so no line can name the key, the file or the table it is kept in. A log whose daemon
- * does not run stays empty, as it would on any box.
+ * does not run stays empty, as it would on any box. On a portforward job the client reads the
+ * router instead, and its logs hold what the router runs: its admin's sessions from the machine
+ * its rotated `auth.log` names, strangers' failed tries, the firewall dropping their probes, and
+ * the night's log rotation.
  *
  * Where a trail lies in a rotated log, the live logs begin after its last line, and the trail's
  * own staff keep coming: a forensics or incident job's live logs carry on from the trail rather
@@ -36,10 +39,11 @@ import { formatKernelLine } from '../logging/kernLog.js';
 import { formatMysqlConnectLine, formatMysqlStatementLine } from '../logging/mysqlLog.js';
 import { formatRedisConnectLine, formatRedisNoticeLine } from '../logging/redisLog.js';
 import { formatSnmpdArrivalLine } from '../logging/snmpdLog.js';
+import { formatSyslogLine } from '../logging/syslog.js';
 import { formatVsftpdConnectLine, formatVsftpdLoginLine } from '../logging/vsftpdLog.js';
-import { missionEssid } from './missionNetwork.js';
+import { missionAddressForNumber, missionEssid } from './missionNetwork.js';
 import { staffLogWriterKey } from '../logging/staffLogWriter.js';
-import { missionKind, missionTopology } from './missionShape.js';
+import { missionKind, missionShape, missionTopology } from './missionShape.js';
 import { requireMissionSecret } from './missionSecret.js';
 import { forensicsStaffView } from './forensicsTrail.js';
 import { incidentStaffView } from './incidentTrail.js';
@@ -47,6 +51,10 @@ import { generateHomeLan } from '../generation/generateHomeLan.js';
 import { resolveLanHostIdentity } from '../generation/lanHostIdentity.js';
 import { hostnamesOn, moreAddresses, type TrailStaffView } from './intruderLogs.js';
 import type { MissionFile } from './missionLeak.js';
+import { materializeApGatewayFs } from '../network/materializeRouterFs.js';
+import { computeApGatewayId } from '../identity/router.js';
+import { gatewaySite } from '../generation/gatewayHistory.js';
+import { LOGROTATE_TIMER } from '../generation/pools/logLines.js';
 
 export type StaffLogsRequest = {
   readonly missionNumber: number;
@@ -321,7 +329,9 @@ const snmpdLog = (context: Context): readonly Entry[] =>
     };
   });
 
-const WRITERS: Readonly<Record<string, (context: Context) => readonly Entry[]>> = {
+type Writer = (context: Context) => readonly Entry[];
+
+const WRITERS: Readonly<Record<string, Writer>> = {
   'auth.log': authLog,
   'access.log': accessLog,
   'kern.log': kernLog,
@@ -339,7 +349,7 @@ const inOrder = (entries: readonly Entry[]): readonly Entry[] =>
 /** A log's lines from the rotation on. Where the day's lines all fell before it, the log is
  *  drawn again over the minutes left and keeps the last of those: a running daemon's log is
  *  never empty. */
-const writtenLog = (writer: (context: Context) => readonly Entry[], context: Context): string => {
+const writtenLog = (writer: Writer, context: Context): string => {
   const { rotated } = context.window;
   const kept = inOrder(writer(context)).filter(({ second }) => second > rotated);
   const lines =
@@ -389,14 +399,113 @@ export const staffLogs = (request: StaffLogsRequest): readonly MissionFile[] => 
     box,
   };
 
-  const logs = childAt(box, ['var', 'log']);
+  return liveLogsWritten(WRITERS, context);
+};
+
+/** Every live log in the box's `/var/log`, written by its writer. A rotated log is the box's
+ *  past, laid as it was built, and stays as it is. */
+const liveLogsWritten = (
+  writers: Readonly<Record<string, Writer>>,
+  context: Context,
+): readonly MissionFile[] => {
+  const logs = childAt(context.box, ['var', 'log']);
   if (logs?.kind !== 'directory') return [];
   return [...logs.entries].flatMap(([name, node]) => {
-    if (node.kind !== 'file') return [];
-    const writer = WRITERS[name];
+    if (node.kind !== 'file' || /\.\d+$/.test(name)) return [];
+    const writer = writers[name];
     if (writer === undefined) throw new Error(`no staff lines for /var/log/${name}`);
     return [{ path: `/var/log/${name}`, content: writtenLog(writer, context), perms: node.perms }];
   });
+};
+
+/** Ports strangers sweep the internet for. */
+const PROBED_PORTS = [23, 25, 80, 443, 445, 1433, 3389, 5900, 8080, 8443] as const;
+
+/** The firewall dropping strangers who probe the router's public address at a port it neither
+ *  serves nor forwards, 5 to 20 a day. */
+const routerKernLog =
+  (publicAddress: string, probed: readonly number[]): Writer =>
+  (context) =>
+    Array.from({ length: context.prng.nextInt(5, 20) }, () => {
+      const second = anySecond(context);
+      const source = context.reach.strangerFrom();
+      const port = context.prng.pick(probed);
+      return {
+        second,
+        line: formatKernelLine({
+          time: timeAt(second),
+          hostname: context.hostname,
+          message: `[iptables] DROP IN=eth0 SRC=${source} DST=${publicAddress} PROTO=TCP DPT=${port}`,
+        }),
+      };
+    });
+
+/** The one thing the router runs every day: logrotate, at the midnight inside the day. */
+const nightlyRotation: Writer = (context) => {
+  const midnight = Math.ceil(context.window.first / DAY_SECONDS) * DAY_SECONDS;
+  const done = laterBy(context, midnight, context.prng.nextInt(1, 40));
+  const systemd = (second: number, message: string): Entry => ({
+    second,
+    line: formatSyslogLine({
+      time: timeAt(second),
+      hostname: context.hostname,
+      service: 'systemd',
+      pid: 1,
+      message,
+    }),
+  });
+  return [
+    systemd(midnight, `Starting ${LOGROTATE_TIMER.description}...`),
+    systemd(done, `${LOGROTATE_TIMER.unit}: Deactivated successfully.`),
+    systemd(done, `Finished ${LOGROTATE_TIMER.description}.`),
+  ];
+};
+
+/**
+ * The live logs of a portforward job's router, as its admin and the internet left them before
+ * the client posted the job. The router runs sshd and nothing else that logs: its admin logs in
+ * from the machine its own rotated `auth.log` names, strangers knock and never get in, the
+ * firewall drops their probes, and logrotate runs at midnight. It serves no web, so its web log
+ * stays empty.
+ */
+const routerStaffLogs = (missionNumber: number, postedAt: number): readonly MissionFile[] => {
+  const essid = missionEssid(missionNumber);
+  const site = gatewaySite(essid, computeApGatewayId(essid));
+  const publicAddress = missionAddressForNumber(missionNumber);
+  if (site === undefined || publicAddress === null) {
+    throw new Error(`contract ${missionNumber} has no router`);
+  }
+  const prng = createPrng(`mission-staff-${missionNumber}-router-${postedAt}`);
+  const last = Math.floor((postedAt - 1) / SECOND_MS);
+  const strangers = moreAddresses(prng, [], prng.nextInt(3, 8));
+  const forwarded = new Set(
+    missionShape(missionNumber).forwards.map(({ publicPort }) => publicPort),
+  );
+  const context: Context = {
+    prng,
+    hostname: site.host.hostname,
+    gateway: site.host.ip,
+    window: { first: last - DAY_SECONDS + 1, last, rotated: last - DAY_SECONDS },
+    reach: {
+      facesInternet: true,
+      staffFrom: () => site.adminIp,
+      clientFrom: () => prng.pick(strangers),
+      strangerFrom: () => prng.pick(strangers),
+    },
+    box: materializeApGatewayFs({ essid }, []),
+  };
+  return liveLogsWritten(
+    {
+      'auth.log': authLog,
+      'access.log': () => [],
+      'kern.log': routerKernLog(
+        publicAddress,
+        PROBED_PORTS.filter((port) => !forwarded.has(port)),
+      ),
+      syslog: nightlyRotation,
+    },
+    context,
+  );
 };
 
 /** One live log's staff lines, as the journal row the accept writes for it. */
@@ -439,31 +548,34 @@ const trailOf = (
 
 /**
  * The rows accepting the contract writes: each live log of every box the client's stealth check
- * reads, holding its staff's lines. The key box always, and the front box on two hops. Nothing on
- * a portforward job, whose check reads the router.
+ * reads, holding its staff's lines. The router on a portforward job; else the key box, and the
+ * front box on two hops.
  */
 export const staffLogRows = (
   missionNumber: number,
   postedAt: number,
   secret: string | undefined,
 ): readonly StaffLogRow[] => {
-  if (missionKind(missionNumber) === 'portforward') return [];
-  const { keyBoxOctet, frontBoxOctet } = missionTopology(missionNumber);
-  const trail = trailOf(missionNumber, postedAt, secret);
-  const writerKey = staffLogWriterKey(missionEssid(missionNumber));
-  const boxes = [
-    { role: 'key' as const, octet: keyBoxOctet },
-    ...(frontBoxOctet === null ? [] : [{ role: 'front' as const, octet: frontBoxOctet }]),
-  ];
-  return boxes.flatMap(({ role, octet }) => {
-    const machineId = machineAt(missionNumber, octet);
-    return staffLogs({ missionNumber, role, postedAt, trail }).map(({ path, content, perms }) => ({
+  const essid = missionEssid(missionNumber);
+  const asRows = (machineId: string, files: readonly MissionFile[]): readonly StaffLogRow[] =>
+    files.map(({ path, content, perms }) => ({
       machine_id: machineId,
       path,
-      writer_key: writerKey,
+      writer_key: staffLogWriterKey(essid),
       owner: 'root',
       content,
       permissions: perms,
     }));
-  });
+  if (missionKind(missionNumber) === 'portforward') {
+    return asRows(computeApGatewayId(essid), routerStaffLogs(missionNumber, postedAt));
+  }
+  const { keyBoxOctet, frontBoxOctet } = missionTopology(missionNumber);
+  const trail = trailOf(missionNumber, postedAt, secret);
+  const boxes = [
+    { role: 'key' as const, octet: keyBoxOctet },
+    ...(frontBoxOctet === null ? [] : [{ role: 'front' as const, octet: frontBoxOctet }]),
+  ];
+  return boxes.flatMap(({ role, octet }) =>
+    asRows(machineAt(missionNumber, octet), staffLogs({ missionNumber, role, postedAt, trail })),
+  );
 };
