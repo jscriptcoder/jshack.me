@@ -3,8 +3,10 @@ import type { Directory, FileNode } from '../filesystem/types.js';
 import { buildMissionFrontBoxFs, buildMissionKeyBoxFs } from '../generation/missionKeyBoxFs.js';
 import { lanSubnetPrefix } from '../network/lanAddress.js';
 import { databaseIn } from '../mysql/datadir.js';
-import { isMissionNumber, missionEssid } from './missionNetwork.js';
-import { missionKind, missionTopology } from './missionShape.js';
+import { isMissionNumber, missionAddressForNumber, missionEssid } from './missionNetwork.js';
+import { missionKind, missionShape, missionTopology } from './missionShape.js';
+import { materializeApGatewayFs } from '../network/materializeRouterFs.js';
+import { computeApGatewayId } from '../identity/router.js';
 import { forensicsFiles, forensicsStaffView } from './forensicsTrail.js';
 import { incidentFiles, incidentStaffView } from './incidentTrail.js';
 import { staffLogRows, staffLogs, type StaffLogsRequest } from './staffLogs.js';
@@ -496,12 +498,6 @@ describe("the rows a contract's accept writes", () => {
     ]);
   });
 
-  it("writes nothing on a portforward job, whose router's logs are not the boxes'", () => {
-    const [missionNumber = 0] = contractsWhere((number) => missionKind(number) === 'portforward');
-
-    expect(staffLogRows(missionNumber, POSTED_AT, SECRET)).toEqual([]);
-  });
-
   it("carries on from the trail on a forensics job's boxes", () => {
     const [missionNumber = 0] = contractsWhere((number) => missionKind(number) === 'forensics');
     const trail = forensicsStaffView(missionNumber, SECRET, POSTED_AT);
@@ -524,5 +520,157 @@ describe("the rows a contract's accept writes", () => {
         asRows(missionNumber, front, staffLogs(request({ missionNumber, role: 'front', trail }))),
       ),
     );
+  });
+});
+
+describe("the rows a portforward job's accept writes on its router", () => {
+  const portforwards = (count = 1) =>
+    contractsWhere((number) => missionKind(number) === 'portforward', count);
+  const routerOf = (missionNumber: number) =>
+    materializeApGatewayFs({ essid: missionEssid(missionNumber) }, []);
+  const rowsOn = (missionNumber: number, postedAt = POSTED_AT) =>
+    staffLogRows(missionNumber, postedAt, undefined);
+  const contentOf = (rows: ReturnType<typeof staffLogRows>, path: string): string =>
+    rows.find((written) => written.path === path)?.content ?? '';
+  const sourceOf = (line: string) => /from (\S+)$/.exec(line)?.[1] ?? '';
+  const ADDRESS = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+  const hostOf = (line: string) => /^[A-Z][a-z]{2} +\d+ [\d:]+ (\S+) /.exec(line)?.[1] ?? '';
+  /** What the router's own rotated auth.log remembers: who ran it, and the name it logs under. */
+  const rotatedAuthOf = (missionNumber: number) => {
+    const rotated = childAt(routerOf(missionNumber), ['var', 'log', 'auth.log.1']);
+    const [first = ''] = linesOf(rotated?.kind === 'file' ? rotated.content : '');
+    return { admin: sourceOf(first), hostname: hostOf(first) };
+  };
+
+  it('writes each live log the router keeps, at the router, under the staff key, and leaves its rotations alone', () => {
+    const [missionNumber = 0] = portforwards();
+    const essid = missionEssid(missionNumber);
+    const logs = liveLogsOf(routerOf(missionNumber));
+    const live = [...logs.keys()].filter((name) => !/\.\d+$/.test(name));
+    const rows = rowsOn(missionNumber);
+
+    expect(live.length).toBeGreaterThan(0);
+    expect(rows.map(({ path }) => path).sort()).toEqual(
+      live.map((name) => `/var/log/${name}`).sort(),
+    );
+    rows.forEach((written) => {
+      const born = logs.get(written.path.replace('/var/log/', ''));
+      expect(written).toEqual({
+        machine_id: computeApGatewayId(essid),
+        path: written.path,
+        writer_key: `staff:${essid}`,
+        owner: 'root',
+        content: written.content,
+        permissions: born?.kind === 'file' ? born.perms : 'no such log',
+      });
+    });
+  });
+
+  it('dates every line in the day before the posting, in the order they happened', () => {
+    portforwards(20).forEach((missionNumber) => {
+      rowsOn(missionNumber).forEach(({ content }) => {
+        const stamps = linesOf(content).map(stampOf);
+        stamps.forEach((stamp) => {
+          expect(stamp).toBeGreaterThanOrEqual(POSTED_AT - DAY_MS);
+          expect(stamp).toBeLessThan(POSTED_AT);
+        });
+        expect(stamps).toEqual([...stamps].sort((first, second) => first - second));
+      });
+    });
+  });
+
+  it('lets its admin in from the machine its rotated auth.log names, beside strangers who never got in', () => {
+    portforwards(20).forEach((missionNumber) => {
+      const lan = `${lanSubnetPrefix(missionEssid(missionNumber))}.`;
+      const { admin, hostname } = rotatedAuthOf(missionNumber);
+      const auth = linesOf(contentOf(rowsOn(missionNumber), '/var/log/auth.log'));
+      const accepted = auth.filter((line) => line.includes('Accepted password for root from '));
+      const failed = auth.filter((line) => line.includes('Failed password'));
+
+      expect(admin.startsWith(lan)).toBe(true);
+      expect(auth.length).toBeGreaterThanOrEqual(30);
+      expect(auth.length).toBeLessThanOrEqual(80);
+      expect(accepted.length).toBeGreaterThan(0);
+      expect(failed.length).toBeGreaterThan(0);
+      accepted.forEach((line) => expect(sourceOf(line)).toBe(admin));
+      failed.forEach((line) => {
+        expect(sourceOf(line), line).toMatch(ADDRESS);
+        expect(sourceOf(line).startsWith(lan), line).toBe(false);
+      });
+      auth.forEach((line) => expect(hostOf(line)).toBe(hostname));
+    });
+  });
+
+  it('records the firewall dropping strangers who probe a port the router neither serves nor forwards', () => {
+    portforwards(20).forEach((missionNumber) => {
+      const lan = `${lanSubnetPrefix(missionEssid(missionNumber))}.`;
+      const { hostname } = rotatedAuthOf(missionNumber);
+      const publicAddress = (missionAddressForNumber(missionNumber) ?? '').replaceAll('.', '\\.');
+      const forwarded = new Set(
+        missionShape(missionNumber).forwards.map((forward) => forward.publicPort),
+      );
+      const kern = linesOf(contentOf(rowsOn(missionNumber), '/var/log/kern.log'));
+      const drop = new RegExp(
+        String.raw`^[A-Z][a-z]{2} +\d+ [\d:]+ (\S+) kernel: \[iptables\] DROP IN=eth0 SRC=(\S+) DST=${publicAddress} PROTO=TCP DPT=(\d+)$`,
+      );
+
+      expect(kern.length).toBeGreaterThanOrEqual(5);
+      expect(kern.length).toBeLessThanOrEqual(20);
+      kern.forEach((line) => {
+        const [, host = '', source = '', port = ''] = drop.exec(line) ?? [];
+        expect(host, line).toBe(hostname);
+        expect(source, line).toMatch(ADDRESS);
+        expect(source.startsWith(lan), line).toBe(false);
+        expect(Number(port), line).not.toBe(22);
+        expect(forwarded.has(Number(port)), line).toBe(false);
+      });
+    });
+  });
+
+  it("records the night's log rotation, the one thing it runs every day, at the midnight inside the day", () => {
+    const [missionNumber = 0] = portforwards();
+    const { hostname } = rotatedAuthOf(missionNumber);
+    const rotationAt = (postedAt: number) => {
+      const syslog = linesOf(contentOf(rowsOn(missionNumber, postedAt), '/var/log/syslog'));
+      expect(syslog).toHaveLength(3);
+      const [starting = '', deactivated = '', finished = ''] = syslog;
+      expect(starting).toMatch(/ systemd\[1\]: Starting Rotate log files\.\.\.$/);
+      expect(deactivated).toMatch(/ systemd\[1\]: logrotate\.service: Deactivated successfully\.$/);
+      expect(finished).toMatch(/ systemd\[1\]: Finished Rotate log files\.$/);
+      syslog.forEach((line) => expect(hostOf(line)).toBe(hostname));
+      expect(stampOf(deactivated)).toBe(stampOf(finished));
+      expect(stampOf(finished) - stampOf(starting)).toBeLessThanOrEqual(40_000);
+      return stampOf(starting);
+    };
+
+    expect(rotationAt(POSTED_AT)).toBe(Date.UTC(2026, 11, 9));
+    expect(rotationAt(Date.UTC(2026, 11, 9))).toBe(Date.UTC(2026, 11, 8));
+    expect(rotationAt(Date.UTC(2026, 11, 9, 0, 0, 1))).toBe(Date.UTC(2026, 11, 9));
+  });
+
+  it('leaves its web log empty, as it serves no web, and keeps no log for an agent it does not run', () => {
+    portforwards(10).forEach((missionNumber) => {
+      const rows = rowsOn(missionNumber);
+
+      expect(contentOf(rows, '/var/log/access.log')).toBe('');
+      expect(rows.some(({ path }) => path === '/var/log/snmpd.log')).toBe(false);
+    });
+  });
+
+  it('draws each router its own day', () => {
+    const numbers = portforwards(20);
+    const kernStamps = (missionNumber: number) =>
+      linesOf(contentOf(rowsOn(missionNumber), '/var/log/kern.log'))
+        .map(stampOf)
+        .join();
+
+    expect(new Set(numbers.map(kernStamps)).size).toBe(numbers.length);
+  });
+
+  it('writes the same rows for the same posting, and others for another', () => {
+    const [missionNumber = 0] = portforwards();
+
+    expect(rowsOn(missionNumber)).toEqual(rowsOn(missionNumber));
+    expect(rowsOn(missionNumber, POSTED_AT + 3_600_000)).not.toEqual(rowsOn(missionNumber));
   });
 });

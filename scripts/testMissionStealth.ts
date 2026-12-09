@@ -16,6 +16,8 @@
 //   - A STAFF LINE CUT WITH THE REST IS SEEN.
 //   - A JOB WITH NO STAFF LINES (taken before they were written) still pays with its logs emptied.
 //   - THE OPERATOR'S STAGING WRITES THE STAFF'S LINES too, as the board does.
+//   - A PORTFORWARD JOB'S ROUTER is born with its admin's lines too: rooted over its own :22 and
+//     the forward written, its logs emptied are seen, and cut back to the admin's lines pay.
 //   - THE LOGS ARE READ ONLY ONCE THE JOB IS DONE: on a destroy job, a mail with the file still
 //     there is a miss and leaves the job open, dirty logs and all; the file removed, the next mail
 //     closes the job as dropped.
@@ -37,6 +39,7 @@ import { generateIdentityIn } from '../src/test/factories/identityIn.js';
 import { computeWorkstationId } from '../src/core/identity/workstation.js';
 import { computeApGatewayId } from '../src/core/identity/router.js';
 import { generateHomeLan } from '../src/core/generation/generateHomeLan.js';
+import { buildApGatewayBaseFs } from '../src/core/generation/routerFs.js';
 import { wifiPoolOf } from '../src/core/generation/generateWifi.js';
 import { machineIdForLanHost } from '../src/core/generation/lanTopology.js';
 import { RIDGEMONT } from '../src/core/generation/world.js';
@@ -57,6 +60,13 @@ import {
   type MissionKind,
 } from '../src/core/missions/missionShape.js';
 import { missionTerms } from '../src/core/missions/missionTerms.js';
+import { portforwardJob } from '../src/core/missions/portforwardJob.js';
+import {
+  RULES_V4_PATH,
+  RULES_V4_PERMISSIONS,
+  readRulesV4,
+  withForward,
+} from '../src/core/network/iptablesRules.js';
 import { missionKey } from '../src/core/missions/missionSecret.js';
 import { missionFilePath } from '../src/core/missions/missionFileItem.js';
 import {
@@ -114,17 +124,20 @@ const runHireme = (args: readonly string[]): string =>
   }).trim();
 
 const SSH_PORT = 2222;
+const ROUTER_SSH_PORT = 22;
 const RUN = Date.now().toString(36).slice(-6);
 
-/** The first single-hop stealth jobs of `kind` from 400,000 up whose target falls to hydra, so
- *  its root is on the list every player has, and with no deadline to race. */
+/** The first single-hop stealth jobs of `kind` from 400,000 up whose target (on a portforward
+ *  job, whose router) falls to hydra, so its root is on the list every player has, and with no
+ *  deadline to race. */
 const stealthJobs = (kind: MissionKind, count: number): readonly number[] => {
   const found: number[] = [];
   for (let candidate = 400000; candidate < 2_000_000 && found.length < count; candidate += 1) {
     if (!isMissionNumber(candidate) || !missionStealth(candidate)) continue;
     if (missionDeadlineHours(candidate) !== null) continue;
     const shape = missionShape(candidate);
-    if (shape.kind === kind && shape.frontBox === null && shape.keyBox.route === 'hydra') {
+    const route = kind === 'portforward' ? shape.routerRoute : shape.keyBox.route;
+    if (shape.kind === kind && shape.frontBox === null && route === 'hydra') {
       found.push(candidate);
     }
   }
@@ -137,13 +150,17 @@ const [SEEN_KEY_JOB, EMPTIED_KEY_JOB, TRIMMED_KEY_JOB, CUT_KEY_JOB, BARE_KEY_JOB
   5,
 ) as [number, number, number, number, number];
 const [DESTROY_JOB] = stealthJobs('destroy', 1) as [number];
+const [EMPTIED_ROUTER_JOB, TRIMMED_ROUTER_JOB] = stealthJobs('portforward', 2) as [number, number];
 
 type Job = {
   readonly missionNumber: number;
   readonly label: string;
   readonly handle: string;
   readonly address: string;
+  /** The machine whose logs the client reads: the key box, or a portforward job's router. */
   readonly target: string;
+  /** The port the contractor's ssh reaches the target on. */
+  readonly sshPort: number;
   readonly gateway: string;
   readonly wallet: string;
   /** The key the target's staff lines are written under. */
@@ -156,12 +173,14 @@ const jobOf = (missionNumber: number, label: string, index: number): Job => {
   const octet = missionShape(missionNumber).keyBox.octet;
   const host = lan.hosts.find((candidate) => candidate.ip === `${lan.subnet}.${octet}`);
   if (host === undefined) throw new Error(`no host at .${octet} on ${essid}`);
+  const onRouter = missionShape(missionNumber).kind === 'portforward';
   return {
     missionNumber,
     label,
     handle: `unseen${index}${RUN}`,
     address: missionAddressForNumber(missionNumber) ?? '',
-    target: machineIdForLanHost(host, essid),
+    target: onRouter ? computeApGatewayId(essid) : machineIdForLanHost(host, essid),
+    sshPort: onRouter ? ROUTER_SSH_PORT : SSH_PORT,
     gateway: computeApGatewayId(essid),
     wallet: `jsc${md5(`${RUN}:${missionNumber}`)}${md5(String(missionNumber)).slice(0, 8)}`,
     staffKey: staffLogWriterKey(essid),
@@ -174,7 +193,22 @@ const TRIMMED_KEY = jobOf(TRIMMED_KEY_JOB, "a key job, its logs cut back to the 
 const CUT_KEY = jobOf(CUT_KEY_JOB, 'a key job, a staff line cut with the rest', 3);
 const BARE_KEY = jobOf(BARE_KEY_JOB, 'a key job with no staff lines, its logs emptied', 4);
 const DESTROY = jobOf(DESTROY_JOB, 'a destroy job, its logs left dirty', 5);
-const ALL_JOBS = [SEEN_KEY, EMPTIED_KEY, TRIMMED_KEY, CUT_KEY, BARE_KEY, DESTROY] as const;
+const EMPTIED_ROUTER = jobOf(EMPTIED_ROUTER_JOB, "a portforward job, its router's logs emptied", 6);
+const TRIMMED_ROUTER = jobOf(
+  TRIMMED_ROUTER_JOB,
+  "a portforward job, its router's logs cut back to the admin's lines",
+  7,
+);
+const ALL_JOBS = [
+  SEEN_KEY,
+  EMPTIED_KEY,
+  TRIMMED_KEY,
+  CUT_KEY,
+  BARE_KEY,
+  DESTROY,
+  EMPTIED_ROUTER,
+  TRIMMED_ROUTER,
+] as const;
 const HIREME_IP = siteAddress(HIREME_DOMAIN) ?? '';
 
 const contractor = generateIdentityIn(RIDGEMONT);
@@ -216,9 +250,9 @@ const seedWordlist = async (player: Identity) => {
   if (error) throw new Error(`seed of the word list failed: ${error.message}`);
 };
 
-/** The contractor sweeps the job's :2222 for root and logs in as it over ssh: the sweep's
+/** The contractor sweeps the target's ssh port for root and logs in as it over ssh: the sweep's
  *  failures and the login each land a line in the target's auth.log. */
-const rootOver2222 = async (job: Job, name: string) => {
+const rootOverSsh = async (job: Job, name: string) => {
   const sweep = await post(
     SESSIONS,
     signRequest(contractor, 'hydraCrack', {
@@ -226,7 +260,7 @@ const rootOver2222 = async (job: Job, name: string) => {
       target_ip: job.address,
       service: 'ssh',
       caller_machine_id: workstationOf(contractor),
-      port: SSH_PORT,
+      port: job.sshPort,
     }),
   );
   const password = crackedOf(sweep.body).find(({ username }) => username === 'root')?.password;
@@ -238,14 +272,14 @@ const rootOver2222 = async (job: Job, name: string) => {
   };
 };
 
-/** The contractor's ssh to the job's :2222 as root with a known password: one line in auth.log. */
+/** The contractor's ssh to the target as root with a known password: one line in auth.log. */
 const sshAsRoot = (job: Job, name: string, password: string) =>
   post(
     SESSIONS,
     signRequest(contractor, 'authCreateSessionPublic', {
       session_id: `ssh-${name}-${RUN}`,
       target: job.address,
-      port: SSH_PORT,
+      port: job.sshPort,
       username: 'root',
       password,
       parent_session_id: null,
@@ -422,8 +456,35 @@ const cleanup = async () => {
   }
 };
 
+/** What the job's client is mailed once it is done: the key, or on a portforward job, word that
+ *  the forward is open. Either way, the wallet to pay. */
 const keyMail = (job: Job): string =>
-  `${missionKey(job.missionNumber, missionSecret)}\n${job.wallet}\n`;
+  missionShape(job.missionNumber).kind === 'portforward'
+    ? `it is open\n${job.wallet}\n`
+    : `${missionKey(job.missionNumber, missionSecret)}\n${job.wallet}\n`;
+
+/** A root's save of the router's forwards, as `nano` writes it: the ones it was born with, plus
+ *  the port the job names sent to the machine it wants reached. */
+const saveForward = (job: Job) => {
+  const { machine, publicPort } = portforwardJob(job.missionNumber);
+  const { subnet } = generateHomeLan(missionEssid(job.missionNumber));
+  const seedRules = readRulesV4(buildApGatewayBaseFs(missionEssid(job.missionNumber)));
+  return post(
+    PATCHES,
+    signRequest(contractor, 'upsertPatch', {
+      machine_id: job.gateway,
+      path: RULES_V4_PATH,
+      content: withForward(seedRules, publicPort, {
+        internalIp: `${subnet}.${missionShape(job.missionNumber).keyBox.octet}`,
+        internalPort: machine.insidePort,
+      }),
+      owner: 'root',
+      is_new: false,
+      node_type: 'file',
+      permissions: RULES_V4_PERMISSIONS,
+    }),
+  );
+};
 
 const workTheSeenKeyJob = async () => {
   const job = SEEN_KEY;
@@ -436,7 +497,7 @@ const workTheSeenKeyJob = async () => {
     `${staff.size} logs under ${job.staffKey}, auth.log ${staffAuth.length} lines`,
   );
 
-  const rooted = await rootOver2222(job, 'seen');
+  const rooted = await rootOverSsh(job, 'seen');
   const authLog = linesOf((await logsOn(job)).get('/var/log/auth.log') ?? '');
   check(
     "rooting the target over :2222 leaves its login in auth.log, after the staff's lines",
@@ -499,7 +560,7 @@ const allAnswered = (answers: readonly { status: number }[]): boolean =>
 const workTheEmptiedKeyJob = async () => {
   const job = EMPTIED_KEY;
   await stage(job);
-  const rooted = await rootOver2222(job, 'emptied');
+  const rooted = await rootOverSsh(job, 'emptied');
   const emptied = await cutBackAsRoot(job, () => '');
   await checkSeen(
     job,
@@ -511,7 +572,7 @@ const workTheEmptiedKeyJob = async () => {
 const workTheTrimmedKeyJob = async () => {
   const job = TRIMMED_KEY;
   await stage(job);
-  const rooted = await rootOver2222(job, 'trimmed');
+  const rooted = await rootOverSsh(job, 'trimmed');
   const trimmed = await cutBackAsRoot(job, (_path, staff) => staff);
   await checkPaid(
     job,
@@ -537,7 +598,7 @@ const workTheTrimmedKeyJob = async () => {
 const workTheCutKeyJob = async () => {
   const job = CUT_KEY;
   await stage(job);
-  const rooted = await rootOver2222(job, 'cut');
+  const rooted = await rootOverSsh(job, 'cut');
   // auth.log is cut back one line too far: the staff's first line goes with the login's.
   const cut = await cutBackAsRoot(job, (path, staff) =>
     path === '/var/log/auth.log' ? linesOf(staff).slice(1).join('\n') + '\n' : staff,
@@ -561,7 +622,7 @@ const workTheBareKeyJob = async () => {
   // As a job taken before the staff's lines were ever written.
   await sr.from('patches').delete().eq('machine_id', job.target).eq('writer_key', job.staffKey);
 
-  const rooted = await rootOver2222(job, 'bare');
+  const rooted = await rootOverSsh(job, 'bare');
   const emptied = await cutBackAsRoot(job, () => '');
   await checkPaid(
     job,
@@ -573,7 +634,7 @@ const workTheBareKeyJob = async () => {
 const workTheDestroyJob = async () => {
   const job = DESTROY;
   await stage(job);
-  const rooted = await rootOver2222(job, 'destroy');
+  const rooted = await rootOverSsh(job, 'destroy');
 
   const early = await mailClient(job, `done\n${job.wallet}\n`);
   check(
@@ -598,6 +659,39 @@ const workTheDestroyJob = async () => {
   );
 };
 
+const workTheEmptiedRouterJob = async () => {
+  const job = EMPTIED_ROUTER;
+  await stage(job);
+  const staff = await staffLinesOn(job);
+  check(
+    "accepting a portforward job through the board writes the router's live logs its admin's lines",
+    staff.size >= 3 && linesOf(staff.get('/var/log/auth.log') ?? '').length > 0,
+    `${staff.size} logs under ${job.staffKey}`,
+  );
+
+  const rooted = await rootOverSsh(job, 'router-emptied');
+  const forward = await saveForward(job);
+  const emptied = await cutBackAsRoot(job, () => '');
+  await checkSeen(
+    job,
+    "the forward written and every router log emptied, the admin's lines too, calls the deal off",
+    `${rooted.detail}, forward ${forward.status}, ${emptied.length} logs emptied ${allAnswered(emptied) ? 'ok' : 'FAILED'}`,
+  );
+};
+
+const workTheTrimmedRouterJob = async () => {
+  const job = TRIMMED_ROUTER;
+  await stage(job);
+  const rooted = await rootOverSsh(job, 'router-trimmed');
+  const forward = await saveForward(job);
+  const trimmed = await cutBackAsRoot(job, (_path, staff) => staff);
+  await checkPaid(
+    job,
+    "the forward written and every router log cut back to its admin's lines pays the unseen pay",
+    `${rooted.detail}, forward ${forward.status}, ${trimmed.length} logs cut back ${allAnswered(trimmed) ? 'ok' : 'FAILED'}`,
+  );
+};
+
 const main = async () => {
   if (homeEssid === undefined || HIREME_IP === '' || ALL_JOBS.some((job) => job.address === '')) {
     console.error('the world does not hold what this check assumes');
@@ -618,6 +712,8 @@ const main = async () => {
   await workTheCutKeyJob();
   await workTheBareKeyJob();
   await workTheDestroyJob();
+  await workTheEmptiedRouterJob();
+  await workTheTrimmedRouterJob();
 
   await cleanup();
 
