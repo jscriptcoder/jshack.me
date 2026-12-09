@@ -2,7 +2,8 @@
 
 **Status:** Grilled 2026-12-09. Three slices and a close-out, planned below. Slice 1 merged
 (#829, v0.504.0, `jshack-mcp` 0.1.0). Slice 2 built on `feat/mcp-overlays` (v0.505.0,
-`jshack-mcp` 0.2.0), PR pending. Slice 3 becomes v0.506.0.
+`jshack-mcp` 0.2.0), merged (#830). Slice 3 built on `feat/mcp-docs` (v0.506.0), its rate
+limit live on prod.
 
 **Slice 1 as built (2026-12-09).** The contract is on a `display: contents` element in `App.tsx`;
 `state.ts` gained `screenCount`, `busyLabel` (moved from `Terminal.tsx`) and `shellState()`;
@@ -390,6 +391,22 @@ limit.
 
 **Gates:** `npm run lint`, `npm run build`; version bump.
 
+**Slice 3 as built (2026-12-09).** `jshack-mcp` was free on npm but stays unpublished until
+after the experiment, and the merge deploys `llms.txt`, so both docs give the setup from a
+checkout (clone, `npm install`, `npx playwright install chromium`, `npm run build -w mcp`, then
+`node <checkout>/mcp/dist/server.js`); the publish swaps it for `npx -y jshack-mcp` (criteria
+confirmed 2026-12-09). Proof: the README's steps in a fresh clone of the public repo passed the
+wire-check 30/30 with that clone's server, and its `claude mcp add` line read "Connected" in
+`claude mcp list`. The team is on Hobby, which offers WAF rate limiting (one rule a project,
+counted per IP in a fixed window of 10 s to 10 min, per region, 1M allowed requests included),
+so no code fallback. Prod's request logs could not size it: Hobby keeps an hour, and the last
+hour and 7 days were empty. Measured instead through a counting proxy in front of `vercel dev`:
+the wire-check, an agent at machine speed, made 43 `/api` requests, 32 in its busiest minute
+and 9 in its busiest 10 s, about one a command. The rule `api-per-ip` (path starts with `/api/`,
+key IP, 300 per 60 s, fixed window, 429) was added and published with `vercel firewall rules
+add` on 2026-12-09; a burst of 320 empty POSTs to prod's `/api/network` got 300 × 400 then
+20 × 429, starting at request 301.
+
 ---
 
 ## Close-out: the experiment, then the npm publish
@@ -401,7 +418,10 @@ limit.
    on goes to `backlog.md`; anything that stops it is fixed as a follow-up slice before the
    publish.
 2. **Publish (item 19).** The owner runs `npm publish -w mcp` on their npm account, then
-   `npx -y jshack-mcp --profile test` from a clean folder reaches `ready` on prod.
+   `npx -y jshack-mcp --profile test` from a clean folder reaches `ready` on prod. In the same
+   change, `public/llms.txt`'s "Play through MCP" and `mcp/README.md`'s "Install" and "Add it to
+   a client" swap the checkout setup for `npx -y jshack-mcp` (still with
+   `npx playwright install chromium` once), with a game version bump.
 3. Retire this plan: the as-built goes to `project-status.md` (a new numbered item) and the
    backlog entry is marked shipped, with what was left out (shape 2's trigger, key import and
    export, an exit code).
