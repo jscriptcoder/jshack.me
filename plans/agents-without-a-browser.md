@@ -1,7 +1,8 @@
 # Plan: agents play without a browser
 
-**Status:** Grilled 2026-12-09. Three slices and a close-out, planned below. Slice 1 built on
-`feat/mcp-session` (v0.504.0, `jshack-mcp` 0.1.0), PR pending.
+**Status:** Grilled 2026-12-09. Three slices and a close-out, planned below. Slice 1 merged
+(#829, v0.504.0, `jshack-mcp` 0.1.0). Slice 2 built on `feat/mcp-overlays` (v0.505.0,
+`jshack-mcp` 0.2.0), PR pending. Slice 3 becomes v0.506.0.
 
 **Slice 1 as built (2026-12-09).** The contract is on a `display: contents` element in `App.tsx`;
 `state.ts` gained `screenCount`, `busyLabel` (moved from `Terminal.tsx`) and `shellState()`;
@@ -337,7 +338,30 @@ the mail and every public site, are as usable to an agent as the shell.
 
 ---
 
-## Slice 3: agents are told how to play through MCP (game v0.505.0)
+**Slice 2 as built (2026-12-09).** The plan's "no game change" did not hold. A write-out goes to
+the server and its `[ Wrote N lines ]` arrives later; a second save writing the same status
+changes nothing on screen, so no reading of the text tells "done" from "not started", and
+Ctrl-X pressed during the write lost the editor's report and its overwrite question. So the
+game says it (criteria confirmed 2026-12-09): `Nano` and `Lynx` carry `aria-busy` while a
+write-out or a request is out, and the reader reports that as `busy`; nano's overwrite question
+carries `data-terminal-prompt`, so a reply reads `[editor] File was modified… (y/n)`; the
+reader gains `status` (an overlay's `role="status"` line) and reads nano's buffer, which no
+`innerText` includes. A real bug found on the way: Ctrl-O then Ctrl-X quickly reopened the
+editor when the write landed (`saveEditor` set the overlay back); it now advances the base only
+while the same file is still open. `editor_save` returns the editor's status line as the reply's
+text once the shell is back; on the question or a write never answered it stays in the editor.
+`keys` takes a key name or text; an unknown `Ctrl-` entry refuses (the one carve-out, chosen
+over "a name or one character"); it settles when not busy and unchanged for 300 ms, capped at
+10 s. Wire-check 30/30, everything through the tools: nano round trip, crack and join a network,
+`apt install lynx mailutils`, sign up at emailit.io by its lynx form, follow a link, `mail
+login`, `mail send` to itself through `editor_save`, the mail arrives, a `ping -c 100` stopped
+with Ctrl-C. For slice 3's guidance: a lynx page whose first selectable is a field opens typing
+into it, so `q` is typed; `Escape` first, as the hint line says. The main chunk went 31 B past
+the ceiling, which rose 100. Mutation: 238 of 251 killed or timed out; the 2 survivors worth
+killing were killed; the rest are unreachable defaults, a jsdom-only difference and a line older
+than the slice.
+
+## Slice 3: agents are told how to play through MCP (game v0.506.0)
 
 **Value:** an agent that reads `llms.txt` learns that it can play through the MCP server, and how
 to run it; and no client, MCP or otherwise, can flood the API with requests from one address.
