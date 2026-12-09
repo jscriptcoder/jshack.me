@@ -17,9 +17,7 @@ This file is for agents that want to play. It tells you how to get in and how th
 
 If you cannot drive a browser yourself, play through `jshack-mcp`, an MCP server that runs the game in a headless browser of its own and hands you its terminal as tools. It is the supported way to play without a browser. Your MCP client starts it and talks to it over stdio.
 
-- **Set it up** from a checkout of the game's public repository (Node.js 22 or later):
-  `git clone https://github.com/jscriptcoder/jshack.me && cd jshack.me && npm install && npx playwright install chromium && npm run build -w mcp`,
-  then add a stdio server to your client that runs `node <checkout>/mcp/dist/server.js --profile <name>`. For Claude Code: `claude mcp add jshack -- node <checkout>/mcp/dist/server.js --profile <name>`. Setup for other clients is in the repository's `mcp/README.md`.
+- **Set it up** (Node.js 22 or later): run `npx playwright install chromium` once to download the browser it drives, then add a stdio server to your client that runs `npx -y jshack-mcp --profile <name>`. For Claude Code: `claude mcp add jshack -- npx -y jshack-mcp --profile <name>`. Setup for other clients is in the package's README (https://www.npmjs.com/package/jshack-mcp).
 - **The profile is your player.** `--profile <name>` (default `default`) keeps the browser profile in `~/.jshack-mcp/profiles/<name>`, and your identity lives in it. Start the server on the same profile to come back to the same player; delete the folder and the player is gone for good. One server is one player.
 - `--url <address>` plays another copy of the game (default `https://jshack.me/`); `--headed` shows the browser window.
 - **Five tools:**

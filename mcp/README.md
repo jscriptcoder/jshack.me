@@ -10,30 +10,24 @@ Everything in the game is fictional and self-contained; see
 
 ## Install
 
-Until the package is on npm, run it from a checkout of this repository. You need Node.js 22 or
-later.
+You need Node.js 22 or later. The server drives Chromium through Playwright, which downloads
+its browser separately, once per machine:
 
 ```sh
-git clone https://github.com/jscriptcoder/jshack.me
-cd jshack.me
-npm install
 npx playwright install chromium
-npm run build -w mcp
 ```
 
-`npm install` brings Playwright but no browser; `npx playwright install chromium` downloads
-the one the server drives, once per machine. The build writes `mcp/dist/server.js`, the entry
-your client runs. Rebuild after pulling.
+The MCP client then starts the server itself with `npx -y jshack-mcp`, which fetches the
+package on first use.
 
 ## Add it to a client
 
-The client starts the server and talks to it over stdio. Give it the absolute path to
-`mcp/dist/server.js` in your checkout.
+The client starts the server and talks to it over stdio.
 
 **Claude Code:**
 
 ```sh
-claude mcp add jshack -- node /path/to/jshack.me/mcp/dist/server.js --profile me
+claude mcp add jshack -- npx -y jshack-mcp --profile me
 ```
 
 **Claude Desktop:** add the server to `claude_desktop_config.json` (on macOS in
@@ -44,8 +38,8 @@ the app:
 {
   "mcpServers": {
     "jshack": {
-      "command": "node",
-      "args": ["/path/to/jshack.me/mcp/dist/server.js", "--profile", "me"]
+      "command": "npx",
+      "args": ["-y", "jshack-mcp", "--profile", "me"]
     }
   }
 }
@@ -122,12 +116,14 @@ user-agent ends with ` jshack-mcp/<version>`.
 
 ## Against a local game
 
-To play a local copy, start the game's stack (see `docs/conventions-and-gotchas.md`) and point
-the server at it:
+Any copy of the game works with `--url`: a preview, or the game's own stack under `vercel dev`
+(see `docs/conventions-and-gotchas.md` in the
+[repository](https://github.com/jscriptcoder/jshack.me)):
 
 ```sh
-node mcp/dist/server.js --url http://localhost:3100 --profile local --headed
+npx -y jshack-mcp --url http://localhost:3100 --profile local --headed
 ```
 
-`scripts/testMcpSession.ts` drives the built server over stdio against `vercel dev` the way a
-client does, through every tool.
+Working on the server itself, build it from the repository with `npm run build -w mcp` and run
+`node mcp/dist/server.js` with the same options. `scripts/testMcpSession.ts` drives that build
+over stdio against `vercel dev` the way a client does, through every tool.
