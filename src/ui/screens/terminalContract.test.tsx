@@ -4,6 +4,7 @@ import { App } from './App.js';
 import { setOverlayMode, startGame } from '../state.js';
 import { CONNECTED_ESSID_KEY } from '../connectionPersistence.js';
 import { GAMECONFIG_STORAGE_KEY, serializeGameConfig } from '../../core/gameConfig/gameConfig.js';
+import { BOOT_FAILURE } from '../../core/boot/bootMessages.js';
 import { readTerminal } from '../../../mcp/src/readTerminal.js';
 
 /**
@@ -67,6 +68,19 @@ describe('the terminal contract', () => {
     expect(readTerminal().contract).toBe('1');
   });
 
+  it('reads nothing on a page that is not the game', () => {
+    render(() => <p>not the game</p>);
+
+    expect(readTerminal()).toEqual({
+      contract: null,
+      state: null,
+      screen: 0,
+      prompt: null,
+      lines: null,
+      text: null,
+    });
+  });
+
   it('reads start on the menu and on the new-game form', () => {
     render(() => <App storage={fakeStorage()} />);
     expect(readTerminal().state).toBe('start');
@@ -98,6 +112,8 @@ describe('the terminal contract', () => {
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(readTerminal().state).toBe('halted');
+    // The panic stays on screen: it is the only thing a halted box has to say.
+    expect(readTerminal().text).toContain(BOOT_FAILURE.systemHalted);
   });
 
   it('reads busy while a command runs, and ready once it is done', async () => {
@@ -161,10 +177,50 @@ describe('the terminal contract', () => {
     typeLine('pwd');
     await screen.findByText('/home/neo');
 
-    expect(readTerminal().lines.slice(-2)).toEqual([
+    expect(readTerminal().lines?.slice(-2)).toEqual([
       { kind: 'prompt', text: 'neo@skylab:/home/neo$ pwd' },
       { kind: 'text', text: '/home/neo' },
     ]);
+  });
+
+  describe('what is on screen when the shell is not', () => {
+    it('reads no lines and the page as text while a full-screen program holds the screen', async () => {
+      await bootToPrompt();
+      typeLine('pwd');
+      await screen.findByText('/home/neo');
+      setOverlayMode({ kind: 'lynx', url: 'http://192.168.1.5/', content: '<h1>a page</h1>' });
+      await screen.findByText('a page');
+
+      const reading = readTerminal();
+
+      // No lines, not an empty list: the shell's lines are still there, only hidden,
+      // and a reader counting them must not take the hiding for a cleared screen.
+      expect(reading.lines).toBeNull();
+      expect(reading.text).toContain('a page');
+      expect(reading.text).not.toContain('/home/neo');
+    });
+
+    it('reads the boot as text while it plays', async () => {
+      vi.useFakeTimers();
+      localStorage.removeItem(CONNECTED_ESSID_KEY);
+      render(() => <App storage={returningPlayer()} />);
+      await vi.advanceTimersByTimeAsync(3300);
+
+      expect(readTerminal()).toMatchObject({ lines: null, prompt: null });
+      expect(readTerminal().text).toContain('skylab login: neo');
+    });
+
+    it('reads the start screen as text', () => {
+      render(() => <App storage={fakeStorage()} />);
+
+      expect(readTerminal().text).toEqual(expect.stringMatching(/new game/i));
+    });
+
+    it('reads no text while the shell is on screen', async () => {
+      await bootToPrompt();
+
+      expect(readTerminal().text).toBeNull();
+    });
   });
 
   describe('the screen count', () => {

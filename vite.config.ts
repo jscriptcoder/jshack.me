@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => ({
     // than reporting a problem. Same reasoning as `timeoutMS` in stryker.config.json: a
     // timeout here is a correctness setting, not a patience setting.
     testTimeout: 30000,
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'mcp/src/**/*.test.ts'],
     exclude: ['node_modules/**', 'dist/**'],
     // Vitest hands every stylesheet import back empty, `?raw` included. The theme
     // tests read `index.css` as text to hold its pre-script palette to the default

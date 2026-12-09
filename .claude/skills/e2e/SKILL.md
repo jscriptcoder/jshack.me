@@ -28,7 +28,7 @@ This file holds what every run needs. Read the reference for your scenario befor
 Helpers in [`scripts/`](scripts/), each taking the session name first:
 
 - `type-command.sh <session> "<cmd>"` — focus, type, check the field, then Enter.
-- `eval "$(cat .claude/skills/e2e/scripts/wait-for-prompt.js)"` — returns `prompt` or `TIMEOUT`.
+- `eval "$(cat .claude/skills/e2e/scripts/wait-for-prompt.js)"` — returns the terminal's state (`ready`, `question`, `editor`, …) or `TIMEOUT`.
 - `close-nano.sh <session>` — `^X` with retries until the terminal is back for sure.
 
 ---
@@ -93,7 +93,7 @@ The traps that bite on every run (detail in
 - **`close --all` is GLOBAL and destroys the identity** (the owner key lives in that profile's
   `localStorage`). Mid-run close one session (`--session bob close`), and name every player.
 - **Snapshot refs go stale after any DOM change** — re-`snapshot -i` after every click.
-- **Wait for the PROMPT, never for output to stop growing** — use `wait-for-prompt.js`.
+- **Wait for the terminal's state, never for output to stop growing** — use `wait-for-prompt.js`.
 - **One command per step, verified before Enter** — use `type-command.sh`.
 - **Never type while nano is open** — close it with `close-nano.sh` first, or the next command
   lands in the buffer and is saved with it.

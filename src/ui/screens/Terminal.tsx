@@ -289,41 +289,43 @@ export const Terminal = () => {
         }
       >
         {(mode) => (
-          <Switch>
-            <Match when={asNano(mode())}>
-              {(nano) => (
-                <Nano
-                  title={nano().path}
-                  content={nano().content}
-                  onSave={saveEditor}
-                  onExit={closeOverlay}
-                />
-              )}
-            </Match>
-            <Match when={asCompose(mode())}>
-              {(message) => (
-                <Nano
-                  title={message().title}
-                  content={message().content}
-                  onSave={saveEditor}
-                  onExit={closeOverlay}
-                />
-              )}
-            </Match>
-            <Match when={asLynx(mode())}>
-              {(browser) => (
-                <Lynx
-                  url={browser().url}
-                  content={browser().content}
-                  onExit={closeOverlay}
-                  onFollow={followLink}
-                />
-              )}
-            </Match>
-            <Match when={asAuthor(mode())}>
-              <Author onExit={closeOverlay} />
-            </Match>
-          </Switch>
+          <div class="contents" data-terminal-overlay>
+            <Switch>
+              <Match when={asNano(mode())}>
+                {(nano) => (
+                  <Nano
+                    title={nano().path}
+                    content={nano().content}
+                    onSave={saveEditor}
+                    onExit={closeOverlay}
+                  />
+                )}
+              </Match>
+              <Match when={asCompose(mode())}>
+                {(message) => (
+                  <Nano
+                    title={message().title}
+                    content={message().content}
+                    onSave={saveEditor}
+                    onExit={closeOverlay}
+                  />
+                )}
+              </Match>
+              <Match when={asLynx(mode())}>
+                {(browser) => (
+                  <Lynx
+                    url={browser().url}
+                    content={browser().content}
+                    onExit={closeOverlay}
+                    onFollow={followLink}
+                  />
+                )}
+              </Match>
+              <Match when={asAuthor(mode())}>
+                <Author onExit={closeOverlay} />
+              </Match>
+            </Switch>
+          </div>
         )}
       </Show>
     </Hud>
