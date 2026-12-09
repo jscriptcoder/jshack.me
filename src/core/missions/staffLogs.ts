@@ -20,8 +20,9 @@
  *
  * Where a trail lies in a rotated log, the live logs begin after its last line, and the trail's
  * own staff keep coming: a forensics or incident job's live logs carry on from the trail rather
- * than overlap it. A day's lines are drawn and those before the rotation are dropped, so a live log
- * beside a late trail holds what fits, and a log whose daemon runs keeps at least one line.
+ * than overlap it. A day's sessions are drawn and those begun before the rotation are dropped
+ * whole, so a live log beside a late trail holds what fits, never half a session, and a log whose
+ * daemon runs keeps at least one.
  *
  * Server-only: the lines are dated from when the offer was posted, which only the server holds.
  */
@@ -73,6 +74,12 @@ const LOOPBACK = '127.0.0.1';
 /** One line before it is written: the second it happened, and the line. */
 type Entry = { readonly second: number; readonly line: string };
 
+/** The lines one visit, one session or one run left, earliest first: kept or dropped together,
+ *  so no log holds a session's end without its start. */
+type Session = readonly Entry[];
+
+const alone = (entry: Entry): Session => [entry];
+
 /** Where the staff come from and who else reaches the box. */
 type Reach = {
   /** Whether the box takes connections from the internet: the key box of a one-hop contract,
@@ -110,8 +117,8 @@ const anySecond = ({ prng, window }: Context, margin = 0): number =>
 const laterBy = ({ window }: Context, second: number, seconds: number): number =>
   Math.min(second + seconds, window.last);
 
-const many = <T>(count: number, draw: () => readonly T[]): readonly T[] =>
-  Array.from({ length: count }, draw).flat();
+const many = (count: number, draw: () => Session): readonly Session[] =>
+  Array.from({ length: count }, draw);
 
 const childAt = (root: Directory, path: readonly string[]): FileNode | undefined =>
   path.reduce<FileNode | undefined>(
@@ -174,19 +181,19 @@ const failedTry = (context: Context): Entry => {
 
 /** The staff's sessions and, on a box facing the internet, the strangers' failed tries: 30 to
  *  80 lines over a whole day. */
-const authLog = (context: Context): readonly Entry[] => {
+const authLog = (context: Context): readonly Session[] => {
   const { prng, reach } = context;
   if (!reach.facesInternet) {
     return many(prng.nextInt(10, 26), () => sshSession(context, reach.staffFrom()));
   }
   return [
     ...many(prng.nextInt(6, 12), () => sshSession(context, reach.staffFrom())),
-    ...Array.from({ length: prng.nextInt(12, 44) }, () => failedTry(context)),
+    ...Array.from({ length: prng.nextInt(12, 44) }, () => [failedTry(context)]),
   ];
 };
 
 /** Requests for the pages the box serves, 30 to 80 over a day; none where it serves no web. */
-const accessLog = (context: Context): readonly Entry[] => {
+const accessLog = (context: Context): readonly Session[] => {
   const { prng, box, reach } = context;
   const pages = pagesOf(box);
   if (pages.length === 0) return [];
@@ -203,12 +210,12 @@ const accessLog = (context: Context): readonly Entry[] => {
         size,
       }),
     };
-  });
+  }).map(alone);
 };
 
 /** The firewall dropping the gateway's routine announcements to the LAN, which every box
  *  behind a consumer router logs: 5 to 20 a day. */
-const kernLog = (context: Context): readonly Entry[] =>
+const kernLog = (context: Context): readonly Session[] =>
   Array.from({ length: context.prng.nextInt(5, 20) }, () => {
     const second = anySecond(context);
     return {
@@ -219,10 +226,10 @@ const kernLog = (context: Context): readonly Entry[] =>
         message: `[iptables] DROP IN=eth0 SRC=${context.gateway} DST=239.255.255.250 PROTO=UDP DPT=1900`,
       }),
     };
-  });
+  }).map(alone);
 
 /** Clients reaching the anonymous ftp server and logging in, 3 to 10 visits a day. */
-const vsftpdLog = (context: Context): readonly Entry[] =>
+const vsftpdLog = (context: Context): readonly Session[] =>
   many(context.prng.nextInt(3, 10), () => {
     const second = anySecond(context, 5);
     const pid = pidFrom(context.prng);
@@ -246,7 +253,7 @@ const vsftpdLog = (context: Context): readonly Entry[] =>
 
 /** The application on the box opening sessions on its own database, 2 to 5 a day, each asking
  *  two or three things of its tables. */
-const mysqlLog = (context: Context): readonly Entry[] => {
+const mysqlLog = (context: Context): readonly Session[] => {
   const { prng, box } = context;
   const database = databaseIn(box);
   if (database === null) return [];
@@ -282,7 +289,7 @@ const mysqlLog = (context: Context): readonly Entry[] => {
 };
 
 /** The store saving itself to disk once or twice a day, and clients connecting to it. */
-const redisLog = (context: Context): readonly Entry[] => {
+const redisLog = (context: Context): readonly Session[] => {
   const { prng } = context;
   const pid = pidFrom(prng);
   const notice = (second: number, process: 'M' | 'C', processPid: number, message: string) => ({
@@ -307,13 +314,13 @@ const redisLog = (context: Context): readonly Entry[] => {
       second,
       line: formatRedisConnectLine({ fromIp: LOOPBACK, time: timeAt(second), pid }),
     };
-  });
+  }).map(alone);
   return [...saves, ...connects];
 };
 
 /** Requests reaching the agent, 5 to 20 a day: strangers probing it on a box facing the
  *  internet, the front box on the one behind it. */
-const snmpdLog = (context: Context): readonly Entry[] =>
+const snmpdLog = (context: Context): readonly Session[] =>
   Array.from({ length: context.prng.nextInt(5, 20) }, () => {
     const second = anySecond(context);
     return {
@@ -327,9 +334,9 @@ const snmpdLog = (context: Context): readonly Entry[] =>
         pid: pidFrom(context.prng),
       }),
     };
-  });
+  }).map(alone);
 
-type Writer = (context: Context) => readonly Entry[];
+type Writer = (context: Context) => readonly Session[];
 
 const WRITERS: Readonly<Record<string, Writer>> = {
   'auth.log': authLog,
@@ -346,19 +353,23 @@ const WRITERS: Readonly<Record<string, Writer>> = {
 const inOrder = (entries: readonly Entry[]): readonly Entry[] =>
   [...entries].sort((first, second) => first.second - second.second);
 
-/** A log's lines from the rotation on. Where the day's lines all fell before it, the log is
- *  drawn again over the minutes left and keeps the last of those: a running daemon's log is
+/** When a session began: its first line. */
+const startOf = (session: Session): number => Math.min(...session.map(({ second }) => second));
+
+/** A log's sessions that began after the rotation, each whole: one that began before it is left
+ *  out entirely, never cut in two. Where every session of the day began before it, the log is
+ *  drawn again over the minutes left and keeps one session of those: a running daemon's log is
  *  never empty. */
 const writtenLog = (writer: Writer, context: Context): string => {
   const { rotated } = context.window;
-  const kept = inOrder(writer(context)).filter(({ second }) => second > rotated);
-  const lines =
+  const kept = writer(context).filter((session) => startOf(session) > rotated);
+  const sessions =
     kept.length > 0
       ? kept
-      : inOrder(writer({ ...context, window: { ...context.window, first: rotated + 1 } })).slice(
-          -1,
-        );
-  return lines.map(({ line }) => `${line}\n`).join('');
+      : writer({ ...context, window: { ...context.window, first: rotated + 1 } }).slice(-1);
+  return inOrder(sessions.flat())
+    .map(({ line }) => `${line}\n`)
+    .join('');
 };
 
 /** The live logs of the box, as its staff left them before the client posted the job. */
@@ -438,7 +449,7 @@ const routerKernLog =
           message: `[iptables] DROP IN=eth0 SRC=${source} DST=${publicAddress} PROTO=TCP DPT=${port}`,
         }),
       };
-    });
+    }).map(alone);
 
 /** The one thing the router runs every day: logrotate, at the midnight inside the day. */
 const nightlyRotation: Writer = (context) => {
@@ -455,9 +466,11 @@ const nightlyRotation: Writer = (context) => {
     }),
   });
   return [
-    systemd(midnight, `Starting ${LOGROTATE_TIMER.description}...`),
-    systemd(done, `${LOGROTATE_TIMER.unit}: Deactivated successfully.`),
-    systemd(done, `Finished ${LOGROTATE_TIMER.description}.`),
+    [
+      systemd(midnight, `Starting ${LOGROTATE_TIMER.description}...`),
+      systemd(done, `${LOGROTATE_TIMER.unit}: Deactivated successfully.`),
+      systemd(done, `Finished ${LOGROTATE_TIMER.description}.`),
+    ],
   ];
 };
 
