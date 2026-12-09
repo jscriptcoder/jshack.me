@@ -1,6 +1,6 @@
 # Plan: missions live logs
 
-**Status:** Grilled 2026-12-09. Two slices, planned below. Neither started.
+**Status:** Grilled 2026-12-09. Slice 1 shipped at v0.502.0 (#826, 2026-12-09); slice 2 next.
 
 The next missions follow-up in `backlog.md` ("missions — deferred", "Stealth and deadlines", set
 aside: "a box born with a live log of its own, so the contractor must cut only their own lines").
@@ -163,9 +163,34 @@ object before slice 1 starts.
   and wins on read. Reaching a contract's box before its accept means guessing its 195 address;
   accepted.
 
+Found during slice 1, both confirmed by the owner:
+
+- **R6. Keep what fits.** Measured over 20,000 numbers, the gap between a trail's last line and
+  `posted_at`: forensics n=1,239, min 3.0 min, median 692.8 min, 2.4% under an hour; incident
+  n=1,888, min 2.5 min, median 644.9 min, 6.0% under an hour. Trails stay as they are: a full day
+  of staff lines is drawn and those at or before the trail's last second are dropped, and a log
+  whose daemon runs keeps at least one line (redrawn after the trail when none survive).
+- **R7. The forensics model, not the LAN's neighbours.** A contract LAN holds only the gateway,
+  the key box and maybe the front box, so there is no crowd to draw sources from. The box facing
+  the internet (the key box on one hop, the front box on two) takes root sessions from 1–3 staff
+  homes and strangers' failed tries; the key box behind a front box takes sessions only from the
+  front box and no failed tries. `access.log` visitors come from outside (or the front box behind
+  it), `kern.log` is the firewall dropping the gateway's SSDP broadcast. Forensics and incident
+  boxes use the trail's own staff homes, which needs the mission secret. Acceptance criterion 4
+  (no source favoured) is moot under this model, and criterion 2's neighbours and CRON lines
+  are replaced by it (a contract box has no crontab).
+
 ---
 
 ## Slice 1: the key box and the front box (v0.502.0)
+
+**Shipped** at v0.502.0 (#826). As built: `core/missions/staffLogs.ts` (`staffLogs`,
+`staffLogRows`), `staffLogWriterKey` in `core/logging/staffLogWriter.ts`, the board's store
+gaining `readPostedAt` and `writeStaffLogs`, `hireme.ts accept` writing the same rows. The
+operator's accept now needs `MISSION_KEY_SECRET` on a forensics or incident job. Wire-check
+`testMissionStealth` 12/12, the other 31 mission and hireme checks green; mutation 292 killed,
+25 survived (equivalent or unreachable), 8 no coverage. Still unproven, for the close-out: a
+root's `head -n N auth.log > /tmp/a; cat /tmp/a > auth.log` reading back as the staff's lines.
 
 **Value:** on every job but a portforward one, the boxes the contractor must root were in use
 before they came. An unseen job is no longer beaten by emptying the logs; the contractor must cut
