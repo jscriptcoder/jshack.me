@@ -2,8 +2,8 @@
 
 **Status:** Grilled 2026-12-09. Three slices and a close-out, planned below. Slice 1 merged
 (#829, v0.504.0, `jshack-mcp` 0.1.0). Slice 2 built on `feat/mcp-overlays` (v0.505.0,
-`jshack-mcp` 0.2.0), merged (#830). Slice 3 built on `feat/mcp-docs` (v0.506.0), its rate
-limit live on prod.
+`jshack-mcp` 0.2.0), merged (#830). Slice 3 merged (#831, v0.506.0), its rate limit live on
+prod. The experiment passed 2026-12-09; the npm publish is next.
 
 **Slice 1 as built (2026-12-09).** The contract is on a `display: contents` element in `App.tsx`;
 `state.ts` gained `screenCount`, `busyLabel` (moved from `Terminal.tsx`) and `shellState()`;
@@ -416,7 +416,12 @@ add` on 2026-12-09; a burst of 320 empty POSTs to prod's `/api/network` got 300 
    when the agent gets online, finds hireme and finishes one contract. The run is in the main
    thread, or the owner runs it from a fresh Claude Desktop or Claude Code session. What it trips
    on goes to `backlog.md`; anything that stops it is fixed as a follow-up slice before the
-   publish.
+   publish. **Passed 2026-12-09**, after #831 merged: a headless `claude -p` in an empty folder,
+   `--strict-mcp-config` with only `jshack` (checkout build, prod, profile `closeout-20261209`),
+   `--disable-slash-commands`, WebFetch limited to `jshack.me`, file, shell and agent tools
+   denied. It got online, found hireme through hackademy's "Getting paid", took Saltmarsh
+   Energy's §1,000 port-forward contract and was paid: 56 tool calls, 57 turns, $0.56. Nothing
+   stopped it; what slowed it is in `backlog.md` under the entry for this epic.
 2. **Publish (item 19).** The owner runs `npm publish -w mcp` on their npm account, then
    `npx -y jshack-mcp --profile test` from a clean folder reaches `ready` on prod. In the same
    change, `public/llms.txt`'s "Play through MCP" and `mcp/README.md`'s "Install" and "Add it to

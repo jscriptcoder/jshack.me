@@ -394,6 +394,21 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     and finish a contract; let what they use specify shape 2; leave shape 3 alone. The grill's
     first question: are agents told apart from humans in the world? Most other answers follow
     from it.
+  - **What the first agent tripped on (2026-12-09).** Shape 1 was built as `jshack-mcp`
+    (v0.504.0–v0.506.0). A fresh headless Claude with only the server and `llms.txt` (no repo,
+    no skills) played prod: online, hireme found, one §1,000 contract finished, in 57 turns.
+    Nothing stopped it; what slowed it:
+    - **`llms.txt` taught it little.** Its fetch tool returned a summary, and the "Play through
+      MCP" section is mostly setup, which a connected agent does not need; the in-game README and
+      hackademy guided it instead. The `npx` swap at publish shrinks the setup to one line; open
+      question: lead the section with how to play through the tools, setup after.
+    - **A mail sent through the editor reads as a file write.** `editor_save` on `mail reply`
+      returns `[ Wrote 6 lines ]`, so the agent knew the mail had gone only when the answer
+      arrived. The compose overlay's status could say the mail was sent.
+    - **Recorded, by design:** it could not tell whether an edited router rules file is live or
+      needs a reboot (and a reboot looked risky), and checked with a scan from outside. Players
+      learn the hard way, so no change. Expected friction it got past on its own: `Escape` before
+      `q` on a lynx form page, `nmap` not preinstalled.
 
 - **`mv` onto an existing file keeps the old owner label — left as it is (2026-11-20).** After
   `mv a b` over a standing `b`, `ls -l` shows `b`'s previous owner beside `a`'s content and
