@@ -6,6 +6,8 @@ import { CONNECTED_ESSID_KEY } from '../connectionPersistence.js';
 import { GAMECONFIG_STORAGE_KEY, serializeGameConfig } from '../../core/gameConfig/gameConfig.js';
 import { BOOT_FAILURE } from '../../core/boot/bootMessages.js';
 import { readTerminal } from '../../../mcp/src/readTerminal.js';
+import { Nano, type NanoProps } from './Nano.js';
+import type { PatchResult } from '../../core/commands/types.js';
 
 /**
  * The page's machine-readable contract: what an agent driving the game through a
@@ -78,6 +80,7 @@ describe('the terminal contract', () => {
       prompt: null,
       lines: null,
       text: null,
+      status: null,
     });
   });
 
@@ -158,6 +161,74 @@ describe('the terminal contract', () => {
       resolve: () => {},
     });
     expect(readTerminal().state).toBe('editor');
+  });
+
+  it('reads busy while the editor writes out, and editor once it has', async () => {
+    await bootToPrompt();
+    typeLine('nano /tmp/notes');
+    const editor = await screen.findByRole('textbox', { name: /editor/i });
+
+    fireEvent.keyDown(editor, { key: 'o', ctrlKey: true });
+    expect(readTerminal().state).toBe('busy');
+
+    await vi.waitFor(() => expect(readTerminal().state).toBe('editor'));
+  });
+
+  it('reads the editor with its buffer, between the title and the keys', async () => {
+    await bootToPrompt();
+    typeLine('nano /tmp/notes');
+    const editor = await screen.findByRole('textbox', { name: /editor/i });
+
+    fireEvent.input(editor, { target: { value: 'first line\nsecond line' } });
+
+    expect(readTerminal().text).toEqual(
+      expect.stringMatching(/GNU nano · \/tmp\/notes\s+first line\nsecond line\s+\^O Write Out/),
+    );
+  });
+
+  describe('the editor, framed as the terminal frames it', () => {
+    const renderEditor = (onSave: NanoProps['onSave']) => {
+      render(() => (
+        <div data-terminal-contract="1" data-state="editor" data-screen="1">
+          <div data-terminal-overlay>
+            <Nano title="/tmp/notes" content={'one\ntwo'} onSave={onSave} onExit={() => {}} />
+          </div>
+        </div>
+      ));
+      return screen.getByRole('textbox', { name: /editor/i });
+    };
+
+    it('reads the status line once a write-out has been answered, and none before', async () => {
+      const editor = renderEditor(async () => ({ ok: true }) as PatchResult);
+      expect(readTerminal().status).toBeNull();
+
+      fireEvent.keyDown(editor, { key: 'o', ctrlKey: true });
+
+      await vi.waitFor(() => expect(readTerminal().status).toBe('[ Wrote 2 lines ]'));
+    });
+
+    it('reads the question a refused write-out asks as the prompt, and no prompt before', async () => {
+      const editor = renderEditor(
+        async () => ({ ok: false, error: 'modified_since_open' }) as PatchResult,
+      );
+      expect(readTerminal().prompt).toBeNull();
+
+      fireEvent.keyDown(editor, { key: 'o', ctrlKey: true });
+
+      await vi.waitFor(() =>
+        expect(readTerminal().prompt).toBe(
+          'File was modified since you opened it, continue saving? (y/n)',
+        ),
+      );
+    });
+  });
+
+  it('reads no status line on the shell', async () => {
+    await bootToPrompt();
+    typeLine('pwd');
+    await vi.waitFor(() => expect(readTerminal().state).toBe('ready'));
+
+    expect(readTerminal().status).toBeNull();
   });
 
   it('reads browser in lynx and card on the author card', async () => {

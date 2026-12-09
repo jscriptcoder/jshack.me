@@ -20,6 +20,8 @@ export type TerminalReading = {
   readonly lines: readonly TerminalLine[] | null;
   /** The text of whatever holds the screen instead of the shell, or null. */
   readonly text: string | null;
+  /** The line a full-screen program reports on, such as an editor's write-out, or null. */
+  readonly status: string | null;
 };
 
 export function readTerminal(): TerminalReading {
@@ -42,14 +44,32 @@ export function readTerminal(): TerminalReading {
         root?.firstElementChild ??
         null)
       : null;
-  const text = shown instanceof HTMLElement ? (shown.innerText ?? shown.textContent ?? '') : null;
+  // An editor's buffer is the textarea's value, which no text of the page includes, so
+  // the editor is read part by part with the buffer in its place.
+  const text =
+    shown instanceof HTMLElement
+      ? shown.querySelector('textarea') === null
+        ? (shown.innerText ?? shown.textContent ?? '')
+        : Array.from(shown.children, (part) =>
+            part instanceof HTMLTextAreaElement
+              ? part.value
+              : part instanceof HTMLElement
+                ? (part.innerText ?? part.textContent ?? '')
+                : '',
+          ).join('\n')
+      : null;
+  const status = document.querySelector<HTMLElement>('[data-terminal-overlay] [role="status"]');
+  // A full-screen program waiting on the server says so with aria-busy; for a reader
+  // that is the terminal being busy, whatever holds the screen.
+  const waiting = document.querySelector('[data-terminal-overlay] [aria-busy="true"]') !== null;
   return {
     contract: root?.dataset.terminalContract ?? null,
-    state: root?.dataset.state ?? null,
+    state: waiting ? 'busy' : (root?.dataset.state ?? null),
     screen: Number(root?.dataset.screen ?? 0),
     // A prompt is drawn with the space the cursor sits after; the space is not part of it.
     prompt: prompt?.textContent?.trimEnd() ?? null,
     lines,
     text,
+    status: status?.textContent ?? null,
   };
 }

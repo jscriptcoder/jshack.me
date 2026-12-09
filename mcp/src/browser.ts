@@ -24,6 +24,7 @@ const NOT_SHOWING: TerminalReading = {
   prompt: null,
   lines: null,
   text: null,
+  status: null,
 };
 
 export type OpenGame = {
@@ -67,6 +68,15 @@ const terminalOf = (page: Page): Terminal => ({
     await page.fill('#intro-password', form.rootPassword);
     await page.fill('#intro-confirm', form.rootPassword);
     await page.getByRole('button', { name: /start/i }).click();
+  },
+  press: async (presses) => {
+    for (const press of presses) {
+      if (press.kind === 'press') await page.keyboard.press(press.key);
+      else await page.keyboard.type(press.text);
+    }
+  },
+  fillEditor: async (content) => {
+    await page.getByLabel('editor', { exact: true }).fill(content);
   },
 });
 

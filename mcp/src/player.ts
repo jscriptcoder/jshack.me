@@ -3,6 +3,7 @@
  * look at the screen.
  */
 
+import { parseKeys, type KeyPress } from './keys.js';
 import type { TerminalReading } from './readTerminal.js';
 import { capLines, cursorOf, type Cursor, lineDone, linesSince } from './runLoop.js';
 
@@ -18,6 +19,9 @@ export type Terminal = {
   readonly read: () => Promise<TerminalReading>;
   readonly typeLine: (line: string) => Promise<void>;
   readonly startNewGame: (form: NewGameForm) => Promise<void>;
+  readonly press: (presses: readonly KeyPress[]) => Promise<void>;
+  /** Replace what the open editor holds. */
+  readonly fillEditor: (content: string) => Promise<void>;
 };
 
 export type Clock = {
@@ -44,6 +48,13 @@ const NEW_GAME_LIMIT_MS = 60_000;
  *  has refused what was filled in, and says why on screen. */
 const FORM_SETTLE_MS = 1_500;
 const POLL_MS = 100;
+/** How long the screen must hold still after keys before it is read as settled. */
+const SETTLE_MS = 300;
+/** How long `keys` waits for the screen to settle before replying as it stands. */
+const KEYS_LIMIT_MS = 10_000;
+
+const WRITE_OUT: KeyPress = { kind: 'press', key: 'Control+o' };
+const EXIT_EDITOR: KeyPress = { kind: 'press', key: 'Control+x' };
 
 const describeState = (state: string | null): string => state ?? 'not showing the game';
 
@@ -64,6 +75,19 @@ export const createPlayer = ({
     return { state: reading.state, prompt: reading.prompt, lines: capLines(seen.lines), text };
   };
 
+  /** Read until `waiting` no longer holds, or for `limitMs` at most. */
+  const readWhile = async (
+    waiting: (reading: TerminalReading) => boolean,
+    limitMs: number,
+  ): Promise<TerminalReading> => {
+    const startedAt = clock.now();
+    for (;;) {
+      const reading = await terminal.read();
+      if (!waiting(reading) || clock.now() - startedAt >= limitMs) return reading;
+      await clock.sleep(POLL_MS);
+    }
+  };
+
   const run = async (line: string): Promise<Outcome> => {
     const first = await terminal.read();
     const before = cursorOf(first);
@@ -74,14 +98,8 @@ export const createPlayer = ({
       };
     }
     await terminal.typeLine(line);
-    const startedAt = clock.now();
-    for (;;) {
-      const reading = await terminal.read();
-      if (lineDone(before, reading) || clock.now() - startedAt >= RUN_LIMIT_MS) {
-        return { ok: true, reply: replyTo(reading) };
-      }
-      await clock.sleep(POLL_MS);
-    }
+    const done = await readWhile((reading) => !lineDone(before, reading), RUN_LIMIT_MS);
+    return { ok: true, reply: replyTo(done) };
   };
 
   const screen = async (): Promise<Outcome> => ({
@@ -115,7 +133,54 @@ export const createPlayer = ({
     }
   };
 
-  return { run, screen, newGame };
+  const keys = async (entries: readonly string[]): Promise<Outcome> => {
+    const parsed = parseKeys(entries);
+    if (!parsed.ok) return parsed;
+    await terminal.press(parsed.presses);
+    const startedAt = clock.now();
+    let shown = '';
+    let stillSince = startedAt;
+    for (;;) {
+      const reading = await terminal.read();
+      const now = clock.now();
+      const shape = JSON.stringify(reading);
+      if (shape !== shown) {
+        shown = shape;
+        stillSince = now;
+      }
+      const settled = reading.state !== 'busy' && now - stillSince >= SETTLE_MS;
+      if (settled || now - startedAt >= KEYS_LIMIT_MS) return { ok: true, reply: replyTo(reading) };
+      await clock.sleep(POLL_MS);
+    }
+  };
+
+  const editorSave = async (content: string): Promise<Outcome> => {
+    const first = await terminal.read();
+    if (first.state !== 'editor') {
+      return {
+        ok: false,
+        refusal: `editor_save works in the editor; the terminal is ${describeState(first.state)}.`,
+      };
+    }
+    await terminal.fillEditor(content);
+    await terminal.press([WRITE_OUT]);
+    const written = await readWhile((reading) => reading.state === 'busy', RUN_LIMIT_MS);
+    // Still writing, or asking whether to overwrite: the agent sees the editor as it
+    // stands, and nothing it wrote is thrown away by leaving.
+    if (written.state !== 'editor' || written.prompt !== null) {
+      return { ok: true, reply: replyTo(written) };
+    }
+    await terminal.press([EXIT_EDITOR]);
+    const back = await readWhile(
+      (reading) => reading.state === 'editor' || reading.state === 'busy',
+      RUN_LIMIT_MS,
+    );
+    // The editor's own report on the write-out is gone with the editor, so it is
+    // carried into the reply.
+    return { ok: true, reply: replyTo(back, written.status) };
+  };
+
+  return { run, screen, newGame, keys, editorSave };
 };
 
 /** A reply as an agent reads it: what was printed, then what holds the screen if the

@@ -403,6 +403,8 @@ export const Lynx = (props: LynxProps) => {
       // Focusable so the page itself receives keys; not in the tab order, because
       // it is the only thing on screen while it is open.
       tabIndex={-1}
+      // Said in the markup as well as on the status line, for a reader without eyes.
+      aria-busy={waiting()}
       class="flex h-full flex-col font-mono text-sm leading-relaxed outline-none"
       onKeyDown={onKeyDown}
     >

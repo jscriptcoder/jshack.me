@@ -1,8 +1,10 @@
 // Wire-check for jshack-mcp: the BUILT server (`mcp/dist/server.js`) driven over stdio
 // the way an MCP client drives it, against a running `vercel dev`. A fresh profile
-// starts a player, runs shell commands, answers su's question, opens nano, and comes
-// back to the same player on a second start. A page with no terminal contract is
-// refused, and the request that opened it carried the server's user-agent.
+// starts a player, runs shell commands, answers su's question, writes a file through
+// nano, cracks and joins a network, signs up for a mailbox through a lynx form, mails
+// itself through the editor, stops a ping with Ctrl-C, and comes back to the same
+// player on a second start. A page with no terminal contract is refused, and the
+// request that opened it carried the server's user-agent.
 //
 // Usage (with v2 supabase + vercel dev running, after `npm run build -w mcp` and
 // `npx playwright install chromium`):
@@ -132,10 +134,149 @@ const firstSession = async (): Promise<string> => {
       refused.isError && refused.text.includes('it is editor'),
       refused.text,
     );
+
+    await writesThroughTheEditor(client);
+    const gateway = await joinsANetwork(client);
+    await mailsItselfThroughLynxAndTheEditor(client);
+    await stopsACommandWithCtrlC(client, gateway);
     return key;
   } finally {
     await client.close();
   }
+};
+
+/** nano is open on /tmp/wire, as root. */
+const writesThroughTheEditor = async (client: Client) => {
+  const saved = await call(client, 'editor_save', { content: 'hello' });
+  check(
+    'editor_save writes the file and leaves, with the write-out',
+    lastLine(saved.text) === '[ready] root@wirebox:/root#' &&
+      saved.text.includes('[ Wrote 1 lines ]'),
+    saved.text.replaceAll('\n', ' | '),
+  );
+  const cat = await call(client, 'run', { line: 'cat /tmp/wire' });
+  check('the file holds what was saved', cat.text.split('\n').includes('hello'), 'hello');
+
+  const outside = await call(client, 'editor_save', { content: 'x' });
+  check(
+    'editor_save refuses outside the editor',
+    outside.isError && outside.text.includes('the terminal is ready'),
+    outside.text,
+  );
+
+  await call(client, 'run', { line: 'nano /tmp/wire' });
+  const shown = await call(client, 'screen');
+  check(
+    "screen shows the editor's buffer",
+    /GNU nano · \/tmp\/wire\nhello\n/.test(shown.text),
+    shown.text.replaceAll('\n', ' | '),
+  );
+  const left = await call(client, 'keys', { keys: ['Ctrl-X'] });
+  check(
+    'keys leaves the editor with Ctrl-X',
+    lastLine(left.text).startsWith('[ready]'),
+    lastLine(left.text),
+  );
+
+  const unknown = await call(client, 'keys', { keys: ['Ctrl-Z'] });
+  check(
+    'keys refuses a chord it does not know',
+    unknown.isError && unknown.text.includes('"Ctrl-Z"'),
+    unknown.text,
+  );
+};
+
+/** Crack a network of the first scan and join it, as an agent would. Returns its gateway. */
+const joinsANetwork = async (client: Client): Promise<string> => {
+  await call(client, 'run', { line: 'airmon-ng start wlan0' });
+  const scan = await call(client, 'run', { line: 'airodump-ng' });
+  const rows = scan.text
+    .split('\n')
+    .map((line) => /^([0-9A-F:]{17})\s+-?\d+\s+\d+\s+WPA2\s+(\S+)$/.exec(line))
+    .filter((row) => row !== null && row[2] !== '<hidden>');
+  let joined: { essid: string; password: string } | null = null;
+  for (const row of rows) {
+    const cracked = await call(client, 'run', { line: `aircrack-ng ${row?.[1]}` });
+    const password = /KEY FOUND! \[ (\S+) \]/.exec(cracked.text)?.[1];
+    if (password !== undefined && row?.[2] !== undefined) {
+      joined = { essid: row[2], password };
+      break;
+    }
+  }
+  await call(client, 'run', { line: 'airmon-ng stop wlan0' });
+  const connected = await call(client, 'run', {
+    line: `nmcli connect ${joined?.essid} ${joined?.password}`,
+  });
+  const address = /assigned (\d+\.\d+\.\d+)\.\d+/.exec(connected.text)?.[1];
+  check('run cracks and joins a network', address !== undefined, `${joined?.essid}: ${address}`);
+  return `${address}.1`;
+};
+
+const mailsItselfThroughLynxAndTheEditor = async (client: Client) => {
+  const handle = `probe${Date.now() % 1_000_000}`;
+  await call(client, 'run', { line: 'apt install lynx' });
+  await call(client, 'run', { line: 'apt install mailutils' });
+
+  const page = await call(client, 'run', { line: 'lynx emailit.io' });
+  check(
+    'run stops when lynx takes the screen, with the page',
+    lastLine(page.text) === '[browser]' && page.text.includes('Sign up'),
+    lastLine(page.text),
+  );
+  const signedUp = await call(client, 'keys', { keys: [handle, 'Tab', 'pw1234', 'Enter'] });
+  check(
+    'keys fills and sends a form in lynx',
+    signedUp.text.includes(`Welcome, ${handle}@emailit.io`),
+    signedUp.text.split('\n')[1] ?? '',
+  );
+  const followed = await call(client, 'keys', { keys: ['1', 'Enter'] });
+  check(
+    'keys follows a link by its number',
+    followed.text.startsWith('http://emailit.io/\n'),
+    followed.text.split('\n')[0] ?? '',
+  );
+  // The page opens typing into its first field, so q would be typed: leave the field first.
+  const quit = await call(client, 'keys', { keys: ['Escape', 'q'] });
+  check('keys quits lynx', lastLine(quit.text).startsWith('[ready]'), lastLine(quit.text));
+
+  await call(client, 'run', { line: 'mail login' });
+  await call(client, 'run', { line: `${handle}@emailit.io` });
+  await call(client, 'run', { line: 'pw1234' });
+  const composing = await call(client, 'run', { line: `mail send ${handle}@emailit.io wirecheck` });
+  check(
+    'mail send opens the editor',
+    lastLine(composing.text) === '[editor]',
+    lastLine(composing.text),
+  );
+  const sent = await call(client, 'editor_save', { content: 'hello from the wire' });
+  check(
+    'editor_save sends the mail',
+    lastLine(sent.text).startsWith('[ready]'),
+    lastLine(sent.text),
+  );
+  const inbox = await call(client, 'run', { line: 'mail' });
+  check(
+    'the mail arrived',
+    inbox.text
+      .split('\n')
+      .some((line) => line.includes(`${handle}@emailit.io`) && line.endsWith('wirecheck')),
+    'inbox line',
+  );
+};
+
+const stopsACommandWithCtrlC = async (client: Client, gateway: string) => {
+  const running = await call(client, 'keys', { keys: [`ping -c 100 ${gateway}`, 'Enter'] });
+  check(
+    'keys replies busy on a command still running',
+    lastLine(running.text) === '[busy]',
+    lastLine(running.text),
+  );
+  const stopped = await call(client, 'keys', { keys: ['Ctrl-C'] });
+  check(
+    'keys stops it with Ctrl-C',
+    lastLine(stopped.text).startsWith('[ready]') && stopped.text.includes('^C'),
+    stopped.text.replaceAll('\n', ' | '),
+  );
 };
 
 const secondSession = async (key: string) => {
