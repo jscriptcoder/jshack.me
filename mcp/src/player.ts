@@ -176,8 +176,14 @@ export const createPlayer = ({
       RUN_LIMIT_MS,
     );
     // The editor's own report on the write-out is gone with the editor, so it is
-    // carried into the reply.
-    return { ok: true, reply: replyTo(back, written.status) };
+    // carried into the reply, ahead of what the shell printed once the editor closed:
+    // a mail is sent only then, and its line must not read as coming before the write.
+    const reply = replyTo(back);
+    return {
+      ok: true,
+      reply:
+        written.status === null ? reply : { ...reply, lines: [written.status, ...reply.lines] },
+    };
   };
 
   return { run, screen, newGame, keys, editorSave };

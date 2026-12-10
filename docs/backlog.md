@@ -419,8 +419,10 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
       "sent": Ctrl-O only keeps the draft, and leaving the editor is what sends. Instead `mail`
       prints `Sent to <address>.` once a send lands (owner, 2026-12-10), from the editor or a
       script alike; a bounce already printed. `testMcpSession` checks the line reaches the
-      `editor_save` reply. The editor's `[ Wrote N lines ]` still comes after it in that reply,
-      since the server carries the write-out's report in after the shell's lines.
+      `editor_save` reply. Since `jshack-mcp` 0.2.1 (v0.508.1) the editor's `[ Wrote N lines ]`
+      leads that reply, ahead of the shell's lines, so the write reads before the send. The
+      command's own echo still comes after the report: the page hides the shell while the
+      editor holds the screen, so the server cannot place the report between them.
     - **Recorded, by design:** it could not tell whether an edited router rules file is live or
       needs a reboot (and a reboot looked risky), and checked with a scan from outside. Players
       learn the hard way, so no change. Expected friction it got past on its own: `Escape` before

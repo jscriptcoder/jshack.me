@@ -113,8 +113,8 @@ const main = async (): Promise<void> => {
     {
       description:
         'In the editor (nano, or a mail being written): replace everything it holds with ' +
-        'content, write it out and leave. A mail is sent this way. Replies with what the ' +
-        "shell printed and the editor's report on the write. If the editor asks whether " +
+        'content, write it out and leave. A mail is sent this way. Replies with the ' +
+        "editor's report on the write, then what the shell printed. If the editor asks whether " +
         'to overwrite a file changed since it was opened, it stays open with the question ' +
         'as the prompt: answer with keys ["y"] or ["n"], then leave with keys ["Ctrl-X"]. ' +
         STATES,

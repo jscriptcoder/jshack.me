@@ -2190,7 +2190,9 @@ agreed order:
     keeps the draft; leaving the editor sends). `llms.txt`'s "Play through MCP" leads with the
     tools and states, and setup moved under its own heading at the end. No change to the `mcp/`
     package, so no republish. Wire-check `testMcpSession` 31/31, with a new check that the
-    `editor_save` reply carries the line.
+    `editor_save` reply carries the line. Follow-up (v0.508.1, `jshack-mcp` 0.2.1): that reply
+    now leads with the editor's `[ Wrote N lines ]`, ahead of the shell's lines, so the write
+    reads before the send; wire-check 32/32. The owner republishes the package (npm 2FA).
     **Pick up here (2026-12-10):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
