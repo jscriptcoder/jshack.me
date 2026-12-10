@@ -1093,6 +1093,24 @@ describe('rideit.io, on the web findit searches', () => {
   });
 });
 
+describe('buyit.io, on the web findit searches', () => {
+  it('comes first for anybody who asks for an exploit', async () => {
+    expect(rankPages(await indexWith(), 'exploit')[0]?.address).toBe('buyit.io');
+  });
+
+  it('is found by anybody looking for a zero-day', async () => {
+    expect(rankPages(await indexWith(), 'zero-day').map((page) => page.address)).toContain(
+      'buyit.io',
+    );
+  });
+
+  it('is listed by what it says of itself: modules for holes not yet public, paid in JSC', async () => {
+    expect((await found('buyit.io'))?.description).toBe(
+      'Zero-day exploit modules for software whose holes are not yet public. Paid in JSC.',
+    );
+  });
+});
+
 describe('the map of the world, on the web findit searches', () => {
   it('comes first for anybody who asks for a map', async () => {
     expect(rankPages(await indexWith(), 'map')[0]?.address).toBe('mapit.io');

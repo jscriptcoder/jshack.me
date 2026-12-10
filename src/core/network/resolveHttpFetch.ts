@@ -50,6 +50,7 @@ import {
   FINDIT_NETWORK,
   HIREME_NETWORK,
   RIDEIT_NETWORK,
+  BUYIT_NETWORK,
   TALKIT_NETWORK,
   VALLEYNEWS_NETWORK,
 } from '../generation/fixedSites.js';
@@ -64,6 +65,10 @@ import {
   type BoardStore,
 } from '../hireme/contracts.js';
 import { answerBoard, answerTicket, type BoardDeps } from '../rideit/board.js';
+import { answerItem, answerModule, shopDoorOf } from '../buyit/answer.js';
+import { catalogueOn } from '../buyit/catalogue.js';
+import { cataloguePage } from '../buyit/pages.js';
+import { gameDayAt } from '../cve/worldClock.js';
 import { BOARD_PATH as RIDE_BOARD_PATH, TICKET_PATH } from '../rideit/pages.js';
 import { answerPost, type PostThread } from '../talkit/answerPost.js';
 import { answerComment, type PostComment } from '../talkit/answerComment.js';
@@ -110,7 +115,7 @@ import {
   type MachineLogTarget,
   type AppendLog,
 } from '../patches/appendMachineLog.js';
-import { asGameTime } from '../types.js';
+import { asEpochMs, asGameTime } from '../types.js';
 import type { OccupantWorkstation } from '../patches/remoteWritePermission.js';
 import type { Directory } from '../filesystem/types.js';
 import type { NonceStore } from '../signedRequest/nonceStore.js';
@@ -910,6 +915,38 @@ export const handleResolveHttpFetch = async (
       size: ticket.length,
     });
     return { status: 200, body: { ok: true, content: ticket, server: target.server } };
+  }
+
+  // buyit sells modules from a function, never from a file: a root on buyit can deface its
+  // front page or plant a file at another path, but cannot stop anybody buying, nor make a
+  // module, whose token needs the deployment secret. A path naming no release the repo
+  // holds falls to the box's files like any other.
+  const shopDoor = target.essid === BUYIT_NETWORK ? shopDoorOf(pathOf(payload.path)) : null;
+  if (shopDoor !== null) {
+    const gameDay = gameDayAt(asEpochMs(deps.now()));
+    const answer =
+      shopDoor.kind === 'catalogue'
+        ? ({ kind: 'served', content: cataloguePage(catalogueOn(gameDay)) } as const)
+        : shopDoor.kind === 'item'
+          ? await answerItem({ pkg: shopDoor.pkg, playerKey: publicKey, gameDay, deps })
+          : await answerModule({
+              pkg: shopDoor.pkg,
+              version: shopDoor.version,
+              playerKey: publicKey,
+              gameDay,
+              secret: deps.missionSecret,
+              deps,
+            });
+    // No page was served, so nothing is recorded, as for chainit's failed read.
+    if (answer.kind === 'failed') return { status: 500, body: { error: answer.error } };
+    if (answer.kind === 'served') {
+      await logFetch(deps, target, publicKey, standing.standingEssid, {
+        path: loggedPath,
+        status: 200,
+        size: answer.content.length,
+      });
+      return { status: 200, body: { ok: true, content: answer.content, server: target.server } };
+    }
   }
 
   // chainit answers its views from the ledger, like findit's search, never from a file:

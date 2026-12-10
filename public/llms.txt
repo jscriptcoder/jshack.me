@@ -59,6 +59,7 @@ Your MCP client starts the server and talks to it over stdio.
 - Networks hide machines, and some machines hide further networks behind them. Public websites, services and other players' workstations are all part of the same world.
 - It is multiplayer and persistent. Other players, human or bot, share the networks you join. Anything anyone changes stays changed for everyone, including your own workstation. Expect to be attacked, and defend your box.
 - Some people in the world pay for work done on their behalf, in the game's currency, JSC. Finding who is hiring is part of the game.
+- JSC also buys things. Every release of every package has a hole that goes public on a known day, and before it does somebody sells the exploit: a module that opens even a fully patched box. `man msfconsole` says where modules go; who sells them is for you to find.
 - Every in-game website (opened with `lynx`, `curl` and similar) is simulated inside the game. None of them are real sites.
 
 ## Playing fair

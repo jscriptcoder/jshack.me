@@ -1226,7 +1226,12 @@ export const msfconsole: Command = {
       'file from a "local:remote" pair, resetting the account that tier names, opening a ' +
       'backdoor port, or running a script you name. See what a command links with "ldd", and ' +
       'which of those libraries is exposed with "apt list -u". A command with no exposed ' +
-      'library refuses.',
+      'library refuses. An exploit module opens one release before its vulnerability is ' +
+      'published, the one hole a fully patched box has: msfconsole loads every module under ' +
+      '~/.msf4/modules/ in the home of the account running it, on the box it runs on, and ' +
+      'fires the module made for the release it meets. A module wears out by itself, when ' +
+      'the hole goes public or the box upgrades past it. Modules are sold at buyit.io, and a ' +
+      'module is a file like any other, to be copied, stolen or passed on.',
     arguments: [
       { name: 'host', description: 'Target host IP or name on your network', required: true },
       { name: 'port', description: 'The port the vulnerable service listens on', required: true },

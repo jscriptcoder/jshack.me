@@ -25,7 +25,7 @@ import { ACCESS_LOG_PATH } from '../logging/accessLog.js';
 import { apGatewayLogWriterKey } from '../logging/apGatewayLogWriter.js';
 import { siteServer } from '../generation/siteServer.js';
 import { resolveLanHostIdentity } from '../generation/lanHostIdentity.js';
-import { asAbsPath } from '../types.js';
+import { asAbsPath, asEpochMs } from '../types.js';
 import type { NonceStore } from '../signedRequest/nonceStore.js';
 import type { AppendLog } from '../patches/appendMachineLog.js';
 import { siteAddress } from '../generation/publisher.js';
@@ -42,6 +42,8 @@ import {
   HIREME_NETWORK,
   RIDEIT_DOMAIN,
   RIDEIT_NETWORK,
+  BUYIT_DOMAIN,
+  BUYIT_NETWORK,
   TALKIT_NETWORK,
   VALLEYNEWS_NETWORK,
 } from '../generation/fixedSites.js';
@@ -68,6 +70,11 @@ import { derivedPublicIpByEssid, type FindPublicIpByEssid } from '../logging/cro
 import type { FindActiveSession } from '../patches/authorizeMachineAccess.js';
 import type { BoardDeps } from '../rideit/board.js';
 import { RIDE_FARE, tripAddress } from '../rideit/fare.js';
+import { catalogueOn } from '../buyit/catalogue.js';
+import { releaseModule } from '../buyit/moduleToken.js';
+import { orderAddress } from '../buyit/order.js';
+import { BUYIT_FRONT_PAGE, cataloguePage, itemPage, owedPage } from '../buyit/pages.js';
+import { gameDayAt } from '../cve/worldClock.js';
 import {
   arrivedPage,
   NOWHERE_PAGE,
@@ -4169,6 +4176,176 @@ describe('talkit.io takes a comment', () => {
 
     expect(response).toEqual({ status: 404, body: { error: 'not_found' } });
     expect(postComment).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * buyit.io sells modules from a function, never from a file: a root on buyit can deface
+ * its front page or plant a file at another path, but cannot stop anybody buying, nor
+ * make a module. The catalogue is the day's, the item page is the reader's own, and a
+ * module goes only to the identity whose order address holds its price. Every answer is
+ * recorded in the access log, as any page is; nothing else is.
+ */
+describe('buyit.io sells exploit modules', () => {
+  const BUYIT_IP = siteAddress(BUYIT_DOMAIN) ?? '';
+  const BUYIT_ID = computeApGatewayId(BUYIT_NETWORK);
+  const DAY = gameDayAt(asEpochMs(FETCH_TIME));
+  const ROW = catalogueOn(DAY)[0]!;
+  const BOB_ORDER = orderAddress(BOB.publicKeyHex, ROW.pkg, ROW.version);
+  const MODULE_PATH = `/module/${ROW.pkg}/${ROW.version}`;
+  const SECRET = 'buyit-test-secret';
+  const onBuyit = {
+    lookup: async () => ({
+      data: { router_machine_id: BUYIT_ID, essid: BUYIT_NETWORK },
+      error: null,
+    }),
+    listOccupantsByEssid: async () => ({ data: [], error: null }),
+    listLeasesByEssid: async () => ({ data: [], error: null }),
+    missionSecret: SECRET,
+  };
+  /** A ledger where only Bob's order for the row has `amount` at it. */
+  const bobPaid = (amount: number) => ({
+    findBalance: async (address: string) => ({
+      data: address === BOB_ORDER ? { balance: amount, next_sequence: 1 } : null,
+      error: null,
+    }),
+  });
+  const fetchPath = (path: string, fields: Record<string, unknown> = {}) =>
+    signRequest(BOB, 'resolveHttpFetch', {
+      target: BUYIT_IP,
+      port: HTTP_DEFAULT_PORT,
+      path,
+      ...fields,
+    });
+  const served = (content: string) => ({
+    status: 200,
+    body: { ok: true, content, server: 'nginx' },
+  });
+  const accessLogOf = (appendLog: ReturnType<typeof makeDeps>['appendLog']) =>
+    appendLog.mock.calls.map(([row]) => row).find((row) => row.path === ACCESS_LOG_PATH);
+  const MODULE = (() => {
+    const made = releaseModule({
+      pkg: ROW.pkg,
+      version: ROW.version,
+      secret: SECRET,
+      gameDay: DAY,
+    });
+    if (!made.ok) throw new Error(made.error);
+    return made.module;
+  })();
+
+  it('serves the front page off its disk', async () => {
+    const { deps } = makeDeps(onBuyit);
+    expect(await handleResolveHttpFetch(fetchPath('/'), deps)).toEqual(served(BUYIT_FRONT_PAGE));
+  });
+
+  it("lists the day's catalogue", async () => {
+    const { deps } = makeDeps(onBuyit);
+    expect(await handleResolveHttpFetch(fetchPath('/catalogue'), deps)).toEqual(
+      served(cataloguePage(catalogueOn(DAY))),
+    );
+  });
+
+  it('serves an item page quoting the reader their own order, read from the ledger', async () => {
+    const { deps } = makeDeps({ ...onBuyit, ...bobPaid(100) });
+    expect(await handleResolveHttpFetch(fetchPath(`/item/${ROW.pkg}`), deps)).toEqual(
+      served(itemPage({ row: ROW, address: BOB_ORDER, paid: 100 })),
+    );
+  });
+
+  it('reports an item page it could not read as a server error, and records nothing', async () => {
+    const { deps, appendLog } = makeDeps({
+      ...onBuyit,
+      findBalance: async () => ({ data: null, error: { message: 'down' } }),
+    });
+    expect(await handleResolveHttpFetch(fetchPath(`/item/${ROW.pkg}`), deps)).toEqual({
+      status: 500,
+      body: { error: 'item_failed' },
+    });
+    expect(accessLogOf(appendLog)).toBeUndefined();
+  });
+
+  it('serves the bare module to the reader whose order holds the price', async () => {
+    const { deps } = makeDeps({ ...onBuyit, ...bobPaid(ROW.price) });
+    expect(await handleResolveHttpFetch(fetchPath(MODULE_PATH), deps)).toEqual(served(MODULE));
+  });
+
+  it('refuses the module while the price has not all arrived, saying what is owed', async () => {
+    const { deps } = makeDeps({ ...onBuyit, ...bobPaid(ROW.price - 1) });
+    expect(await handleResolveHttpFetch(fetchPath(MODULE_PATH), deps)).toEqual(
+      served(owedPage({ address: BOB_ORDER, paid: ROW.price - 1, price: ROW.price })),
+    );
+  });
+
+  it('records a module fetched in the access log, as any page is', async () => {
+    const { deps, appendLog } = makeDeps({ ...onBuyit, ...bobPaid(ROW.price) });
+    await handleResolveHttpFetch(fetchPath(MODULE_PATH), deps);
+    expect(accessLogOf(appendLog)?.text).toBe(
+      `${BOB_PUBLIC_IP} - - [30/Jul/2026:13:55:36 +0000] "GET ${MODULE_PATH} HTTP/1.1" 200 ${MODULE.length}\n`,
+    );
+  });
+
+  it('fails closed on a deployment without its secret', async () => {
+    const { deps } = makeDeps({ ...onBuyit, missionSecret: null, ...bobPaid(ROW.price) });
+    expect(await handleResolveHttpFetch(fetchPath(MODULE_PATH), deps)).toEqual({
+      status: 500,
+      body: { error: 'mission_secret_missing' },
+    });
+  });
+
+  it('reports a module whose order it could not read as a server error', async () => {
+    const { deps } = makeDeps({
+      ...onBuyit,
+      findBalance: async () => ({ data: null, error: { message: 'down' } }),
+    });
+    expect(await handleResolveHttpFetch(fetchPath(MODULE_PATH), deps)).toEqual({
+      status: 500,
+      body: { error: 'order_lookup_failed' },
+    });
+  });
+
+  it.each([
+    `/module/${ROW.pkg}/0.0.1`,
+    `/module/${ROW.pkg}`,
+    `/module/${ROW.pkg}/${ROW.version}/x`,
+  ])('answers %s, which names no release, from the box like any path: not found', async (path) => {
+    const { deps } = makeDeps({ ...onBuyit, ...bobPaid(ROW.price) });
+    expect(await handleResolveHttpFetch(fetchPath(path), deps)).toMatchObject({ status: 404 });
+  });
+
+  it.each(['/item/', `/item/${ROW.pkg}/x`, `/models/${ROW.pkg}/${ROW.version}`])(
+    "answers %s, which is none of the shop's doors, from the box like any path: not found",
+    async (path) => {
+      const { deps } = makeDeps({ ...onBuyit, ...bobPaid(ROW.price) });
+      expect(await handleResolveHttpFetch(fetchPath(path), deps)).toMatchObject({ status: 404 });
+    },
+  );
+
+  it("keeps the shop's doors to buyit.io: another site's /catalogue is only a path", async () => {
+    const { deps } = makeDeps({
+      ...onBuyit,
+      lookup: async () => ({
+        data: { router_machine_id: computeApGatewayId(RIDEIT_NETWORK), essid: RIDEIT_NETWORK },
+        error: null,
+      }),
+    });
+    expect(
+      await handleResolveHttpFetch(
+        signRequest(BOB, 'resolveHttpFetch', {
+          target: siteAddress(RIDEIT_DOMAIN) ?? '',
+          port: HTTP_DEFAULT_PORT,
+          path: '/catalogue',
+        }),
+        deps,
+      ),
+    ).toMatchObject({ status: 404 });
+  });
+
+  it('takes no form at the shop', async () => {
+    const { deps } = makeDeps({ ...onBuyit, ...bobPaid(ROW.price) });
+    expect(
+      await handleResolveHttpFetch(fetchPath(MODULE_PATH, { body: 'x=1' }), deps),
+    ).toMatchObject({ status: 405 });
   });
 });
 
