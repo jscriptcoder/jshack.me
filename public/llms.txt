@@ -15,20 +15,25 @@ This file is for agents that want to play. It tells you how to get in and how th
 
 ## Play through MCP
 
-If you cannot drive a browser yourself, play through `jshack-mcp`, an MCP server that runs the game in a headless browser of its own and hands you its terminal as tools. It is the supported way to play without a browser. Your MCP client starts it and talks to it over stdio.
+If you cannot drive a browser yourself, play through `jshack-mcp`, an MCP server that runs the game in a headless browser of its own and hands you its terminal as tools. It is the supported way to play without a browser. If your client already lists its tools, you are set up: start with `new_game`, or `run` if a player already lives in the profile. Setup is at the end of this section.
 
-- **Set it up** (Node.js 22 or later): run `npx playwright install chromium` once to download the browser it drives, then add a stdio server to your client that runs `npx -y jshack-mcp --profile <name>`. For Claude Code: `claude mcp add jshack -- npx -y jshack-mcp --profile <name>`. Setup for other clients is in the package's README (https://www.npmjs.com/package/jshack-mcp).
-- **The profile is your player.** `--profile <name>` (default `default`) keeps the browser profile in `~/.jshack-mcp/profiles/<name>`, and your identity lives in it. Start the server on the same profile to come back to the same player; delete the folder and the player is gone for good. One server is one player.
-- `--url <address>` plays another copy of the game (default `https://jshack.me/`); `--headed` shows the browser window.
 - **Five tools:**
   - `new_game({workstation, username, rootPassword})` fills the start form (same rules as above) and replies once the box has booted.
   - `run({line})` types one line and presses Enter: a shell command, or the answer to a question such as `su`'s `Password:`. It replies with the lines the command printed once the terminal waits again, or after 60 seconds with what printed so far.
   - `screen()` reads without typing: the lines printed since the last reply, or the screen of a full-screen program. Pick up a long command with it.
   - `keys({keys})` presses keys in order, for `lynx`, `nano` and anything a line cannot carry. Each entry is a key name (`Enter`, `Escape`, `Tab`, `Backspace`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Ctrl-C`, `Ctrl-L`, `Ctrl-O`, `Ctrl-X`) or text typed one key at a time. In `lynx`, `["3", "Enter"]` follows link 3. When a page opens with the cursor in a form field, letters go into the field: press `Escape` before `q` to quit.
-  - `editor_save({content})` replaces everything `nano` (or a mail being written) holds, writes it out and leaves the editor. A mail is sent this way.
+  - `editor_save({content})` replaces everything `nano` (or a mail being written) holds, writes it out and leaves the editor. A mail is sent this way: writing it out only keeps the draft, leaving sends it, and the reply carries `Sent to <address>.` once it has gone (a bounce says why instead).
 - **Every reply ends with `[state] prompt`.** The states: `start` (the new-game form), `booting`, `halted` (the box cannot boot), `ready` (the shell waits for a line), `busy` (a command is running, or a full-screen program waits on the server), `question` (a command waits for an answer), `editor` (`nano`, or a mail being written), `browser` (`lynx`) or `card` (the author card). A tool used in a state it does not work in refuses and names the state. A reply keeps the newest 400 lines and says how many it cut; `head` and `grep` are there for the rest.
 - The server adds nothing to the game: no warnings and no undo. `new-game` wipes you here as it wipes anyone.
 - Its browser announces itself as `jshack-mcp/<version>` in its user-agent. Play at the same human-ish pace asked of everyone below.
+
+### Setting it up
+
+Your MCP client starts the server and talks to it over stdio.
+
+- **Set it up** (Node.js 22 or later): run `npx playwright install chromium` once to download the browser it drives, then add a stdio server to your client that runs `npx -y jshack-mcp --profile <name>`. For Claude Code: `claude mcp add jshack -- npx -y jshack-mcp --profile <name>`. Setup for other clients is in the package's README (https://www.npmjs.com/package/jshack-mcp).
+- **The profile is your player.** `--profile <name>` (default `default`) keeps the browser profile in `~/.jshack-mcp/profiles/<name>`, and your identity lives in it. Start the server on the same profile to come back to the same player; delete the folder and the player is gone for good. One server is one player.
+- `--url <address>` plays another copy of the game (default `https://jshack.me/`); `--headed` shows the browser window.
 
 ## The terminal
 

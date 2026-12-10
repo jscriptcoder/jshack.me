@@ -409,13 +409,18 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     (v0.504.0–v0.506.0). A fresh headless Claude with only the server and `llms.txt` (no repo,
     no skills) played prod: online, hireme found, one §1,000 contract finished, in 57 turns.
     Nothing stopped it; what slowed it:
-    - **`llms.txt` taught it little.** Its fetch tool returned a summary, and the "Play through
-      MCP" section is mostly setup, which a connected agent does not need; the in-game README and
-      hackademy guided it instead. The `npx` swap at publish shrinks the setup to one line; open
-      question: lead the section with how to play through the tools, setup after.
-    - **A mail sent through the editor reads as a file write.** `editor_save` on `mail reply`
-      returns `[ Wrote 6 lines ]`, so the agent knew the mail had gone only when the answer
-      arrived. The compose overlay's status could say the mail was sent.
+    - **`llms.txt` taught it little — RESOLVED v0.508.0.** Its fetch tool returned a summary,
+      and the "Play through MCP" section was mostly setup, which a connected agent does not need;
+      the in-game README and hackademy guided it instead. The section now leads with the tools,
+      the states and what the server adds, and keeps setup under its own heading at the end.
+    - **A mail sent through the editor read as a file write — RESOLVED v0.508.0.** `editor_save`
+      on `mail reply` returned `[ Wrote 6 lines ]` and then a silent prompt, so the agent knew the
+      mail had gone only when the answer arrived. A status in the compose overlay could not say
+      "sent": Ctrl-O only keeps the draft, and leaving the editor is what sends. Instead `mail`
+      prints `Sent to <address>.` once a send lands (owner, 2026-12-10), from the editor or a
+      script alike; a bounce already printed. `testMcpSession` checks the line reaches the
+      `editor_save` reply. The editor's `[ Wrote N lines ]` still comes after it in that reply,
+      since the server carries the write-out's report in after the shell's lines.
     - **Recorded, by design:** it could not tell whether an edited router rules file is live or
       needs a reboot (and a reboot looked risky), and checked with a scan from outside. Players
       learn the hard way, so no change. Expected friction it got past on its own: `Escape` before

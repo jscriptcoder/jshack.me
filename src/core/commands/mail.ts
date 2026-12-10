@@ -492,7 +492,9 @@ const composeAndSend = async (
     body,
     ...(attachment === undefined ? {} : { attachment }),
   });
-  return sent.ok ? said([]) : unsent(saved, to, sent.error);
+  // Leaving the editor is what sends, and a bounce prints, so the line on success is
+  // what tells a sent mail from a draft that never went.
+  return sent.ok ? said([`Sent to ${to}.`]) : unsent(saved, to, sent.error);
 };
 
 /**
@@ -781,7 +783,8 @@ export const mail: Command = {
       'its headers and then its body, and marks it read for everyone who holds the ' +
       'password. send writes a message in nano to an address at emailit.io (a handle alone ' +
       'will do), under the subject that follows it: Ctrl-O writes the draft out, and Ctrl-X ' +
-      'sends it as it was last written out. Nothing written out, or nothing but blank space, ' +
+      'sends it as it was last written out, and mail prints who it went to. Nothing written ' +
+      'out, or nothing but blank space, ' +
       'sends nothing. reply answers a message the same way, to its sender under Re: and its ' +
       'subject, with the message quoted below the line you write on; replying does not mark ' +
       'it read. A message sent to a mailbox nobody holds, or to one that is full, bounces ' +

@@ -254,6 +254,13 @@ const mailsItselfThroughLynxAndTheEditor = async (client: Client) => {
     lastLine(sent.text).startsWith('[ready]'),
     lastLine(sent.text),
   );
+  // The write-out's own report comes before anything has gone, so the reply must
+  // carry the send's line for an agent to know the mail left.
+  check(
+    'editor_save says who the mail went to',
+    sent.text.split('\n').includes(`Sent to ${handle}@emailit.io.`),
+    sent.text,
+  );
   const inbox = await call(client, 'run', { line: 'mail' });
   check(
     'the mail arrived',

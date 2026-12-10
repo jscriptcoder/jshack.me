@@ -2184,7 +2184,14 @@ agreed order:
     turns. What slowed it is in `backlog.md` under the shipped item. The owner published
     `jshack-mcp@0.2.0` (npm needs 2FA to publish), and `npx -y jshack-mcp` from an empty folder
     reached `ready` on prod. The plan is retired.
-    **Pick up here (2026-12-09):** the owner's choice from `backlog.md`.
+70. ✅ **The first agent's two frictions (v0.508.0).** From the `jshack-mcp` close-out's notes
+    in `backlog.md`: `mail` now prints `Sent to <address>.` when a send lands, from the editor or
+    a script, so a sent mail no longer looks like a write-out with nothing after it (Ctrl-O only
+    keeps the draft; leaving the editor sends). `llms.txt`'s "Play through MCP" leads with the
+    tools and states, and setup moved under its own heading at the end. No change to the `mcp/`
+    package, so no republish. Wire-check `testMcpSession` 31/31, with a new check that the
+    `editor_save` reply carries the line.
+    **Pick up here (2026-12-10):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan
