@@ -41,6 +41,10 @@ environment in the Vercel dashboard (Production for jshack-prod; Preview for jsh
 live in `.env.development.local` (git-ignored), which holds the **local** stack's values; regenerate
 the Supabase ones with `npx supabase status -o env`.
 
+`MISSION_KEY_SECRET` also makes the token every exploit module carries (`core/buyit/moduleToken.ts`),
+so a module made under one deployment's value opens nothing on another, and an exploit fired with
+a module held answers 500 `mission_secret_missing` when the value is missing.
+
 **The client uses no environment variables.** The only build-time injection is `__APP_VERSION__`.
 The one `import.meta.env` read is the test-only `WORLD_SWEEP` (`src/test/worldContent.ts`).
 

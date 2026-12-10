@@ -77,6 +77,25 @@ name; skip it and take one that reads as a name. To pick a target box on the net
 `ALL_GENERATED_PASSWORDS` (as `scripts/testSshKeyLogin.ts` does). Verified 2026-12-07 (v0.497.0):
 SUITE-401 on Alice's scan 16 and Bob's 10, as predicted.
 
+**Faster than re-minting: choose the player offline and plant it.** Re-minting through NEW GAME
+until a key lands in the right town costs a boot per try, and the boot often runs past the CLI's
+~30 s (`os error 10060`), so half the tries are lost. Instead, loop `generateIdentity()`
+(`core/identity/identity.ts`) offline until `startingTown(key)` is the town you need, its
+`startingServices(key)` (`core/boot/firstBoot.ts`) hold the service you need, and the first
+scans (`generateWifi` above) show the shared network. Then, in a session already on the page:
+
+```js
+localStorage.setItem('jshack.identity', JSON.stringify({ publicKeyHex, privateKeyHex }));
+localStorage.setItem('jshack.gameConfig', JSON.stringify({ machineName: 'bobbox', username: 'bob', rootPassword: 'toor-pass' }));
+location.reload();
+```
+
+The page boots straight into that player, first boot included; no NEW GAME. Keep the pair in a
+scratch file: a player lost to `close --all` comes back the same way, with everything the server
+holds (home files, wallet, leases). Verified 2026-12-10 (v0.510.0): two such players met a third,
+born naturally, on HOOLI-SEC on the scans predicted, and one restored after `close --all` was
+still served the buyit.io module it had paid for before the close.
+
 **After `localStorage.clear()` and a reload, NEW GAME takes a few seconds to appear.** Clicking it
 at once fails with no button found, and the form never opens. Poll for the button
 (`[...document.querySelectorAll('button')].some(b => b.innerText.trim() === 'NEW GAME')`) and

@@ -2193,6 +2193,40 @@ agreed order:
     `editor_save` reply carries the line. Follow-up (v0.508.1, `jshack-mcp` 0.2.1): that reply
     now leads with the editor's `[ Wrote N lines ]`, ahead of the shell's lines, so the write
     reads before the send; wire-check 32/32. The owner republishes the package (npm 2FA).
+71. ✅ **buyit.io sells zero-days (v0.509.0–v0.510.0, PRs #835–#836, merged 2026-12-10).** The
+    `backlog.md` item "anything to spend JSC on", grilled into 18 decisions: a shop for exploits
+    on releases whose CVE the world has not published, the one hole a fully patched box has.
+    Cosmetics, intel and infrastructure were deferred as later shelves; wordlists were rejected
+    (`backlog.md`, "buyit.io — shelves deferred"). As built (`vulnerability-architecture.md`,
+    "Zero-days"):
+    - **The module** (v0.509.0, #835): a file under `~/.msf4/modules/` in the firing account's
+      home, carrying an HMAC of the CVE id under `MISSION_KEY_SECRET`. Every exploit door's check
+      became "a published CVE, or a held module": the service and firmware doors
+      (`exploitCreateSession`) and the library door (`exploitLocalElevate`) read the tokens off
+      the journal of the box the shell stands on, in the home the caller's session row names; on
+      the caller's own workstation the client judges a `--local` fire by the module's header.
+    - **The shop** (v0.510.0, #836): buyit.io, a fixed site at `193.119.17.32`, in findit's index
+      and on the guardian's patrol. `/catalogue` lists each package's newest release while its CVE
+      is unpublished (package, version, severity, days until public, price by severity §400 to
+      §3,200; never the CVE id); `/item/<package>` quotes the reader's own order address,
+      `sha256("buyit-order-<key>-<package>-<version>")`, burned like rideit's fare; once its
+      balance holds the price, `/module/<package>/<version>` serves the bare module for `curl … >`.
+      Nothing is stored.
+
+    No migration. Mutation gates: slice 1, 165 killed / 19 survived, three real gaps killed and
+    the rest equivalent; slice 2, 209 / 54, rerun 242 / 6, one more killed by hand and five
+    equivalent. Wire-check `scripts/testZeroDayModule.ts` 11/11. Bundle ceiling 320,024 B.
+    **Close-out (2026-12-10, v0.510.0):** one browser run, three fresh Ridgemont players on
+    HOOLI-SEC. Bob found buyit.io by searching findit for "exploit", read the catalogue (21
+    rows) and vsftpd's item in `lynx`, was refused the module unpaid, paid §1,600 with
+    `wallet send`, and saved it with `mkdir -p ~/.msf4/modules` and `curl … > …`. Alice's box,
+    whose born vsftpd 4.3.2 was fully patched (nmap named no CVE), bounced him before and read
+    him `/etc/passwd` after; her `vsftpd.log` held both, the landing naming
+    CVE-2026-0340779, public on day 158 (the run was on day 151). Then the library door, both
+    ways: on his own upgraded box `msfconsole --local su` bounced, and with a libcrypt 4.9.2
+    module (§1,600) gave root; on Carol's upgraded box, as her guest over ssh, the same pair
+    went through `exploitLocalElevate`, and her `auth.log` row held the guest login and a
+    root session with no password line before it. No defects found. The plan is retired.
     **Pick up here (2026-12-10):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block

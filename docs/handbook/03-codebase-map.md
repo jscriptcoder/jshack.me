@@ -99,6 +99,7 @@ src/
 | `missions/`        | Contract work: a contract number's network and shape, its key and where it leaks, its terms and records, the board's orders, and the client's mail. | —       |
 | `crypto/`          | The `gpg -c`/`-d` cipher, kept apart from the command so the server can seal a file a player later opens.                 | —       |
 | `rideit/`          | rideit.io's pages, the one fare to any town and the trip address it is paid to, and boarding: the fare checked, leaving the network and the move to another town. | —       |
+| `buyit/`           | buyit.io's pages and answers: the catalogue of unpublished releases, the order address and price, and the module a paid order serves; the module token and the read of a caller's held modules, which the exploit doors share (server-only). | 8       |
 | `guardian/`        | The operator's guardian: which box a public website's name reaches, the patrol a round walks, and a report's, a patch's, a password round's and a restore's decision and the lines its script prints. | 12      |
 | `logging/`         | One formatter per log file; source-IP and writer-key rules.                                                               | 8       |
 | `patches/`         | Server handlers for the journal (write, list, remove, log appends, traces), L1, L2, the read filter.                      | 9, 10   |

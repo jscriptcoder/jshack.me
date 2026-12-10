@@ -207,6 +207,12 @@ vulnerability is live, its severity, and what firing it grants.
   script therefore reads what other players actually changed, at the hole's tier, on every box a
   fire reaches — not a journal-less client regeneration. Both fires leave the service-axis line
   (two per run, so neither is a silent door); a `--local` script leaves none.
+- **A held exploit module makes an unpublished CVE live for its holder.** Every door's check is
+  "a published CVE, or a held module": the tokens under `~/.msf4/modules/` in the firing
+  account's home, on the box the shell stands on, read off the journal (`buyit/heldModules.ts`)
+  and checked under `MISSION_KEY_SECRET`. The home comes from the caller's session row, never the
+  request, except on the caller's own workstation. buyit.io sells the modules; see
+  "Zero-days" in the as-built doc.
 
 The defender's tools are `nmap -sV` (see the vulnerability and severity, never the effect),
 `apt list -u` (triage), `apt upgrade` (stops new exploits, does not evict — except on a router,
@@ -345,8 +351,8 @@ Each handler has a colocated test with injected lookups (for example
 `cve/exploitEffect.test.ts`, `cve/packageTimeline.test.ts`, `mysql/statements.test.ts`,
 `logging/authLog.test.ts`). Wire-checks prove the real endpoints: `testSameLanConnect.ts`,
 `testCrossPlayerSuElevate.ts`, `testExploitCrossPlayer.ts`, `testHydraCrossPlayer.ts`,
-`testMysqlQuery.ts`, `testRedisConnect.ts`, `testRebootEvicts.ts`, `testSharedBoxLogTruth.ts` and
-others (chapter 11).
+`testMysqlQuery.ts`, `testRedisConnect.ts`, `testRebootEvicts.ts`, `testSharedBoxLogTruth.ts`,
+`testZeroDayModule.ts` and others (chapter 11).
 
 ## Deeper reading
 

@@ -76,8 +76,8 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
      same view a root shell gets (`src/core/network/rootTableViews.ts`).
 
   Every friction and small inconsistency the run found was fixed by the playthrough fixes
-  (v0.488.0–v0.494.0, PRs #811–#817; see `project-status.md`). Coins having nothing to buy stays
-  with the wallet follow-ups below, for the buyit.io grill.
+  (v0.488.0–v0.494.0, PRs #811–#817; see `project-status.md`). Coins having nothing to buy was
+  answered by buyit.io's zero-days at v0.509.0–v0.510.0.
 
 - **Missions stealth-and-deadlines close-out findings (2026-12-08, v0.501.0) — RESOLVED v0.501.1.**
   The browser run over both terms turned up two small things, neither caused by them:
@@ -131,11 +131,27 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   [`wallet-architecture.md`](./wallet-architecture.md)). Four things were left out on purpose:
   **recognition**, the other half of a mission reward (shipped with missions at v0.498.0–v0.499.0,
   `missions-architecture.md`, "Recognition"); **anything to
-  spend JSC on**, which rideit.io's 25 JSC fare began to answer at v0.432.0; **mission payouts**,
+  spend JSC on**, ✅ answered: rideit.io's 25 JSC fare began it at v0.432.0, and buyit.io's
+  zero-day exploit modules (§400–§3,200) at v0.509.0–v0.510.0 (`vulnerability-architecture.md`,
+  "Zero-days"); **mission payouts**,
   which will call the operator mint; and **generated wallets as loot**, a world-content story that
   would reopen the rule that generated boxes hold no loot. Wallets in the world, holding a
   balance, are also a traveller's natural way to earn a fare: until they or missions ship, the
   operator mint (or another player's wallet) is the only funding.
+
+- **buyit.io — shelves deferred.** buyit.io shipped at v0.509.0–v0.510.0 selling zero-days and
+  nothing else (grill, 2026-12-10). It is a general shop, so later shelves join it rather than
+  founding new sites. Each must change play, never only looks, and is paid with coins earned in
+  play:
+  - **Intel**: a box's credentials, a lead to a network. Much of it overlaps the leaks missions
+    already plant, so it needs its own grill on what it adds.
+  - **Infrastructure**: a rented public box, a proxy that masks a trace's source. Each is an epic
+    of its own.
+  - **Cosmetics**: themes, a vanity hostname. Weak on their own (a player already names their box,
+    and all seven themes are free in `localStorage`), so last.
+  - **Rejected: wordlists.** A password falls if and only if it is in the file, and the
+    uncrackable pool exists in the game only as md5 hashes, so no pack could hold a word players
+    cannot already harvest. Do not reopen without changing the cracking rule.
 
 - **emailit.io's root view has a size ceiling.** Since v0.389.0 a root shell on emailit.io is
   served every account's mailbox, built from the email tables, and it re-reads that tree before
@@ -330,8 +346,9 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   - **Ties to systems that already exist:**
     - ✅ **A JSC block explorer** (`chainit.io`): shipped at v0.393.0–v0.394.0 (#690–#691); its
       as-built is section 7 of [`wallet-architecture.md`](./wallet-architecture.md).
-    - **A JSC shop** (`buyit.io`): something to spend JSC on, such as cosmetic themes or a vanity
-      hostname. This answers "anything to spend JSC on" under crypto wallet follow-ups.
+    - ✅ **A JSC shop** (`buyit.io`): shipped at v0.509.0–v0.510.0 (#835, #836) selling zero-day
+      exploit modules, its first shelf; as-built in `vulnerability-architecture.md`, "Zero-days".
+      Its later shelves are under "buyit.io — shelves deferred".
     - **A people directory** (`whoisit.io`): the `whois` data and the generator's people roles as
       web pages, with staff pages and who works where. It feeds deliberate rendezvous.
     - **Town council sites**: notices, opening hours and contacts for each town. It overlaps
