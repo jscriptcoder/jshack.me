@@ -1059,7 +1059,7 @@ describe('mail send — a message written in nano, delivered to another inbox', 
     expect(composed).toEqual([{ to: 'trin@emailit.io', subject: 'hello there', content: '' }]);
   });
 
-  it('sends the draft as last written, from the saved login, and prints nothing', async () => {
+  it('sends the draft as last written, from the saved login, and says who it went to', async () => {
     const { env, sent } = mailEnv();
 
     const result = await mail.execute(env, ['send', 'trin', 'hello', 'there'], NO_FLAGS);
@@ -1070,7 +1070,13 @@ describe('mail send — a message written in nano, delivered to another inbox', 
         mail: { to: 'trin', subject: 'hello there', body: 'meet me at the docks\n' },
       },
     ]);
-    expect(result).toEqual({ kind: 'sync', lines: [], exitCode: 0 });
+    // Leaving the editor is what sends, so without this line a sent mail and a
+    // write-out that has not gone yet look alike from the prompt.
+    expect(result).toEqual({
+      kind: 'sync',
+      lines: [{ kind: 'text', content: 'Sent to trin@emailit.io.' }],
+      exitCode: 0,
+    });
   });
 
   it('takes a full address in any case as the same one', async () => {
@@ -1231,7 +1237,7 @@ describe('mail reply — an answer to a message, its history quoted below', () =
     ]);
   });
 
-  it('sends the draft as last written to the sender, and prints nothing', async () => {
+  it('sends the draft as last written to the sender, and says who it went to', async () => {
     const { env, sent } = mailEnv({ opens: { ok: true, message: ORIGINAL }, drafted: 'yes\n' });
 
     const result = await mail.execute(env, ['reply', '2'], NO_FLAGS);
@@ -1242,7 +1248,11 @@ describe('mail reply — an answer to a message, its history quoted below', () =
         mail: { to: 'trin', subject: 'Re: hello there', body: 'yes\n' },
       },
     ]);
-    expect(result).toEqual({ kind: 'sync', lines: [], exitCode: 0 });
+    expect(result).toEqual({
+      kind: 'sync',
+      lines: [{ kind: 'text', content: 'Sent to trin@emailit.io.' }],
+      exitCode: 0,
+    });
   });
 
   it('answers a reply under the same subject, never Re: Re:', async () => {
@@ -2033,7 +2043,7 @@ describe('mail from a script', () => {
       },
     ]);
     expect(composed).toEqual([]);
-    expect([...result]).toEqual([]);
+    expect([...result]).toEqual(['Sent to trin@emailit.io.']);
     expect(result.exitCode).toBe(0);
   });
 
@@ -2183,6 +2193,12 @@ describe('mail — what the manual promises', () => {
       'login',
       'logout',
     ]);
+  });
+
+  it('says that a sent message is confirmed by who it went to', () => {
+    expect(mail.manual?.description).toContain(
+      'Ctrl-X sends it as it was last written out, and mail prints who it went to.',
+    );
   });
 
   it('says how a file goes with a message, and how one that came is saved', () => {

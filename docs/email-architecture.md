@@ -116,7 +116,9 @@ a thief who reaches a victim's box copies the address and password out of their 
   `reply` opens on an empty line above the original quoted with `> ` (its own quotes become
   `> > `; no `On … wrote:` line), subject `Re: <subject>` and never `Re: Re:`. **Ctrl-O
   writes the draft, Ctrl-X sends it**; nothing written, or an empty draft, cancels. The quote
-  counts toward the body limit.
+  counts toward the body limit. A send that lands prints `Sent to <address>.` (a script gets
+  the same line back), since Ctrl-O's `[ Wrote N lines ]` comes before anything has gone and a
+  bounce is the only other thing that prints.
 - **Scripts read and send but never log in.** The list, `read`, `delete` and a `~/.mailrc`
   auto-login work; `send`/`reply` take the body as a final argument instead of opening nano;
   `login`, `logout` and `passwd` refuse with `mail: <subcommand> is interactive`, so a script
