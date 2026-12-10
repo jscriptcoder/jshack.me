@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { formatModule } from '../buyit/moduleFile.js';
 import { msfconsole } from './msfconsole.js';
 import {
   mockCommandEnv,
@@ -566,6 +567,16 @@ describe('msfconsole', () => {
     // expected is its own message — the list side keeps its own vocabulary.
     expect(missing.text).toContain('[-] No such directory (as user): /nope');
     expect(file.text).toContain('[-] That is a file, not a directory (as user): /etc/passwd');
+  });
+
+  it('names the account its shell runs as, whose home holds the modules it fires with', async () => {
+    // Only the player's own workstation has no session row to say whose shell this is; the
+    // server reads the name there and nowhere else, so sending it always costs nothing.
+    const { env, run } = exploitEnv({ fs: attackerBox(), session: { username: 'kestrel' } });
+
+    await drain(await msfconsole.execute(env, [TARGET.ip, String(PORT)], NO_FLAGS));
+
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ callerAccount: 'kestrel' }));
   });
 
   it('reads the local half of the pair off its own box and sends the bytes', async () => {
@@ -3371,5 +3382,77 @@ describe('msfconsole --local', () => {
 
     expect(syncText(result)).toBe('msfconsole: no known vulnerability on su');
     expect(syncExit(result)).toBe(1);
+  });
+});
+
+/**
+ * A zero-day fired with `--local` on the player's own workstation. The client judges that
+ * fire, and cannot check a module's token without the server's secret, so here a module
+ * counts by the CVE it names: a forged one opens only a box the player already owns.
+ */
+describe('msfconsole --local with a module, on the player’s own box', () => {
+  const release = rootShellReleaseFor('su', 'libpam');
+
+  const modulesIn = (account: string, cve: string) => ({
+    home: buildDirectory({
+      [account]: buildDirectory({
+        '.msf4': buildDirectory({
+          modules: buildDirectory({
+            'pam.rb': buildFile(
+              formatModule({
+                pkg: 'libpam',
+                version: release.version,
+                cve,
+                severity: release.severity,
+                token: 'a'.repeat(64),
+              }),
+            ),
+          }),
+        }),
+      }),
+    }),
+  });
+
+  it('lands the shell a day before the library’s CVE is published', async () => {
+    const { env, pushed } = localBoxEnv({
+      library: 'libpam',
+      version: release.version,
+      gameDay: release.publishedAt - 1,
+      extra: modulesIn('alice', release.cve),
+    });
+
+    const { text, exitCode } = await drain(await msfconsole.execute(env, ['su'], localFlags));
+
+    expect(exitCode).toBe(0);
+    expect(text).toContain('[+] Full shell as root@rig');
+    expect(pushed).toHaveLength(1);
+  });
+
+  it('misses with a module for another CVE', async () => {
+    const { env, pushed } = localBoxEnv({
+      library: 'libpam',
+      version: release.version,
+      gameDay: release.publishedAt - 1,
+      extra: modulesIn('alice', 'CVE-2026-0000001'),
+    });
+
+    const result = await msfconsole.execute(env, ['su'], localFlags);
+
+    expect(syncText(result)).toBe('msfconsole: no known vulnerability on su');
+    expect(pushed).toHaveLength(0);
+  });
+
+  it('misses with the module in another account’s home', async () => {
+    const { env, pushed } = localBoxEnv({
+      library: 'libpam',
+      version: release.version,
+      gameDay: release.publishedAt - 1,
+      extra: modulesIn('bob', release.cve),
+    });
+
+    const result = await msfconsole.execute(env, ['su'], localFlags);
+
+    expect(syncText(result)).toBe('msfconsole: no known vulnerability on su');
+    expect(pushed).toHaveLength(0);
   });
 });

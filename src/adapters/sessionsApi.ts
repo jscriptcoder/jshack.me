@@ -547,6 +547,7 @@ export const runExploit = (
     target_ip: params.targetIp,
     port: params.port,
     caller_machine_id: params.callerMachineId,
+    ...(params.callerAccount === undefined ? {} : { caller_account: params.callerAccount }),
     parent_session_id: params.parentSessionId,
     ...exploitPayloadFields(params),
   });

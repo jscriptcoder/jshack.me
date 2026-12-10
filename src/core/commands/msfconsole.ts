@@ -35,6 +35,7 @@ import type { Directory } from '../filesystem/types.js';
 import { addressForTarget } from '../network/resolveName.js';
 import { isOwnWorkstation } from '../identity/workstation.js';
 import { homeDirectory } from '../sessions/homeDirectory.js';
+import { moduleContentsIn, readModuleCves } from '../buyit/moduleFile.js';
 import { resolveAbsPath } from '../filesystem/path.js';
 import { gameDayAt } from '../cve/worldClock.js';
 import { parseDpkgVersions, readDpkgStatus } from '../packages/dpkgStatus.js';
@@ -575,6 +576,7 @@ async function* fire(env: CommandEnv, attempt: Attempt): AsyncGenerator<Terminal
       // The box the shell stands on — the server reads where the caller is from it and
       // derives the source address, so a fire from a hop travels from that box.
       callerMachineId: env.session.machineId,
+      callerAccount: env.session.username,
       parentSessionId: env.session.id,
       arg: attempt.arg,
       content: attempt.content,
@@ -1073,7 +1075,15 @@ const executeLocal = async (
       return library === undefined || libraryPresent(env, library);
     }),
   );
-  const outcome = localExploitOutcome(command, loadable, gameDay);
+  // A module in the shell's home counts by the CVE it names. The client cannot check a
+  // module's token without the server's secret, and needs none here: this is the player's
+  // own box, so a forged module opens only what they already own.
+  const namedCves = new Set(
+    moduleContentsIn(env.fs.root(), homeDirectory(env.session)).flatMap((content) => [
+      ...readModuleCves(content),
+    ]),
+  );
+  const outcome = localExploitOutcome(command, loadable, gameDay, (cve) => namedCves.has(cve));
   if (outcome === undefined) {
     // A miss where the command links a loadable library is a crash the kernel records; a
     // command that links nothing, or whose every linked `.so` is gone, crashed nothing and
