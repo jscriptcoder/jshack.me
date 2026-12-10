@@ -44,6 +44,7 @@ import {
   TALKIT_NETWORK,
   VALLEYNEWS_NETWORK,
   RIDEIT_NETWORK,
+  BUYIT_NETWORK,
 } from './fixedSites.js';
 
 /** How much stands behind a network's gateway: one machine, a few, or today's inner
@@ -831,6 +832,8 @@ const ADDRESS_BY_KEY: ReadonlyMap<string, string> = new Map([
   [VALLEYNEWS_NETWORK, placelessAddress(7 + LANDMARK_CORPORATIONS.length + CORPORATIONS.length)],
   // rideit came after valleynews, and takes the next address.
   [RIDEIT_NETWORK, placelessAddress(8 + LANDMARK_CORPORATIONS.length + CORPORATIONS.length)],
+  // buyit came after rideit, and takes the next address.
+  [BUYIT_NETWORK, placelessAddress(9 + LANDMARK_CORPORATIONS.length + CORPORATIONS.length)],
   ...DRAWN_TOWNS.flatMap((drawn) =>
     townAddresses(drawn.town, [...drawn.networks, ...drawn.landmarks]),
   ),

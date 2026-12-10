@@ -119,8 +119,10 @@ import {
  *  editor and the browser marking a wait on the server, and the editor's question as the
  *  prompt, went 31 B past it, which rose 100; then msfconsole reading exploit modules in the
  *  shell's home (a module's file shape, the walk to it, and the CVEs it names for a --local
- *  fire at home) went 168 B past it, which rose 250. */
-const BUNDLE_CEILING_BYTES = 319_524;
+ *  fire at home) went 168 B past it, which rose 250; then buyit.io's place in the world and
+ *  its front page, the one file of the shop a client generates, went 446 B past it, which
+ *  rose 500. */
+const BUNDLE_CEILING_BYTES = 320_024;
 
 /** About a tenth of that before world content, so a loaded machine's noise cannot fail
  *  the check while a content change that makes boxes ten times dearer still does. */

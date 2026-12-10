@@ -90,6 +90,13 @@ const RIDEIT: FixedSite = {
   place: { category: 'hacker', place: 'the ticket office' },
 };
 
+const BUYIT: FixedSite = {
+  key: 'buyit.io',
+  domain: 'buyit.io',
+  hostname: 'buyit',
+  place: { category: 'hacker', place: 'the shop' },
+};
+
 /** Every fixed site, in the order their addresses were handed out. */
 export const FIXED_SITES: readonly FixedSite[] = [
   FINDIT,
@@ -101,6 +108,7 @@ export const FIXED_SITES: readonly FixedSite[] = [
   HIREME,
   VALLEYNEWS,
   RIDEIT,
+  BUYIT,
 ];
 
 /** The server hireme.io's contractor boards are served from: a fixed box like the sites,
@@ -147,5 +155,8 @@ export const VALLEYNEWS_NETWORK = VALLEYNEWS.key;
 
 export const RIDEIT_NETWORK = RIDEIT.key;
 export const RIDEIT_DOMAIN = RIDEIT.domain;
+
+export const BUYIT_NETWORK = BUYIT.key;
+export const BUYIT_DOMAIN = BUYIT.domain;
 
 export const BOARD_SERVER_NETWORK = BOARD_SERVER.key;

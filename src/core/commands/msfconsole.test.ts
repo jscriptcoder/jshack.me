@@ -3456,3 +3456,16 @@ describe('msfconsole --local with a module, on the player’s own box', () => {
     expect(pushed).toHaveLength(0);
   });
 });
+
+describe("msfconsole's manual", () => {
+  const description = msfconsole.manual?.description ?? '';
+
+  it('says a module in ~/.msf4/modules/ opens a release before its hole is public', () => {
+    expect(description).toContain('~/.msf4/modules/');
+    expect(description).toContain('before its vulnerability is published');
+  });
+
+  it('says where modules are sold', () => {
+    expect(description).toContain('buyit.io');
+  });
+});

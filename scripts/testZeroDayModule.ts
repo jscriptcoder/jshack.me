@@ -1,11 +1,17 @@
-// Wire-payload smoke for exploit modules: a zero-day fired through the REAL
-// /api/sessions `exploitCreateSession` against a running `vercel dev` + supabase.
+// Wire-payload smoke for exploit modules: a zero-day bought at buyit.io through the REAL
+// /api/network `resolveHttpFetch` and /api/wallet `transfer`, then fired through the REAL
+// /api/sessions `exploitCreateSession`, against a running `vercel dev` + supabase.
 //
 // A module is a file under `~/.msf4/modules/` whose token, made under the deployment's
 // mission secret, opens one release before the world publishes its CVE. Everything
 // below is read off the world at the day the SERVER stands on, so the file does not rot.
 //
 // Net-new under test (the locally-untypechecked api/ runtime):
+//   - buyit.io's catalogue lists the release the target was walked onto, never its CVE;
+//     the item page quotes the buyer's own order address; the module path refuses until
+//     the price has arrived there, paid as `wallet send` pays, and then serves the module,
+//     made under the deployment secret (the fetch handler's `missionSecret`).
+//   - buyit.io's access log records the module fetched.
 //   - The endpoint hands the door the deployment secret (`MISSION_KEY_SECRET`): a module
 //     made here under the same env file opens a box the world has not published a hole
 //     on yet. A missing wire would answer 500 `mission_secret_missing`.
@@ -46,9 +52,18 @@ import {
 import { exploitLogOf, type ServiceSpec } from '../src/core/services/serviceCatalog.js';
 import { serviceRunningOn } from '../src/core/services/pidfile.js';
 import { releaseModule } from '../src/core/buyit/moduleToken.js';
+import { catalogueRowFor } from '../src/core/buyit/catalogue.js';
+import { orderAddress } from '../src/core/buyit/order.js';
+import { BUYIT_DOMAIN, BUYIT_NETWORK } from '../src/core/generation/fixedSites.js';
+import { siteAddress } from '../src/core/generation/publisher.js';
+import { computeApGatewayId } from '../src/core/identity/router.js';
+import { ACCESS_LOG_PATH } from '../src/core/logging/accessLog.js';
+import { generateWalletKey, signerOf } from '../src/core/wallet/walletKey.js';
 import { asEpochMs } from '../src/core/types.js';
 
 const SESSIONS = process.env.SESSIONS_ENDPOINT ?? 'http://localhost:3100/api/sessions';
+const NETWORK = process.env.NETWORK_ENDPOINT ?? 'http://localhost:3100/api/network';
+const WALLET = process.env.WALLET_ENDPOINT ?? 'http://localhost:3100/api/wallet';
 const url = process.env.SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const secret = process.env.MISSION_KEY_SECRET;
@@ -139,8 +154,11 @@ if (found === undefined) {
 }
 const { essid: ESSID, target } = found;
 
-const post = async (envelope: unknown): Promise<{ status: number; body: unknown }> => {
-  const response = await fetch(SESSIONS, {
+const post = async (
+  envelope: unknown,
+  endpoint: string = SESSIONS,
+): Promise<{ status: number; body: unknown }> => {
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(envelope),
@@ -208,6 +226,51 @@ const moduleUnder = (moduleSecret: string): string => {
 const errorOf = (body: unknown): string | undefined =>
   (body as { error?: string } | null)?.error ?? undefined;
 
+const contentOf = (body: unknown): string => {
+  const content = (body as { content?: unknown } | null)?.content;
+  return typeof content === 'string' ? content : '';
+};
+
+// ---- the shop ----
+
+const BUYIT_IP = siteAddress(BUYIT_DOMAIN) ?? '';
+const BUYIT_MACHINE = computeApGatewayId(BUYIT_NETWORK);
+const listing = catalogueRowFor(target.pkg, today);
+const ORDER = orderAddress(attacker.publicKeyHex, target.pkg, target.version);
+const MODULE_URL_PATH = `/module/${target.pkg}/${target.version}`;
+
+/** The attacker reading a buyit.io page, as `curl` or `lynx` does. */
+const shop = (path: string) =>
+  post(signRequest(attacker, 'resolveHttpFetch', { target: BUYIT_IP, port: 80, path }), NETWORK);
+
+// The buyer's purse: a wallet the operator mints to, which pays for the module.
+const purse = generateWalletKey();
+
+/** Sends `amount` from the purse to the order address, as `wallet send` does. */
+const pay = async (amount: number) => {
+  const sent = await post(
+    signRequest(signerOf(purse.keyHex), 'transfer', { to: ORDER, amount, sequence: 0 }),
+    WALLET,
+  );
+  if (sent.status !== 200) {
+    throw new Error(`payment refused: ${sent.status} ${JSON.stringify(sent.body)}`);
+  }
+};
+
+/** How many times buyit.io's access log names the module path: counted before and after
+ *  the fetch, since an earlier run on the same day wrote the same line. */
+const moduleFetchesLogged = async (): Promise<number> => {
+  const { data, error } = await sr
+    .from('patches')
+    .select('content')
+    .eq('machine_id', BUYIT_MACHINE)
+    .eq('path', ACCESS_LOG_PATH)
+    .eq('writer_key', apGatewayLogWriterKey(BUYIT_NETWORK))
+    .maybeSingle();
+  if (error) throw new Error(`log read failed: ${error.message}`);
+  return (data?.content ?? '').split(`GET ${MODULE_URL_PATH} `).length - 1;
+};
+
 const logPath = exploitLogOf(target.spec).path;
 
 const cleanUp = async () => {
@@ -217,6 +280,11 @@ const cleanUp = async () => {
   await sr.from('sessions').delete().eq('player_key', attacker.publicKeyHex);
   await sr.from('network_lan_leases').delete().eq('essid', ESSID).eq('octet', ATTACKER_OCTET);
   await sr.from('home_network_occupants').delete().eq('essid', ESSID);
+  for (const address of [purse.address, ORDER]) {
+    await sr.from('wallet_transfers').delete().eq('to_address', address);
+    await sr.from('wallet_transfers').delete().eq('from_address', address);
+    await sr.from('wallet_balances').delete().eq('address', address);
+  }
 };
 
 const seatAttacker = async () => {
@@ -267,8 +335,65 @@ const main = async () => {
     `${bare.status} ${JSON.stringify(bare.body)}`,
   );
 
-  // 2. The module in the caller's own home opens it, as publication later will.
-  await plantModule(MODULE_PATH, moduleUnder(secret));
+  // 2. The shop has it, priced by its severity, and never says which CVE it is.
+  if (listing === undefined) throw new Error(`${target.pkg} is not on buyit's shelf today`);
+  const catalogue = await shop('/catalogue');
+  check(
+    'the catalogue lists the release, linked to its item, naming no CVE',
+    catalogue.status === 200 &&
+      contentOf(catalogue.body).includes(`<a href="/item/${target.pkg}">`) &&
+      contentOf(catalogue.body).includes(`<td>${target.version}</td>`) &&
+      !contentOf(catalogue.body).includes('CVE-'),
+    `${catalogue.status}, ${contentOf(catalogue.body).length} bytes`,
+  );
+
+  const item = await shop(`/item/${target.pkg}`);
+  check(
+    "the item page quotes the buyer's own order address and the whole price",
+    item.status === 200 && contentOf(item.body).includes(`$ wallet send ${ORDER} ${listing.price}`),
+    `${item.status} order ${ORDER}, price ${listing.price}`,
+  );
+
+  const unpaid = await shop(MODULE_URL_PATH);
+  check(
+    'the module path refuses before the price has arrived',
+    unpaid.status === 200 && contentOf(unpaid.body).includes('Not paid in full'),
+    `${unpaid.status} ${
+      contentOf(unpaid.body)
+        .split('\n')
+        .find((line) => line.includes('paid')) ?? ''
+    }`,
+  );
+
+  // 3. Paid as `wallet send` pays, the same path serves the module.
+  const minted = await sr.rpc('wallet_mint', {
+    mint_to: purse.address,
+    mint_amount: listing.price,
+  });
+  if (minted.error) throw new Error(`mint failed: ${minted.error.message}`);
+  await pay(listing.price);
+  const paidItem = await shop(`/item/${target.pkg}`);
+  check(
+    'the item page, once paid, says how to save the module',
+    contentOf(paidItem.body).includes(`$ curl http://${BUYIT_DOMAIN}${MODULE_URL_PATH} > `),
+    `${paidItem.status}`,
+  );
+
+  const loggedBefore = await moduleFetchesLogged();
+  const bought = await shop(MODULE_URL_PATH);
+  check(
+    'the module path serves the module, made under the deployment secret',
+    bought.status === 200 && contentOf(bought.body) === moduleUnder(secret),
+    `${bought.status} ${contentOf(bought.body).split('\n').at(-2) ?? ''}`,
+  );
+  check(
+    "buyit.io's access log records the module fetched",
+    (await moduleFetchesLogged()) === loggedBefore + 1,
+    `GET ${MODULE_URL_PATH}`,
+  );
+
+  // 4. The bought module in the caller's own home opens the box, as publication later will.
+  await plantModule(MODULE_PATH, contentOf(bought.body));
   const held = await fire();
   const heldBody = held.body as { cve?: string; userType?: string; tier?: string } | null;
   check(
@@ -306,7 +431,7 @@ const main = async () => {
     `${logPath}: ${(log?.content ?? '').trim().split('\n').at(-1) ?? '(none)'}`,
   );
 
-  // 3. The same module in another account's home is not the caller's to fire.
+  // 5. The same module in another account's home is not the caller's to fire.
   await plantModule(MODULE_PATH, null);
   await plantModule(ELSEWHERE_PATH, moduleUnder(secret));
   const elsewhere = await fire();
@@ -316,7 +441,7 @@ const main = async () => {
     `${elsewhere.status} ${JSON.stringify(elsewhere.body)}`,
   );
 
-  // 4. A module made under another deployment's secret opens nothing.
+  // 6. A module made under another deployment's secret opens nothing.
   await plantModule(ELSEWHERE_PATH, null);
   await plantModule(MODULE_PATH, moduleUnder(`${secret}-elsewhere`));
   const forged = await fire();

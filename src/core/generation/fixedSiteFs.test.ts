@@ -4,6 +4,7 @@ import { CHAINIT_FRONT_PAGE } from '../chainit/pages.js';
 import { TALKIT_FRONT_PAGE } from '../talkit/pages.js';
 import { HIREME_FRONT_PAGE } from '../hireme/pages.js';
 import { VALLEYNEWS_FRONT_PAGE } from '../valleynews/pages.js';
+import { BUYIT_FRONT_PAGE } from '../buyit/pages.js';
 import { RIDEIT_FRONT_PAGE } from '../rideit/pages.js';
 import { MAIL_SPOOL_DIR, ROOT_DIR } from './baseFs.js';
 import { filterTreeForSession } from '../patches/readFilter.js';
@@ -43,6 +44,7 @@ describe.each([
   ['hireme.io', 'hireme', 'hireme.io'],
   ['valleynews.io', 'valleynews', 'valleynews.io'],
   ['rideit.io', 'rideit', 'rideit.io'],
+  ['buyit.io', 'buyit', 'buyit.io'],
   // The contractor boards' server: hireme's back office, under hireme's domain.
   ['boards.hireme.io', 'boards', 'hireme.io'],
 ])('the box %s runs on', (key, hostname, domain) => {
@@ -128,6 +130,7 @@ describe('the fixed sites, side by side', () => {
       'hireme.io',
       'valleynews.io',
       'rideit.io',
+      'buyit.io',
       'boards.hireme.io',
     ].map(rootHash);
     expect(new Set(hashes).size).toBe(hashes.length);
@@ -191,6 +194,12 @@ describe("valleynews.io's box", () => {
 describe("rideit.io's box", () => {
   it("serves the booking office's front page, a file a root can deface like any other", () => {
     expect(read(siteBox('rideit.io'), '/var/www/html/index.html')).toBe(RIDEIT_FRONT_PAGE);
+  });
+});
+
+describe("buyit.io's box", () => {
+  it("serves the shop's front page, a file a root can deface like any other", () => {
+    expect(read(siteBox('buyit.io'), '/var/www/html/index.html')).toBe(BUYIT_FRONT_PAGE);
   });
 });
 
