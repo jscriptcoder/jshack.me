@@ -694,6 +694,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { status, body } = await handleExploitCreateSession(req.body, {
       nonceStore: noopNonceStore,
       now: () => Date.now(),
+      moduleSecret: process.env.MISSION_KEY_SECRET,
       insertSession: insertSessionVia({ supabase, label: 'exploit insert' }),
       findPatches: findPatchesVia({ supabase, label: 'exploit boot-state lookup' }),
       appendLog: appendLogVia({ supabase, label: 'exploit trace append' }),
@@ -744,6 +745,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { status, body } = await handleExploitLocalElevate(req.body, {
       nonceStore: noopNonceStore,
       now: () => Date.now(),
+      moduleSecret: process.env.MISSION_KEY_SECRET,
       findOccupantWorkstationByMachineId,
       findActiveSession: findActiveSessionVia({ supabase, label: 'local-exploit active-session' }),
       findPatches: findPatchesVia({ supabase, label: 'local-exploit boot-state lookup' }),

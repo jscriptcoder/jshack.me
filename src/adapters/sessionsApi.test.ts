@@ -763,6 +763,17 @@ describe('runExploit', () => {
     expect(verified.payload).not.toHaveProperty('source_ip');
   });
 
+  it('carries the account the shell runs as, for the modules in its home', async () => {
+    const fetchSpy = vi.fn(async () => jsonResponse(404, { error: 'not_vulnerable' }));
+    const deps = makeDeps(fetchSpy as unknown as typeof fetch);
+
+    await runExploit(deps, { ...params, callerAccount: 'kestrel' });
+
+    const verified = await verifyPayload(sentEnvelope(fetchSpy));
+    if (!verified.ok) throw new Error('expected a verified envelope');
+    expect(verified.payload).toMatchObject({ caller_account: 'kestrel' });
+  });
+
   it('carries back the weaker grant as its own kind', async () => {
     const fetchSpy = vi.fn(async () =>
       jsonResponse(200, {

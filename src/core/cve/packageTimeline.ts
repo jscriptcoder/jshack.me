@@ -280,14 +280,26 @@ export const installedRelease = (
 const hasLanded = (release: TimelineEntry, gameDay: number): boolean =>
   release.publishedAt <= gameDay;
 
-/** The release a box is running, but only once its hole has actually landed. */
+/** Whether the caller holds the exploit module for a CVE: a zero-day bought before the
+ *  world publishes it. A predicate rather than a list of ids, so the server can answer it
+ *  by checking a token under its secret without that secret ever reaching this module. */
+export type HeldModule = (cve: string) => boolean;
+
+/** A caller with no modules, which is every scan and every fire that reads none. */
+export const NO_MODULES: HeldModule = () => false;
+
+/** The release a box is running, but only once its hole has actually landed — or, for a
+ *  caller holding that release's module, already. A module opens what publication later
+ *  will, so buying one early buys time and nothing else. */
 export const liveRelease = (
   key: string,
   version: string,
   gameDay: number,
+  holds: HeldModule = NO_MODULES,
 ): TimelineEntry | undefined => {
   const release = installedRelease(key, version, gameDay);
-  return release !== undefined && hasLanded(release, gameDay) ? release : undefined;
+  if (release === undefined) return undefined;
+  return hasLanded(release, gameDay) || holds(release.cve) ? release : undefined;
 };
 
 /**

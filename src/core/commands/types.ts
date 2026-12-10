@@ -1294,6 +1294,10 @@ export type ExploitRunParams = {
    *  they hold on it and derives the source address itself, so a fire from a hop reaches
    *  the hop's network and is traced to the hop. */
   readonly callerMachineId: MachineId;
+  /** The account the shell runs as: whose `~/.msf4/modules/` the server reads the
+   *  caller's exploit modules from. Believed only on the caller's own workstation, which
+   *  has no session row to say it; everywhere else the row decides. */
+  readonly callerAccount?: string;
   readonly parentSessionId: string | null;
   /** The third token the player typed, if any — the path a read effect reads. The
    *  client cannot know which effect it will get before firing, so it forwards
