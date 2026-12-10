@@ -1,8 +1,10 @@
 /**
  * The token that makes an exploit module real.
  *
- * SERVER ONLY by discipline, like `missions/missionSecret.ts`: only the server's exploit
- * doors (through `heldModules.ts`) and `scripts/` import it, never a command. The token is an HMAC-SHA256 of the CVE id under the deployment's
+ * SERVER ONLY, like `missions/missionSecret.ts`: only the server's exploit doors (through
+ * `heldModules.ts`) and `scripts/` import it, never a command, and `scripts/checkSecrets.ts`
+ * fails any build whose `dist/` carries one of `MODULE_TOKEN_MARKERS`. The token is an
+ * HMAC-SHA256 of the CVE id under the deployment's
  * mission secret, so it cannot be made from the bundle, and dev and prod hold different
  * secrets, so a module made on one never opens a box on the other. The message carries
  * its own prefix, so no other derivation under the same secret can produce a token.
@@ -19,9 +21,15 @@ import { formatModule } from './moduleFile.js';
 
 const encodeUtf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
+/** What the hashed message starts with, so no other derivation under the secret collides. */
+const TOKEN_MESSAGE_PREFIX = 'buyit-module:';
+
+/** Strings only this module's code holds: a built file carrying one carries the derivation. */
+export const MODULE_TOKEN_MARKERS: readonly string[] = [TOKEN_MESSAGE_PREFIX];
+
 /** The token a module for `cve` carries, under this deployment's secret. */
 export const moduleToken = (cve: string, secret: string): string =>
-  bytesToHex(hmac(sha256, encodeUtf8(secret), encodeUtf8(`buyit-module:${cve}`)));
+  bytesToHex(hmac(sha256, encodeUtf8(secret), encodeUtf8(`${TOKEN_MESSAGE_PREFIX}${cve}`)));
 
 /** What the tokens found on a caller's box open: a CVE is held when its own token is
  *  among them. Answered per CVE the door asks about, so no token is ever decoded. */

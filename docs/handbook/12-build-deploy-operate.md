@@ -66,7 +66,8 @@ The one `import.meta.env` read is the test-only `WORLD_SWEEP` (`src/test/worldCo
    `tsc --noEmit` checks **nothing**, because the root `tsconfig.json` has `files: []`.
 3. **`vite build`**: emits the single-page app to `dist/`.
 4. **`postbuild` → `scripts/checkSecrets.ts`, then `scripts/checkBudgets.ts`**: the first fails the
-   build, naming the word and the file, if any uncrackable password appears in `dist/`; the second
+   build, naming the word and the file, if any uncrackable password, or a string only the
+   contract-key or module-token derivation holds, appears in `dist/`; the second
    if the gzipped main chunk exceeds 308,075 bytes. Locally only, it also fails if the best of three
    passes puts any set's average box build (the landmarks, each town, the corporations) over 2 ms,
    or findit's generated web over 1,500 ms to build (chapter 6).

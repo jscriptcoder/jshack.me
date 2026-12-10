@@ -149,7 +149,7 @@ player's profile lives outside the repo, in `~/.jshack-mcp/profiles/<name>`.
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `encode.ts`                | Writes `src/core/secrets/__encoded.ts` (uncrackable pool as md5s) and the test-only `__plaintext.ts`.                            |
 | `llms.ts`                  | Writes the git-ignored `public/llms/commands.md` and `public/llms-full.txt` from the command registry, for LLM agents.           |
-| `checkSecrets.ts`          | Post-build: fails if any uncrackable password appears in `dist/`.                                                                |
+| `checkSecrets.ts`          | Post-build: fails if an uncrackable password or a server-only key derivation appears in `dist/`.                                 |
 | `checkBudgets.ts`          | Post-build budgets: bundle size, box build time per set, and findit's generated web.                                            |
 | `test*.ts` (155 files)     | Wire-checks: drive the real `api/` endpoints against `vercel dev` and local Supabase.                                            |
 | `publicAddressOf.ts`       | A declared network's derived public address, for a wire-check to aim at; stops the run for a network the world does not declare. |
