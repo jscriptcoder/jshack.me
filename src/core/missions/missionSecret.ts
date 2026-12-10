@@ -1,11 +1,11 @@
 /**
  * A contract's secret half — the key it hands out and where that key sits.
  *
- * SERVER ONLY by discipline. Nothing the client bundle imports may reach this module: the
- * key-path pool and the keyed hash must not ship, or a client could derive a key or locate
- * it from the number alone — and the number ships in the bundle precisely because, without
- * the secret, it cannot. Only `api/` and `scripts/` import it, and the budget gate checks
- * the built chunk carries neither the pool nor the key derivation.
+ * SERVER ONLY. Nothing the client bundle imports may reach this module: the key-path pool
+ * and the keyed hash must not ship, or a client could derive a key or locate it from the
+ * number alone — and the number ships in the bundle precisely because, without the secret,
+ * it cannot. Only the server's doors and `scripts/` import it, and `scripts/checkSecrets.ts`
+ * fails any build whose `dist/` carries one of `MISSION_SECRET_MARKERS`.
  *
  * The key is an `ACCESS-XXXX-XXXX-XXXX` token derived by HMAC-SHA256 of the number under
  * the deployment's secret (`@noble/hashes`, the isomorphic hash the rest of the world
@@ -94,6 +94,10 @@ const KEY_PATH_POOL: readonly string[] = [
 /** Where the key sits on the key box, drawn from the number. */
 export const missionKeyPath = (missionNumber: number): string =>
   createPrng(`mission-keypath-${missionNumber}`).pick(KEY_PATH_POOL);
+
+/** Strings only this module's code holds: a built file carrying any of them carries the key
+ *  derivation (every key and passphrase is spelled in this alphabet) or the key-path pool. */
+export const MISSION_SECRET_MARKERS: readonly string[] = [ACCESS_ALPHABET, ...KEY_PATH_POOL];
 
 /** Thrown when a door that needs the deployment secret finds none set. The handler turns
  *  it into a 500 `mission_secret_missing`; there is deliberately no default. */
