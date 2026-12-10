@@ -1,6 +1,6 @@
 {
   "name": "jshack-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Play JSHACK.ME from an MCP client: a server that drives the game's terminal in a headless browser.",
   "license": "MIT",
   "homepage": "https://jshack.me/",

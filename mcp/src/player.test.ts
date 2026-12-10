@@ -450,7 +450,7 @@ describe('editor_save', () => {
     });
   });
 
-  it('replaces the buffer, writes it out, leaves once written, and replies with what it wrote', async () => {
+  it('replaces the buffer, writes it out, leaves once written, and replies with what it wrote first', async () => {
     const shell = reading({ lines: shellLines('$ nano /tmp/x') });
     const { terminal, actions, reactTo } = scriptedTerminal(editing());
     const leftFrom: (string | null)[] = [];
@@ -476,8 +476,8 @@ describe('editor_save', () => {
       reply: {
         state: 'ready',
         prompt: 'neo@skylab:/home/neo$',
-        lines: ['$ nano /tmp/x'],
-        text: '[ Wrote 1 lines ]',
+        lines: ['[ Wrote 1 lines ]', '$ nano /tmp/x'],
+        text: null,
       },
     });
   });
@@ -499,12 +499,12 @@ describe('editor_save', () => {
 
     expect(outcome).toMatchObject({
       ok: true,
-      reply: { state: 'ready', text: '[ Wrote 1 lines ]' },
+      reply: { state: 'ready', lines: ['[ Wrote 1 lines ]', '$ nano /tmp/x'] },
     });
     expect(elapsed()).toBe(100);
   });
 
-  it('waits for the shell to finish what the editor handed it, such as a mail to send', async () => {
+  it('waits for the shell to send the mail the editor handed it, the write-out reported before the send', async () => {
     const { terminal, reactTo } = scriptedTerminal(editing());
     reactTo((action) => {
       if (action.kind === 'press' && action.key === CTRL_O) {
@@ -512,8 +512,8 @@ describe('editor_save', () => {
       }
       if (action.kind === 'press' && action.key === CTRL_X) {
         return [
-          reading({ state: 'busy', prompt: null, lines: shellLines('$ mail neo@emailit.io') }),
-          reading({ lines: shellLines('$ mail neo@emailit.io', 'Message sent.') }),
+          reading({ state: 'busy', prompt: null, lines: shellLines('$ mail send neo hi') }),
+          reading({ lines: shellLines('$ mail send neo hi', 'Sent to neo@emailit.io.') }),
         ];
       }
       return undefined;
@@ -522,7 +522,28 @@ describe('editor_save', () => {
 
     expect(await player.editorSave('hi\nthere')).toMatchObject({
       ok: true,
-      reply: { state: 'ready', lines: ['$ mail neo@emailit.io', 'Message sent.'] },
+      // Written out, then sent: an agent reading top-down meets them in the order they
+      // happened.
+      reply: {
+        state: 'ready',
+        lines: ['[ Wrote 2 lines ]', '$ mail send neo hi', 'Sent to neo@emailit.io.'],
+      },
+    });
+  });
+
+  it('adds nothing above the shell when the editor left no report on the write-out', async () => {
+    const shell = reading({ lines: shellLines('$ nano /tmp/x') });
+    const { terminal, reactTo } = scriptedTerminal(editing());
+    reactTo((action) => {
+      if (action.kind === 'press' && action.key === CTRL_O) return [editing()];
+      if (action.kind === 'press' && action.key === CTRL_X) return [shell];
+      return undefined;
+    });
+    const player = createPlayer({ terminal, clock: fakeClock().clock });
+
+    expect(await player.editorSave('hello')).toMatchObject({
+      ok: true,
+      reply: { state: 'ready', lines: ['$ nano /tmp/x'], text: null },
     });
   });
 
@@ -583,7 +604,7 @@ describe('editor_save', () => {
 
     expect(outcome).toMatchObject({
       ok: true,
-      reply: { state: 'busy', text: '[ Wrote 1 lines ]' },
+      reply: { state: 'busy', lines: ['[ Wrote 1 lines ]'], text: null },
     });
     expect(elapsed()).toBe(60_000);
   });

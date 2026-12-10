@@ -74,7 +74,7 @@ the URL; update the server when the game moves on.
 | `run({line})`                                     | `ready`, `question` | Types one line and presses Enter: a command, or the answer to a question such as `su`'s `Password:`. Replies once the terminal waits again, or after 60 s as `busy`. |
 | `screen()`                                        | any                 | Reads without typing: the lines printed since the last reply, or the screen of a full-screen program.                                                                |
 | `keys({keys})`                                    | any                 | Presses keys in order: key names or text typed one key at a time. Replies once the screen holds still (at most 10 s).                                                |
-| `editor_save({content})`                          | `editor`            | Replaces everything the editor holds, writes it out (Ctrl-O) and leaves (Ctrl-X). Replies with what the shell printed and the editor's report on the write.          |
+| `editor_save({content})`                          | `editor`            | Replaces everything the editor holds, writes it out (Ctrl-O) and leaves (Ctrl-X). Replies with the editor's report on the write, then what the shell printed.        |
 
 A tool called in a state it does not work in refuses, naming the state it found.
 
