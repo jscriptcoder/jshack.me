@@ -46,6 +46,8 @@ import {
   BUYIT_NETWORK,
   TALKIT_NETWORK,
   VALLEYNEWS_NETWORK,
+  WHOISIT_DOMAIN,
+  WHOISIT_NETWORK,
 } from '../generation/fixedSites.js';
 import type { SignUp } from '../emailit/signup.js';
 import type { Apply } from '../hireme/apply.js';
@@ -53,6 +55,7 @@ import type { FindBoardHandle } from '../hireme/boards.js';
 import { HIREME_FRONT_PAGE } from '../hireme/pages.js';
 import type { BoardStore, OfferCandidate } from '../hireme/contracts.js';
 import type { ReadContractors } from '../hireme/contractors.js';
+import type { ReadPlayers } from '../whoisit/players.js';
 import type { PostThread } from '../talkit/answerPost.js';
 import type { PostComment } from '../talkit/answerComment.js';
 import { FINDIT_FRONT_PAGE } from '../findit/page.js';
@@ -251,6 +254,7 @@ type FetchOverrides = {
   findBoardHandle?: FindBoardHandle;
   contractStore?: Partial<BoardStore>;
   readContractors?: ReadContractors;
+  readPlayers?: ReadPlayers;
   /** The deployment's mission secret; a test secret unless the case says there is none. */
   missionSecret?: string | null;
   findBalance?: WalletBalanceDeps['findBalance'];
@@ -339,6 +343,10 @@ const makeDeps = (over: FetchOverrides = {}) => {
   const readContractors = vi.fn<ReadContractors>(
     over.readContractors ?? (async () => ({ data: [], error: null })),
   );
+  // Default: nobody has a mailbox. Only whoisit's `/players` ever asks.
+  const readPlayers = vi.fn<ReadPlayers>(
+    over.readPlayers ?? (async () => ({ data: { accounts: [], locations: [] }, error: null })),
+  );
   let offersDrawn = 0;
   // Default: the ledger has never seen the address. Only chainit's `/address` ever asks.
   const findBalance = vi.fn<WalletBalanceDeps['findBalance']>(
@@ -412,6 +420,7 @@ const makeDeps = (over: FetchOverrides = {}) => {
     findBoardHandle,
     contractStore,
     readContractors,
+    readPlayers,
     missionSecret: over.missionSecret === null ? undefined : (over.missionSecret ?? 'test-secret'),
     rawSecrets: DEPLOYMENT_SECRETS,
     drawContractNumber: () => 100000,
@@ -441,6 +450,7 @@ const makeDeps = (over: FetchOverrides = {}) => {
     findBoardHandle,
     contractStore,
     readContractors,
+    readPlayers,
     findBalance,
     findTransfers,
     findLatestTransfers,
@@ -1802,6 +1812,142 @@ describe("hireme.io answers its roll of contractors", () => {
     expect(await handleResolveHttpFetch(request(), deps)).toEqual({
       status: 500,
       body: { error: 'contractors_failed' },
+    });
+    expect(accessLogOf(appendLog)).toBeUndefined();
+  });
+});
+
+/**
+ * whoisit.io's roll of players is answered from the mail and location tables, never from a
+ * file: a root on whoisit can deface the front page or plant a file at `/players`, but cannot
+ * take a name off the roll. A dark whoisit answers no roll at all.
+ */
+describe('whoisit.io answers its roll of players', () => {
+  const WHOISIT_IP = siteAddress(WHOISIT_DOMAIN) ?? '';
+  const WHOISIT_ID = computeApGatewayId(WHOISIT_NETWORK);
+  const onWhoisit = {
+    lookup: async () => ({
+      data: { router_machine_id: WHOISIT_ID, essid: WHOISIT_NETWORK },
+      error: null,
+    }),
+    listOccupantsByEssid: async () => ({ data: [], error: null }),
+    listLeasesByEssid: async () => ({ data: [], error: null }),
+  };
+  const NEO_KEY = 'a1'.repeat(32);
+  const request = (fields: Record<string, unknown> = {}) =>
+    signRequest(BOB, 'resolveHttpFetch', {
+      target: WHOISIT_IP,
+      port: HTTP_DEFAULT_PORT,
+      path: '/players',
+      ...fields,
+    });
+  const contentOf = (response: { body: Record<string, unknown> }): string =>
+    typeof response.body.content === 'string' ? response.body.content : '';
+  const accessLogOf = (appendLog: ReturnType<typeof makeDeps>['appendLog']) =>
+    appendLog.mock.calls.map(([row]) => row).find((row) => row.path === ACCESS_LOG_PATH);
+
+  it('answers the roll from the store, each handle in the town its player rode to', async () => {
+    const { deps } = makeDeps({
+      ...onWhoisit,
+      readPlayers: async () => ({
+        data: {
+          accounts: [{ handle: 'neo', signed_up_by: NEO_KEY }],
+          locations: [{ owner_key: NEO_KEY, town: 'Ely' }],
+        },
+        error: null,
+      }),
+    });
+
+    const response = await handleResolveHttpFetch(request(), deps);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ ok: true, server: 'nginx' });
+    expect(contentOf(response)).toContain('<tr><td>neo@emailit.io</td><td>Ely</td></tr>');
+  });
+
+  it('answers the roll however its query string reads', async () => {
+    const { deps, readPlayers } = makeDeps(onWhoisit);
+
+    const response = await handleResolveHttpFetch(request({ path: '/players?page=2' }), deps);
+
+    expect(contentOf(response)).toContain('No players yet.');
+    expect(readPlayers).toHaveBeenCalledTimes(1);
+  });
+
+  it('records each fetch of the roll in its log as a GET', async () => {
+    const { deps, appendLog } = makeDeps(onWhoisit);
+
+    const response = await handleResolveHttpFetch(request(), deps);
+
+    expect(accessLogOf(appendLog)?.machine_id).toBe(WHOISIT_ID);
+    expect(accessLogOf(appendLog)?.text).toBe(
+      `${BOB_PUBLIC_IP} - - [30/Jul/2026:13:55:36 +0000] "GET /players HTTP/1.1" 200 ${contentOf(response).length}\n`,
+    );
+  });
+
+  it('serves its other pages from its files, as any site does', async () => {
+    const { deps, readPlayers } = makeDeps(onWhoisit);
+
+    const response = await handleResolveHttpFetch(request({ path: '/' }), deps);
+
+    expect(contentOf(response)).toContain('<h1>whoisit.io</h1>');
+    expect(readPlayers).not.toHaveBeenCalled();
+  });
+
+  it('never reads a file a root planted at /players', async () => {
+    const { deps } = makeDeps({
+      ...onWhoisit,
+      patches: patchesByMachine({ [WHOISIT_ID]: [publishedPage('<h1>OWNED</h1>', 'players')] }),
+    });
+
+    expect(contentOf(await handleResolveHttpFetch(request(), deps))).toContain('No players yet.');
+  });
+
+  it('takes no form at /players, as no other page does', async () => {
+    const { deps, readPlayers } = makeDeps(onWhoisit);
+
+    const response = await handleResolveHttpFetch(request({ body: 'handle=neo' }), deps);
+
+    expect(response.status).toBe(405);
+    expect(readPlayers).not.toHaveBeenCalled();
+  });
+
+  it('keeps no roll on any other site', async () => {
+    const { deps, readPlayers } = makeDeps({ patches: aliceServing() });
+
+    const response = await handleResolveHttpFetch(envelope({ path: '/players' }), deps);
+
+    expect(response.status).toBe(404);
+    expect(readPlayers).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['bricked', '/boot/vmlinuz'],
+    ['whose web server was stopped', `/var/run/${SERVICE_CATALOG.http.pidfile}`],
+  ])('answers no roll when the box is %s', async (_case, removed) => {
+    const { deps, readPlayers } = makeDeps({
+      ...onWhoisit,
+      patches: patchesByMachine({
+        [WHOISIT_ID]: [{ ...publishedPage(''), path: removed, content: null, node_type: null }],
+      }),
+    });
+
+    expect(await handleResolveHttpFetch(request(), deps)).toEqual({
+      status: 404,
+      body: { error: 'host_unreachable' },
+    });
+    expect(readPlayers).not.toHaveBeenCalled();
+  });
+
+  it('reports a store it could not reach as a server error, and records nothing', async () => {
+    const { deps, appendLog } = makeDeps({
+      ...onWhoisit,
+      readPlayers: async () => ({ data: null, error: { message: 'connection refused' } }),
+    });
+
+    expect(await handleResolveHttpFetch(request(), deps)).toEqual({
+      status: 500,
+      body: { error: 'players_failed' },
     });
     expect(accessLogOf(appendLog)).toBeUndefined();
   });

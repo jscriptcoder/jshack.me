@@ -722,6 +722,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         logFailure('http-fetch hireme contractors', error);
         return { data: data as unknown, error };
       },
+      // Only a fetch of whoisit's `/players` reaches this: every handle with the key that
+      // opened it, and every stored location, for the core to join. Two reads, not one
+      // moment: a ride landing between them shows on the next fetch.
+      readPlayers: async () => {
+        const accounts = await supabase.from('email_accounts').select('handle, signed_up_by');
+        logFailure('http-fetch whoisit accounts', accounts.error);
+        if (accounts.error) return { data: null, error: accounts.error };
+        const locations = await supabase.from('player_locations').select('owner_key, town');
+        logFailure('http-fetch whoisit locations', locations.error);
+        return {
+          data: { accounts: accounts.data, locations: locations.data },
+          error: locations.error,
+        };
+      },
       // A contract's number: its 195 address's low 24 bits, the last octet a host octet.
       // Drawn from the OS's randomness, since nobody may guess the next one; the store
       // skips one already drawn.

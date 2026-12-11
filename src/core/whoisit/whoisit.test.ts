@@ -170,8 +170,17 @@ describe('the front page', () => {
     );
   });
 
-  it("leads to each town's page", () => {
-    expect(linksOn('/')).toEqual(townsBySize().map((town) => `${town.name} -> ${townPage(town)}`));
+  it("leads to each town's page, then to the roll of players", () => {
+    expect(linksOn('/')).toEqual([
+      ...townsBySize().map((town) => `${town.name} -> ${townPage(town)}`),
+      'Players -> /players',
+    ]);
+  });
+
+  it('says what the roll of players holds', () => {
+    expect(textOn('/')).toContain(
+      'Players: every mailbox at emailit.io, and the town its player is in now.',
+    );
   });
 
   it('says what the site is, for a search to find it by', () => {

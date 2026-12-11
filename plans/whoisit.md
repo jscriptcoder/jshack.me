@@ -228,6 +228,14 @@ as hireme's `/contractors` → `core/whoisit/players.ts` over two store reads in
 8. Wire-check, live: a fresh handle listed under its key's starting town; moved to the town of a
    `player_locations` row once one exists; a planted file ignored; a POST 405; the log line.
 
+**As built:** the front page's line reads "Players: every mailbox at emailit.io, and the town its
+player is in now.", shortened from the first draft, which ran past 80 columns with its link
+number. Mutation: 55 mutants, 52 killed by the run; of the 3 survivors, 2 were gaps (whoisit
+answering the roll at every path, and an unclosed table putting the back link above the rows)
+now held by tests and killed by hand, and 1 is equivalent (`<` against `<=` in the sort: a handle
+is the accounts table's key, so no two are equal). Wire-check `testPlayersRoll` 7/7; `testFindit`
+19/19 and `testGuardian` 36/36 unchanged.
+
 **Shape:** `core/whoisit/players.ts` (the parse, the join, the page), the front page's link in
 `core/whoisit/pages.ts`, a branch in `resolveHttpFetch.ts` beside `/contractors`, and a
 `readPlayers` dep in `api/network.ts`.

@@ -8,6 +8,7 @@ import { TALKIT_FRONT_PAGE } from '../core/talkit/pages.js';
 import { ticketPage } from '../core/rideit/pages.js';
 import { TOWNS } from '../core/generation/world.js';
 import { answerContractors } from '../core/hireme/contractors.js';
+import { answerPlayers } from '../core/whoisit/players.js';
 
 /** The page a test renders from, when where it came from does not matter. Links
  *  resolve against it, so it has to be a real address. */
@@ -1039,6 +1040,46 @@ describe('every page of whoisit.io, as a reader of it sees it', () => {
 
     expect(pages.length).toBeGreaterThan(300);
     expect(tooWide).toEqual([]);
+  });
+});
+
+describe("whoisit.io's roll of players, as a reader of it sees it", () => {
+  it('runs no line past 80 columns, even for the longest handle in the longest-named town', async () => {
+    const key = 'c3'.repeat(32);
+    const longestTown = TOWNS.reduce((longest, town) =>
+      town.name.length > longest.name.length ? town : longest,
+    );
+    const page = await answerPlayers(() =>
+      Promise.resolve({
+        data: {
+          // A handle is at most 24 characters, as emailit's sign-up allows.
+          accounts: [{ handle: 'x'.repeat(24), signed_up_by: key }],
+          locations: [{ owner_key: key, town: longestTown.name }],
+        },
+        error: null,
+      }),
+    );
+    if (page === null) throw new Error('the roll was not answered');
+
+    expect(asLines(page)).toContain(`${'x'.repeat(24)}@emailit.io  ${longestTown.name}`);
+    expect(asLines(page).filter((line) => line.length > 80)).toEqual([]);
+  });
+
+  it('closes the roll before the way back to the front page', async () => {
+    const key = 'c3'.repeat(32);
+    const page = await answerPlayers(() =>
+      Promise.resolve({
+        data: { accounts: [{ handle: 'neo', signed_up_by: key }], locations: [] },
+        error: null,
+      }),
+    );
+    if (page === null) throw new Error('the roll was not answered');
+
+    const lines = asLines(page);
+
+    expect(lines.findIndex((line) => line.startsWith('neo@emailit.io'))).toBeLessThan(
+      lines.indexOf('[1]whoisit.io'),
+    );
   });
 });
 

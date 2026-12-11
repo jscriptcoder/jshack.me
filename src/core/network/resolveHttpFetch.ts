@@ -53,10 +53,13 @@ import {
   BUYIT_NETWORK,
   TALKIT_NETWORK,
   VALLEYNEWS_NETWORK,
+  WHOISIT_NETWORK,
 } from '../generation/fixedSites.js';
 import { answerSignup, type SignUp } from '../emailit/signup.js';
 import { answerApply, type Apply } from '../hireme/apply.js';
 import { answerContractors, type ReadContractors } from '../hireme/contractors.js';
+import { answerPlayers, type ReadPlayers } from '../whoisit/players.js';
+import { PLAYERS_PATH } from '../whoisit/pages.js';
 import { loggedRequestPath, type FindBoardHandle } from '../hireme/boards.js';
 import {
   answerAccept,
@@ -204,6 +207,9 @@ export type ResolveHttpFetchDeps = WebTargetDeps & {
   /** hireme.io's roll of contractors, best first. Only a fetch of hireme's `/contractors`
    *  reaches it. */
   readonly readContractors: ReadContractors;
+  /** Every emailit handle with the key that opened it, and every stored location. Only a
+   *  fetch of whoisit's `/players` reaches it. */
+  readonly readPlayers: ReadPlayers;
   /** The deployment's mission secret, which an infiltrate job's briefing draws the client's
    *  file from; undefined on a deployment that has none. */
   readonly missionSecret: string | undefined;
@@ -886,6 +892,22 @@ export const handleResolveHttpFetch = async (
     const roll = await answerContractors(deps.readContractors);
     // No page was served, so nothing is recorded, as for chainit's failed read.
     if (roll === null) return { status: 500, body: { error: 'contractors_failed' } };
+    await logFetch(deps, target, publicKey, standing.standingEssid, {
+      path: loggedPath,
+      status: 200,
+      size: roll.length,
+    });
+    return { status: 200, body: { ok: true, content: roll, server: target.server } };
+  }
+
+  // whoisit.io's roll of players is answered from the mail and location tables, never from a
+  // file: a root on whoisit can deface the front page or plant a file at the roll's path, but
+  // cannot take a name off it. Reached only after the target resolved, so a dark whoisit
+  // answers none.
+  if (target.essid === WHOISIT_NETWORK && pathOf(payload.path) === PLAYERS_PATH) {
+    const roll = await answerPlayers(deps.readPlayers);
+    // No page was served, so nothing is recorded, as for hireme's failed roll.
+    if (roll === null) return { status: 500, body: { error: 'players_failed' } };
     await logFetch(deps, target, publicKey, standing.standingEssid, {
       path: loggedPath,
       status: 200,
