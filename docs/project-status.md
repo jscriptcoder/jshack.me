@@ -2228,6 +2228,35 @@ agreed order:
     went through `exploitLocalElevate`, and her `auth.log` row held the guest login and a
     root session with no password line before it. No defects found. The plan is retired.
     **Pick up here (2026-12-10):** the owner's choice from `backlog.md`.
+72. ✅ **whoisit.io, the people directory (v0.511.0–v0.512.0, PRs #838–#839, merged
+    2026-12-11).** The `backlog.md` idea "a people directory", grilled into 18 decisions: NPCs
+    and players, NPCs first, for deliberate rendezvous. As built
+    (`discovery-architecture.md`, "whoisit.io: the people directory"):
+    - **The staff directory** (v0.511.0, #838): whoisit.io, a fixed site at `193.134.129.179`,
+      in findit's index (first for "people") and on the guardian's patrol (54 boxes). Printed
+      pages generated with the box from exactly mapit's places (`generation/listedPlaces.ts`,
+      now shared): 312 places, 1,198 people, each with a job title drawn by their place's
+      category or their machine's role, and the work address their box's mail uses.
+    - **The roll of players** (v0.512.0, #839): `GET /players`, answered by the server as
+      hireme's `/contractors` is, lists every emailit handle with the town its opener stands in
+      (`player_locations`, else the key's starting town), sorted by handle, no opt-out. No
+      migration: `email_accounts.signed_up_by` and `player_locations` already held both links.
+
+    Mutation gates: slice 1, 162 killed / 21 survived, every survivor equivalent, replayed by
+    hand since Stryker cannot see past the pages' first-use cache; slice 2, 54 / 1, two real
+    gaps killed by new tests and the survivor equivalent. Wire-check
+    `scripts/testPlayersRoll.ts` 7/7. Bundle ceiling 321,124 B.
+    **Close-out (2026-12-11, v0.512.0):** one browser run. Alice, a fresh Kingsford player on
+    RIVERSIDE-BAKERY, searched findit for "people" and followed whoisit.io, first of the
+    results; read the front page (eleven towns, the players link at `[12]`), Kingsford's page
+    (77 places, her own Riverside Bakery among them) and Kingsford General Hospital's staff
+    page in `lynx`; and saved that page with `curl … > hospital.html`. (The game's `curl` has no
+    `-o`; a redirect saves.) Bob, a fresh Ridgemont player on NORTHSTAR-BAKEHOUSE, signed up at
+    emailit; Alice's `/players`, reached from the front page's link, listed
+    `bobe2e@emailit.io  Ridgemont` and herself in Kingsford. No defects found. The plan is
+    retired. Found beside it: `scripts/testContractorsRoll.ts` fails 2/7 since #825 (v0.501.1)
+    changed the roll's lines from `<li>` to `<p>`; the script still reads `<li>`.
+    **Pick up here (2026-12-11):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan

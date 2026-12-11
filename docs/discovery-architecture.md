@@ -9,11 +9,13 @@ layers), then to networks they were never told about at all. Two doors deliver i
 - **X2 — the public web.** Institutional networks publish their own websites at stable
   domains, and `findit.io` is a search engine over them (and over players' own pages), so
   a player finds a network by searching for what it does. `mapit.io` is the map of them: the
-  valley's towns, and the public places in each.
+  valley's towns, and the public places in each. `whoisit.io` is their staff directory, and a
+  roll of the players and the town each stands in.
 
 This is the shipped model of Phase 2 of the legacy-parity epic: X1 (#487–#490,
 v0.206.0–v0.209.0, closed 2026-09-08) and X2 (#551–#562, v0.265.0–v0.276.0, closed
-2026-09-26). mapit.io followed (#673–#676, v0.376.0–v0.379.0, closed 2026-10-14). Each
+2026-09-26). mapit.io followed (#673–#676, v0.376.0–v0.379.0, closed 2026-10-14), and
+whoisit.io (#838–#839, v0.511.0–v0.512.0, closed 2026-12-11). Each
 epic's plan file was retired on close-out; this doc holds the design and its accepted costs.
 
 It sits on the generators it does not re-describe — the LAN and deep-layer topology, role
@@ -25,7 +27,7 @@ and on the cross-player reachability, forwarding and trace machinery
 Source: `src/core/network/resolveName.ts` and `http.ts` (name resolution), the `dig`/
 `nslookup` commands and `generation/generateDnsZone.ts` (X1), and `src/core/findit/`,
 `generation/publisher.ts`, `generation/siteServer.ts`, `generation/fixedSiteFs.ts` (X2),
-`src/core/mapit/` (the map), and the `whois` command (the registry over the world's addresses).
+`src/core/mapit/` (the map), `src/core/whoisit/` (the directory), and the `whois` command (the registry over the world's addresses).
 
 ## X1 — DNS
 
@@ -308,6 +310,56 @@ replaced the backlog's `map` overlay, and fog of war, a per-player record of wha
 Not built, and each needs a grill of its own: a live map (a dark site dropping off, a player's
 page appearing), a search box, a page of regions before a second region exists, coordinates as
 data (and anything reading them, such as `ping` by distance), and travel.
+
+### whoisit.io: the people directory
+
+`whoisit.io` shows who works where in the valley, and where the players are. Its NPC half makes
+the valley feel inhabited; its player half leads players to each other by intel rather than by
+chance. It was grilled into 18 decisions on 2026-12-11.
+
+- **The staff directory is printed, as the map is.** Its pages are files on its box's disk,
+  generated from the declared world with the box (`whoisitPages()`, `core/whoisit/pages.ts`,
+  through `WEB_ROOTS` in `generation/fixedSiteFs.ts`), built on first use and kept, since
+  walking every listed place's people takes about 25 ms and findit rebuilds every fixed site's
+  box for its index. It is the eleventh row of `FIXED_SITES`, at `193.134.129.179` after
+  buyit.io, with `sshd`, nginx, a root password no wordlist holds and an `access.log`. Whoever
+  roots it rewrites the directory for everybody; `scripts/guardian.ts restore whoisit.io` puts
+  it back.
+- **It lists exactly mapit's places** (`generation/listedPlaces.ts`, which both sites read):
+  312 places and 1,198 people at v0.511.0. Homes, branches, unlisted sites and the 28 placeless
+  head offices stay off, so a directory never points at a network the public web cannot
+  already find.
+- **Three levels.** `/` lists every town by size with its count of places and people;
+  `/<town>.html` lists the town's places in mapit's order, each with its kind and staff count;
+  `/<town>/<domain>.html` is a place's staff page, linking to its own site. No page prints an
+  address a machine answers at or a wifi name, and no line passes 80 columns in `lynx`.
+- **A staff row is a name, a job title and a work address.** The people are `peopleOn(key)`,
+  the roster a network's mail is written from, so the directory and a box's mail agree; each
+  takes two rows, the address under the title, since the three side by side ran past 80
+  columns. The address is `<account>@<wifi name, slugged>.lan`: it gives away each person's
+  login name, deliberately, as a real staff directory is a recon source. The title
+  (`core/whoisit/titles.ts`) is drawn on `whoisit-title-<key>-<host ip>`: a workstation's from
+  its place's category (a café: barista, shift manager), everyone else's from their machine's
+  role, the same everywhere (a web server: web developer; a database: database administrator),
+  so a title says whose account likely runs which server.
+- **The roll of players is answered, never a file** (`core/whoisit/players.ts`), as hireme's
+  `/contractors` is: `GET /players` lists every emailit handle as `<handle>@emailit.io` with
+  the town the player who opened it stands in now, their `player_locations` row or else the
+  town their key starts them in (`standingTown`, rideit's rule), sorted by handle. A player
+  with three handles is listed three times in one town, so a burner cannot hide its owner's
+  town; a handle whose password was taken stays under its opener, the only link the store
+  keeps. No network, address or key is shown: the town says where to scan, and traces and
+  `whois` stay the precise way. A root cannot take a name off it, a dark whoisit answers none,
+  each fetch is a `GET /players` line in its `access.log`, and a failed read is
+  `500 players_failed`. One page, no paging, no opt-out. `scripts/testPlayersRoll.ts` holds it.
+- **Only findit points to it.** Its title says "the people of Harrow Valley" and its
+  description "the staff directory", so a search for `people`, `staff` or `directory` finds it;
+  findit crawls only `/index.html`, so no person is ever found by name. No tutorial and no other
+  site links to it, and `whois` is unchanged.
+
+Not built (`backlog.md`, "whoisit.io — left out"): head-office and branch staff, anybody's
+home, a page per person, a live directory, a search box, a player's network or address, an
+opt-out, and finding a person by name through findit.
 
 ### Leads: the only way to a home
 

@@ -153,6 +153,22 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     uncrackable pool exists in the game only as md5 hashes, so no pack could hold a word players
     cannot already harvest. Do not reopen without changing the cracking rule.
 
+- **whoisit.io — left out.** whoisit.io shipped at v0.511.0–v0.512.0 as a printed staff
+  directory of mapit's places and a server-answered roll of players by town (grill,
+  2026-12-11; `discovery-architecture.md`, "whoisit.io: the people directory"). Left out on
+  purpose, each a grill of its own:
+  - **More people**: the staff of the 28 placeless head offices and of branches, and anybody's
+    home. Each points the public web at a network it cannot find today, which breaks "leads: the
+    only way to a home".
+  - **A page per person**, and **finding a person by name through findit** (findit crawls only
+    a site's front page).
+  - **A live directory**: a bricked shop dropping off, staff changing as the world does.
+  - **A search box** on the site.
+  - **More of a player**: their network or address on the roll. The town is a lead, not a
+    route; traces and `whois` stay the precise way.
+  - **An opt-out**, and **paging the roll**. Every handle is listed, by the one harsh rule; page
+    it when players are many.
+
 - **emailit.io's root view has a size ceiling.** Since v0.389.0 a root shell on emailit.io is
   served every account's mailbox, built from the email tables, and it re-reads that tree before
   every line. An inbox holds at most 100 messages of a 4,000-character body and, since v0.460.0,
@@ -349,8 +365,10 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
     - ✅ **A JSC shop** (`buyit.io`): shipped at v0.509.0–v0.510.0 (#835, #836) selling zero-day
       exploit modules, its first shelf; as-built in `vulnerability-architecture.md`, "Zero-days".
       Its later shelves are under "buyit.io — shelves deferred".
-    - **A people directory** (`whoisit.io`): the `whois` data and the generator's people roles as
-      web pages, with staff pages and who works where. It feeds deliberate rendezvous.
+    - ✅ **A people directory** (`whoisit.io`): shipped at v0.511.0–v0.512.0 (#838, #839), a
+      staff directory of mapit's places and a roll of players by the town they stand in, for
+      deliberate rendezvous; as-built in `discovery-architecture.md`, "whoisit.io: the people
+      directory". What it left out is under "whoisit.io — left out".
     - **Town council sites**: notices, opening hours and contacts for each town. It overlaps
       "Ridgemont's council keeps no town directory" (Ridgemont's is a landmark).
   - **Background texture:**

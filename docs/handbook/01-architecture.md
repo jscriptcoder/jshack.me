@@ -14,8 +14,9 @@ and can reach each other's workstations.
 
 Past the first network lies Harrow Valley, a declared region of towns reached over the internet. Its
 public web is made of ordinary machines: a search engine and a map (findit.io, mapit.io), a paper
-(valleynews.io), a forum (talkit.io), mail (emailit.io), travel between towns (rideit.io), tutorials
-(hackademy.io) and contract work (hireme.io), which pays in JSC, the game's currency. A player holds
+(valleynews.io), a forum (talkit.io), mail (emailit.io), a directory of who works where and where
+the players are (whoisit.io), travel between towns (rideit.io), tutorials (hackademy.io) and
+contract work (hireme.io), which pays in JSC, the game's currency. A player holds
 JSC in a `wallet`, chainit.io shows the public ledger, and buyit.io sells exploit modules for it.
 
 Everything is simulated. A "machine" is a tree of in-memory objects, "the network" is a set of pure

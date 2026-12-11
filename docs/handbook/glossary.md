@@ -31,6 +31,7 @@ here refers to a real network or system.
 | **Publisher**               | A declared network that hosts a public web site with a domain name.                                                                                 |
 | **findit.io**               | The in-game search engine, a one-machine network on the public web.                                                                                 |
 | **mapit.io**                | The in-game map of Harrow Valley and each town's public places, a one-machine network on the public web.                                            |
+| **whoisit.io**              | The valley's people directory, a one-machine network on the public web: a printed staff directory of every place mapit.io shows (each person's name, job title and work address), and `/players`, answered by the server, listing every emailit.io handle with the town its player stands in. |
 | **emailit.io**              | Where a player signs up for an email address (`curl -d` to `/signup`), a one-machine network on the public web.                                     |
 | **chainit.io**              | The JSC block explorer (`/address?a=<address>`, `/recent`, `/rich`), a one-machine network on the public web whose views come from the ledger.      |
 | **talkit.io**               | The valley's forum (`/threads`, `/thread?id=<n>`, `POST /post` and `/comment`), a one-machine network on the public web, its views from its tables. |

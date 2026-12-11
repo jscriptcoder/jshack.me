@@ -139,3 +139,16 @@ every visit, so a lynx reload shows a change at once.
   table, and `guardian.ts restore valleynews.io` brings the masthead back with every story kept.
 - **Clean up** by `remove`-ing each story the run posted: the paper opens empty, and
   `testValleynews.ts` refuses a paper that holds stories.
+
+**Reading whoisit.io, and its roll of players** (verified 2026-12-11, v0.512.0, Alice in
+Kingsford, Bob in Ridgemont). `lynx findit.io`, type `people` one `press` per character, `Enter`:
+whoisit.io is result `[1]` (`Escape`, `ArrowDown` twice, `Enter`). On its front page a town is
+its link number (`[2]` Kingsford), and the last link, `[12]`, is `/players`; on a town's page,
+typing a link number shows `Follow link number: N` and needs `Enter`.
+- **`curl` has no `-o`** (`curl: unrecognized option: -o`). Save a page with a redirect:
+  `curl http://whoisit.io/kingsford/kingsfordhospital.org.html > hospital.html`.
+- **A second player on `/players` needs a mailbox**, not a network of their own in the reader's
+  town: B joins any network in B's town and signs up with
+  `curl -d "handle=<h>&password=<pw>" http://emailit.io/signup`; A's next `/players` lists
+  `<h>@emailit.io` beside B's town. A local database keeps every handle earlier runs opened, so
+  read only the rows of this run's handles.

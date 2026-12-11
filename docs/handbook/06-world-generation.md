@@ -129,8 +129,8 @@ region, Harrow Valley; eleven towns, each a hand-authored row of a name and a si
 town or city); and 655 networks. A hundred of them are hand-written landmarks: Ridgemont's 57 in
 `pools/essidCatalog.ts` and 43 across the other towns in `pools/townLandmarks.ts`. The rest are
 drawn from their town's row on streams keyed by the town (`town-businesses-r0/t3`, `town-homes-`,
-`town-practices-`, …). Ten fixed sites (findit.io, hackademy.io, mapit.io, emailit.io, chainit.io,
-talkit.io, hireme.io, valleynews.io, rideit.io and buyit.io) and hireme.io's board server are single boxes
+`town-practices-`, …). Eleven fixed sites (findit.io, hackademy.io, mapit.io, emailit.io, chainit.io,
+talkit.io, hireme.io, valleynews.io, rideit.io, buyit.io and whoisit.io) and hireme.io's board server are single boxes
 listed in `generation/fixedSites.ts`, outside `DECLARED_NETWORKS`. The list is
 built once when the module loads and walked by everything that must see the whole world: findit's
 index, `whois`, the reverse address lookup and the reachability test.

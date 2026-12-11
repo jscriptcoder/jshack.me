@@ -90,6 +90,7 @@ src/
 | `findit/`          | The in-game search engine.                                                                                                | 8       |
 | `hackademy/`       | hackademy.io's pages and the home `README`.                                                                               | —       |
 | `mapit/`           | mapit.io's pages: the valley's drawing and each town's seeded plan.                                                       | —       |
+| `whoisit/`         | whoisit.io's staff directory (the pages and the job titles drawn for the valley's people) and its roll of players, answered by the server. | —       |
 | `emailit/`         | emailit.io's pages, sign-up, `mail`'s server side, and the mail root finds on emailit.io's box.                           | —       |
 | `chainit/`         | chainit.io's pages, and its views from the ledger: `/address`, `/recent` and `/rich`.                                     | —       |
 | `talkit/`          | talkit.io's pages, player text shown safely, its views from the forum tables, the checks on a new thread or comment, the operator's removal words. | —       |
