@@ -52,6 +52,7 @@ import { HIREME_FRONT_PAGE } from '../hireme/pages.js';
 import { VALLEYNEWS_FRONT_PAGE } from '../valleynews/pages.js';
 import { BUYIT_FRONT_PAGE } from '../buyit/pages.js';
 import { RIDEIT_FRONT_PAGE } from '../rideit/pages.js';
+import { whoisitPages } from '../whoisit/pages.js';
 import {
   BOARD_SERVER_NETWORK,
   CHAINIT_NETWORK,
@@ -64,6 +65,7 @@ import {
   VALLEYNEWS_NETWORK,
   RIDEIT_NETWORK,
   BUYIT_NETWORK,
+  WHOISIT_NETWORK,
   type FixedSite,
 } from './fixedSites.js';
 
@@ -78,18 +80,21 @@ const SERVICES = [SERVICE_CATALOG.http, SERVICE_CATALOG.ssh] as const;
 const configFile = (content: string): FileEntry => file(content, SERVICE_CONFIG_FILE);
 
 /** What each fixed site publishes under its document root, by path from that root —
- *  `scripts/hello.js` lands in a `scripts` directory, as a site's own upload would. */
-const WEB_ROOTS: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map([
-  [FINDIT_NETWORK, { 'index.html': FINDIT_FRONT_PAGE }],
-  [HACKADEMY_NETWORK, HACKADEMY_PAGES],
-  [MAPIT_NETWORK, MAPIT_PAGES],
-  [EMAILIT_NETWORK, { 'index.html': EMAILIT_FRONT_PAGE, signup: EMAILIT_FRONT_PAGE }],
-  [CHAINIT_NETWORK, { 'index.html': CHAINIT_FRONT_PAGE }],
-  [TALKIT_NETWORK, { 'index.html': TALKIT_FRONT_PAGE }],
-  [HIREME_NETWORK, { 'index.html': HIREME_FRONT_PAGE, apply: HIREME_FRONT_PAGE }],
-  [VALLEYNEWS_NETWORK, { 'index.html': VALLEYNEWS_FRONT_PAGE }],
-  [RIDEIT_NETWORK, { 'index.html': RIDEIT_FRONT_PAGE }],
-  [BUYIT_NETWORK, { 'index.html': BUYIT_FRONT_PAGE }],
+ *  `scripts/hello.js` lands in a `scripts` directory, as a site's own upload would. Each is
+ *  asked for when the box is built, because whoisit.io's pages walk every listed place's
+ *  people, which is too dear to do whenever this module loads. */
+const WEB_ROOTS: ReadonlyMap<string, () => Readonly<Record<string, string>>> = new Map([
+  [FINDIT_NETWORK, () => ({ 'index.html': FINDIT_FRONT_PAGE })],
+  [HACKADEMY_NETWORK, () => HACKADEMY_PAGES],
+  [MAPIT_NETWORK, () => MAPIT_PAGES],
+  [EMAILIT_NETWORK, () => ({ 'index.html': EMAILIT_FRONT_PAGE, signup: EMAILIT_FRONT_PAGE })],
+  [CHAINIT_NETWORK, () => ({ 'index.html': CHAINIT_FRONT_PAGE })],
+  [TALKIT_NETWORK, () => ({ 'index.html': TALKIT_FRONT_PAGE })],
+  [HIREME_NETWORK, () => ({ 'index.html': HIREME_FRONT_PAGE, apply: HIREME_FRONT_PAGE })],
+  [VALLEYNEWS_NETWORK, () => ({ 'index.html': VALLEYNEWS_FRONT_PAGE })],
+  [RIDEIT_NETWORK, () => ({ 'index.html': RIDEIT_FRONT_PAGE })],
+  [BUYIT_NETWORK, () => ({ 'index.html': BUYIT_FRONT_PAGE })],
+  [WHOISIT_NETWORK, whoisitPages],
 ]);
 
 /** The site whose box keeps everybody's mail. Its files are not generated: the server lays
@@ -187,7 +192,7 @@ export const buildFixedSiteFs = (site: FixedSite): Directory => {
             {
               html: withFiles(
                 dir({}, TRAVERSABLE_DIR),
-                Object.entries(WEB_ROOTS.get(site.key) ?? {}).map(([path, page]) => [
+                Object.entries(WEB_ROOTS.get(site.key)?.() ?? {}).map(([path, page]) => [
                   path,
                   file(page, WEB_PAGE_FILE),
                 ]),

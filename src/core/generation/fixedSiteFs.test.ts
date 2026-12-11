@@ -45,6 +45,7 @@ describe.each([
   ['valleynews.io', 'valleynews', 'valleynews.io'],
   ['rideit.io', 'rideit', 'rideit.io'],
   ['buyit.io', 'buyit', 'buyit.io'],
+  ['whoisit.io', 'whoisit', 'whoisit.io'],
   // The contractor boards' server: hireme's back office, under hireme's domain.
   ['boards.hireme.io', 'boards', 'hireme.io'],
 ])('the box %s runs on', (key, hostname, domain) => {
@@ -131,6 +132,7 @@ describe('the fixed sites, side by side', () => {
       'valleynews.io',
       'rideit.io',
       'buyit.io',
+      'whoisit.io',
       'boards.hireme.io',
     ].map(rootHash);
     expect(new Set(hashes).size).toBe(hashes.length);

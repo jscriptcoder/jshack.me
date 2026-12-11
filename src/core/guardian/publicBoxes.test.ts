@@ -114,7 +114,7 @@ describe('PATROL', () => {
         'ridgemontmetro.gov',
       ]),
     );
-    expect(PATROL).toHaveLength(53);
+    expect(PATROL).toHaveLength(54);
   });
 
   it('leaves the shops, offices and practices to their owners', () => {
