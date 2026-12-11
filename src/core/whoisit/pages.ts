@@ -11,6 +11,7 @@
  * address is the one their mail carries, and that is all the directory gives away.
  */
 
+import { EMAILIT_DOMAIN } from '../generation/fixedSites.js';
 import { HARROW_VALLEY, type WorldTown } from '../generation/world.js';
 import {
   kindOf,
@@ -21,11 +22,14 @@ import {
 import { peopleOn, type MailPerson } from '../generation/networkMail.js';
 import { jobTitle } from './titles.js';
 
+/** Where the roll of players is answered, by the server rather than from a file. */
+export const PLAYERS_PATH = '/players';
+
 const DESCRIPTION = `The staff directory of ${HARROW_VALLEY}: who works where, their jobs and their work addresses.`;
 
 /** A whole page: `head` is what goes in its head, the title and, on the front page, the
  *  description a search lists it by. */
-const page = (head: readonly string[], body: readonly string[]): string =>
+export const page = (head: readonly string[], body: readonly string[]): string =>
   ['<html>', '<head>', ...head, '</head>', '<body>', ...body, '</body>', '</html>', ''].join('\n');
 
 const townDir = (town: WorldTown): string => town.name.toLowerCase();
@@ -103,6 +107,7 @@ const frontPage = (): string =>
           `<tr><td><a href="/${townPath(town)}">${town.name}</a></td><td>${town.size}</td><td>${listedPlacesIn(town).length} places</td><td>${peopleIn(town)} people</td></tr>`,
       ),
       '</table>',
+      `<p><a href="${PLAYERS_PATH}">Players</a>: every mailbox at ${EMAILIT_DOMAIN}, and the town its player is in now.</p>`,
     ],
   );
 

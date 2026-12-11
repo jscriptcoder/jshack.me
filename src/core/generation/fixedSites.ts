@@ -168,5 +168,6 @@ export const BUYIT_NETWORK = BUYIT.key;
 export const BUYIT_DOMAIN = BUYIT.domain;
 
 export const WHOISIT_NETWORK = WHOISIT.key;
+export const WHOISIT_DOMAIN = WHOISIT.domain;
 
 export const BOARD_SERVER_NETWORK = BOARD_SERVER.key;

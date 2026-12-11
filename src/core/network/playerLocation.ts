@@ -19,5 +19,8 @@ export type FindPlayerLocation = (
 ) => Promise<{ readonly data: PlayerLocationRow | null; readonly error: unknown }>;
 
 /** The town the player under `publicKeyHex` stands in. */
-export const standingTown = (row: PlayerLocationRow | null, publicKeyHex: string): string =>
+export const standingTown = (
+  row: Pick<PlayerLocationRow, 'town'> | null,
+  publicKeyHex: string,
+): string =>
   row?.town ?? startingTown(publicKeyHex);
