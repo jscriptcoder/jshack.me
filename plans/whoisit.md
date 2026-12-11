@@ -1,7 +1,7 @@
 # Plan: whoisit.io
 
-**Status:** Grilled 2026-12-11. Slice 1 built (v0.511.0, branch `feat/whoisit-staff-directory`).
-Slice 2 is planned once slice 1 lands (its tables are confirmed then, decision 18).
+**Status:** Grilled 2026-12-11. Slice 1 merged (v0.511.0, #838). Slice 2 planned 2026-12-11
+(v0.512.0, branch `feat/whoisit-player-roll`).
 
 The valley's people are all generated already: every NPC machine has an account and a full name
 (`npcUsername`, `inhabitant`), and `peopleOn(essid)` lists a network's people with their addresses
@@ -185,11 +185,62 @@ document root holding the pages.
 ceiling rises for the title lists and the page code, its reason recorded in `checkBudgets.ts`),
 version bump in `package.json` and `package-lock.json`.
 
-## Slice 2: the player roll (sketch, planned after slice 1)
+## Slice 2: the player roll (v0.512.0)
 
-`/players`, answered by the server as hireme's `/contractors` is: every emailit handle with the
-town its player stands in, sorted by handle (decisions 13–17). Planned once slice 1 lands, with
-the tables behind handle → key → town confirmed (decision 18).
+**Value:** a player reads, at `whoisit.io/players`, every emailit handle in the valley and the
+town its player stands in, and so knows where to go looking for them.
+
+**Path:** `lynx`/`curl http://whoisit.io/players` → `resolveHttpFetch`, once the target resolves,
+as hireme's `/contractors` → `core/whoisit/players.ts` over two store reads in `api/network.ts`
+(`email_accounts`, `player_locations`) → the page, and a line in whoisit's `access.log`.
+
+**Planning decisions (owner, 2026-12-11):**
+
+- **No migration; decision 18 holds.** Handle → key is `email_accounts.signed_up_by`, the key of
+  the player who opened the handle; key → town is `player_locations.town`, and with no row
+  `startingTown(key)`, rideit's "You are in" rule. `api/network.ts` reads both tables on the
+  service role; the core joins them. No key reaches the page.
+- **One row per handle**, with the town of the player who opened it. A player with three handles
+  is listed three times in one town: a burner cannot hide its owner's town (decision 15). A
+  handle whose password was taken stays listed under its opener's town: the opener is the only
+  link the store keeps.
+- **A row is `handle@emailit.io` and the town**, as hireme's roll writes a handle and in the
+  staff pages' two-column table; sorted by handle. No accounts: "No players yet."
+- **Title `Players - whoisit.io`**, a link back to `/`; the front page (a file) gains a link to
+  `/players`. findit crawls `/index.html` only, so the roll is never in search.
+- **Wire-check `scripts/testPlayersRoll.ts`** against `vercel dev` + supabase: this slice
+  changes `api/` code.
+
+**Acceptance criteria**
+
+1. `GET http://whoisit.io/players` lists every emailit handle once, as `handle@emailit.io` with a
+   town, sorted by handle.
+2. The town is the one the handle's opener last rode to or, never having ridden, the one their
+   key starts them in: the town rideit's ticket names.
+3. No IP address, network, wifi name or key on the page; no line past 80 columns as `lynx` lays
+   it out.
+4. No accounts: the page says "No players yet."
+5. Answered by the server only: a root's file at `/players` is never served, a POST there is a
+   405, a dark whoisit answers none, and a failed store read is `500 players_failed` with
+   nothing logged.
+6. Each fetch is a `GET /players` line in whoisit's `access.log`.
+7. whoisit's front page links to `/players`.
+8. Wire-check, live: a fresh handle listed under its key's starting town; moved to the town of a
+   `player_locations` row once one exists; a planted file ignored; a POST 405; the log line.
+
+**Shape:** `core/whoisit/players.ts` (the parse, the join, the page), the front page's link in
+`core/whoisit/pages.ts`, a branch in `resolveHttpFetch.ts` beside `/contractors`, and a
+`readPlayers` dep in `api/network.ts`.
+
+**TDD:** RED → GREEN in this order: the page from accounts and locations (the sort, the
+starting-town fallback, a ridden town, the empty roll, the 80 columns); the front page's link;
+the fetch (served, logged, planted file ignored, 405, failed read); the wire-check.
+
+**Mutation gate:** Stryker on `core/whoisit/players.ts` and the whoisit branch of
+`resolveHttpFetch.ts`, json reporter.
+
+**Gates:** `npm run typecheck`, `npm run lint`, `npm run test:run`, `npm run build`, the
+wire-check, version bump in `package.json` and `package-lock.json`.
 
 **Close-out (after slice 2):** one browser run: findit to whoisit.io, a town and a staff page in
 `lynx`, a page saved with `curl`, `/players` naming a second player's town; then `backlog.md`
