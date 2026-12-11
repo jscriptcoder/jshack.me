@@ -10,14 +10,13 @@
  * reader can follow is listed beneath the drawing instead.
  */
 
+import { HARROW_VALLEY, TOWNS, type WorldTown } from '../generation/world.js';
 import {
-  DECLARED_NETWORKS,
-  HARROW_VALLEY,
-  TOWNS,
-  type DeclaredNetwork,
-  type SizeClass,
-  type WorldTown,
-} from '../generation/world.js';
+  kindOf,
+  listedPlacesIn,
+  townsBySize,
+  type ListedPlace,
+} from '../generation/listedPlaces.js';
 import { drawTownPlan } from './townPlan.js';
 
 /**
@@ -53,39 +52,13 @@ const HARROW_VALLEY_DRAWING: readonly string[] = [
   '+----------------------------------------------------------------------------+',
 ];
 
-/** The sizes of town, the biggest first: the order a legend lists them in. */
-const SIZES_LARGEST_FIRST: readonly SizeClass[] = ['city', 'town', 'village'];
-
-/** The world's towns as the legend lists them: by size, and within a size in the order
- *  the world declared them. */
-const townsBySize = (): readonly WorldTown[] =>
-  SIZES_LARGEST_FIRST.flatMap((size) => TOWNS.filter((town) => town.size === size));
-
-/** A network the map shows: one that publishes a site. */
-type MappedPlace = DeclaredNetwork & { readonly site: NonNullable<DeclaredNetwork['site']> };
-
-/**
- * The places of a town the map shows, in the order the town declares them: every network
- * standing there whose site a search would list. A home publishes nothing, and a site
- * that asks crawlers to stay away is left to be found the way it always was.
- */
-const placesIn = (town: WorldTown): readonly MappedPlace[] =>
-  DECLARED_NETWORKS.filter(
-    (network): network is MappedPlace =>
-      network.town === town.name && network.site !== undefined && network.unlisted !== true,
-  );
-
-/** What kind of place it is: the kind of shop or practice where it has one, and
- *  otherwise the category every network has. */
-const kindOf = (place: MappedPlace): string => place.subtype ?? place.category;
-
 /** Where a town's page is served, under the document root. */
 const townPath = (town: WorldTown): string => `${town.name.toLowerCase()}.html`;
 
 /** A town's row in its region's legend: the way to its page, how big it is, and how many
  *  places that page lists. */
 const townRow = (town: WorldTown): string =>
-  `<tr><td><a href="/${townPath(town)}">${town.name}</a></td><td>${town.size}</td><td>${placesIn(town).length} places</td></tr>`;
+  `<tr><td><a href="/${townPath(town)}">${town.name}</a></td><td>${town.size}</td><td>${listedPlacesIn(town).length} places</td></tr>`;
 
 /** The front page: the region's drawing, and beneath it every town the drawing names. */
 const REGION_PAGE = [
@@ -109,12 +82,12 @@ const REGION_PAGE = [
 
 /** A place's row. Its name is the link, so the number `lynx` writes in front of a link
  *  opens the row; the domain is spelled out beside it for `curl`, which follows nothing. */
-const placeRow = (place: MappedPlace): string =>
+const placeRow = (place: ListedPlace): string =>
   `<tr><td><a href="http://${place.site.domain}/">${place.site.name}</a></td><td>${kindOf(place)}</td><td>${place.site.domain}</td></tr>`;
 
 /** A town's page: what it is, its plan, and every place of it the map shows. */
 const townPage = (town: WorldTown): string => {
-  const places = placesIn(town);
+  const places = listedPlacesIn(town);
   return [
     '<html>',
     '<head>',

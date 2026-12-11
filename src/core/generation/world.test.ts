@@ -2521,6 +2521,7 @@ describe("Ridgemont's addresses", () => {
       'valleynews.io',
       'rideit.io',
       'buyit.io',
+      'whoisit.io',
       ...corporations.map((network) => network.key),
     ]) {
       const address = publicAddress(key);
@@ -2544,6 +2545,7 @@ describe("Ridgemont's addresses", () => {
         'valleynews.io',
         'rideit.io',
         'buyit.io',
+        'whoisit.io',
         'ACME-CORP',
         'NAKATOMI-PLAZA',
         'BREW-AND-CODE',
@@ -2560,6 +2562,7 @@ describe("Ridgemont's addresses", () => {
       ['valleynews.io', '193.88.47.244'],
       ['rideit.io', '193.103.160.138'],
       ['buyit.io', '193.119.17.32'],
+      ['whoisit.io', '193.134.129.179'],
       ['ACME-CORP', '193.16.112.149'],
       ['NAKATOMI-PLAZA', '193.55.203.159'],
       ['BREW-AND-CODE', '87.1.159.19'],

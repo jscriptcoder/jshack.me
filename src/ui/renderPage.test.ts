@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderPage } from './renderPage.js';
 import { pickWebPage } from '../core/generation/pools/webPages.js';
 import { MAPIT_PAGES } from '../core/mapit/pages.js';
+import { whoisitPages } from '../core/whoisit/pages.js';
 import { EMAILIT_FRONT_PAGE } from '../core/emailit/pages.js';
 import { TALKIT_FRONT_PAGE } from '../core/talkit/pages.js';
 import { ticketPage } from '../core/rideit/pages.js';
@@ -1024,6 +1025,20 @@ describe("a town's page on mapit.io, as a reader of it sees it", () => {
     const rows = asLines(MAPIT_PAGES['ridgemont.html'] ?? '');
 
     expect(rows.filter((row) => row.includes('Brew & Code'))).toHaveLength(1);
+  });
+});
+
+describe('every page of whoisit.io, as a reader of it sees it', () => {
+  it('runs no line past 80 columns, link numbers included, so none wraps in a terminal', () => {
+    const pages = Object.entries(whoisitPages());
+    const tooWide = pages.flatMap(([name, html]) =>
+      asLines(html)
+        .filter((line) => line.length > 80)
+        .map((line) => `${name}: ${line}`),
+    );
+
+    expect(pages.length).toBeGreaterThan(300);
+    expect(tooWide).toEqual([]);
   });
 });
 

@@ -97,6 +97,13 @@ const BUYIT: FixedSite = {
   place: { category: 'hacker', place: 'the shop' },
 };
 
+const WHOISIT: FixedSite = {
+  key: 'whoisit.io',
+  domain: 'whoisit.io',
+  hostname: 'whoisit',
+  place: { category: 'hacker', place: 'the directory office' },
+};
+
 /** Every fixed site, in the order their addresses were handed out. */
 export const FIXED_SITES: readonly FixedSite[] = [
   FINDIT,
@@ -109,6 +116,7 @@ export const FIXED_SITES: readonly FixedSite[] = [
   VALLEYNEWS,
   RIDEIT,
   BUYIT,
+  WHOISIT,
 ];
 
 /** The server hireme.io's contractor boards are served from: a fixed box like the sites,
@@ -158,5 +166,7 @@ export const RIDEIT_DOMAIN = RIDEIT.domain;
 
 export const BUYIT_NETWORK = BUYIT.key;
 export const BUYIT_DOMAIN = BUYIT.domain;
+
+export const WHOISIT_NETWORK = WHOISIT.key;
 
 export const BOARD_SERVER_NETWORK = BOARD_SERVER.key;

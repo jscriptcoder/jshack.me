@@ -1111,6 +1111,24 @@ describe('buyit.io, on the web findit searches', () => {
   });
 });
 
+describe('whoisit.io, on the web findit searches', () => {
+  it('comes first for anybody who asks for people', async () => {
+    expect(rankPages(await indexWith(), 'people')[0]?.address).toBe('whoisit.io');
+  });
+
+  it('is found by anybody looking for staff or a directory', async () => {
+    const index = await indexWith();
+    expect(rankPages(index, 'staff').map((page) => page.address)).toContain('whoisit.io');
+    expect(rankPages(index, 'directory').map((page) => page.address)).toContain('whoisit.io');
+  });
+
+  it('is listed by what it says of itself: who works where in the valley', async () => {
+    expect((await found('whoisit.io'))?.description).toBe(
+      'The staff directory of Harrow Valley: who works where, their jobs and their work addresses.',
+    );
+  });
+});
+
 describe('the map of the world, on the web findit searches', () => {
   it('comes first for anybody who asks for a map', async () => {
     expect(rankPages(await indexWith(), 'map')[0]?.address).toBe('mapit.io');

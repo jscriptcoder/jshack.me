@@ -1,7 +1,7 @@
 # Plan: whoisit.io
 
-**Status:** Grilled 2026-12-11. Slice 1 planned; not started. Slice 2 is planned once slice 1
-lands (its tables are confirmed then, decision 18).
+**Status:** Grilled 2026-12-11. Slice 1 built (v0.511.0, branch `feat/whoisit-staff-directory`).
+Slice 2 is planned once slice 1 lands (its tables are confirmed then, decision 18).
 
 The valley's people are all generated already: every NPC machine has an account and a full name
 (`npcUsername`, `inhabitant`), and `peopleOn(essid)` lists a network's people with their addresses
@@ -153,7 +153,20 @@ places and `peopleOn`.
 8. The pages are files in the box's document root: a root on whoisit.io can rewrite or delete
    them, and `guardian.ts restore whoisit.io` puts them back (the fixed-site machinery; held by
    the patrol test).
-9. `public/llms.txt` names whoisit.io in its list of sites.
+9. ~~`public/llms.txt` names whoisit.io in its list of sites.~~ Dropped while building
+   (owner, 2026-12-11): `llms.txt` names no in-game site, buyit's line only hints at one, and
+   decision 11 says nothing but findit points to whoisit.
+
+**Changed while building (owner, 2026-12-11):**
+
+- **The description says "The staff directory of Harrow Valley…"**, not "A people directory":
+  findit did not find the site by `staff` otherwise. The title still says "the people of Harrow
+  Valley", which is what puts it first for `people`.
+- **A person takes two rows**, name and job, then the work address beneath the job: the three side
+  by side ran past 80 columns on 38 rows.
+- **As built:** whoisit.io answers at `193.134.129.179`. Stryker cannot see past the pages'
+  first-use cache (a worker builds them once), so the gate replays every survivor by hand
+  against the real tests: 162 killed / 21 survived, every survivor equivalent.
 
 **Shape:** `core/whoisit/titles.ts` (the title lists and the draw), `core/whoisit/pages.ts` (the
 three page kinds, memoised as `whoisitPages()`), the shared list of places (moved out of
