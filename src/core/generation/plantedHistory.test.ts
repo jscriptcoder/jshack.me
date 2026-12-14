@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runCommandLine } from '../shell/runLine.js';
-import { commandRegistry } from '../commands/registry.js';
+import { carriedCommandRegistry, commandRegistry } from '../commands/registry.js';
 import { generateHomeLan } from './generateHomeLan.js';
 import { buildRemoteHostFs } from './remoteHostFs.js';
 import { buildDeepHostFs } from './deepHostFs.js';
@@ -38,6 +38,11 @@ import {
 
 const REFUSAL = /: unrecognized option: |E: Invalid operation |no manual entry for |^usage: /i;
 
+/** Every command the game ships, as if the box had it installed: a line naming a tool the
+ *  box lacks is answered `command not found` before its flags are read, which would let a
+ *  planted `dig` or `mysql` line carry any syntax at all. */
+const everyToolInstalled = new Map([...commandRegistry, ...carriedCommandRegistry]);
+
 const filled = (line: string): string =>
   line
     .replaceAll('{note}', 'todo.txt')
@@ -74,7 +79,7 @@ const refusedLines = async (
 ): Promise<readonly string[]> => {
   const verdicts = await Promise.all(
     pool.map(async (line) => {
-      const result = await runCommandLine(env(), filled(line), commandRegistry);
+      const result = await runCommandLine(env(), filled(line), everyToolInstalled);
       const errors =
         result.kind === 'sync' ? result.lines.filter((out) => out.kind === 'error') : [];
       const refusal = errors.find((out) => REFUSAL.test(out.content));

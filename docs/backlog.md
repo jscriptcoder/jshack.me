@@ -133,11 +133,10 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   `missions-architecture.md`, "Recognition"); **anything to
   spend JSC on**, ✅ answered: rideit.io's 25 JSC fare began it at v0.432.0, and buyit.io's
   zero-day exploit modules (§400–§3,200) at v0.509.0–v0.510.0 (`vulnerability-architecture.md`,
-  "Zero-days"); **mission payouts**,
-  which will call the operator mint; and **generated wallets as loot**, a world-content story that
+  "Zero-days"); **mission payouts**, ✅ answered: a finished contract pays its wallet through
+  the mint (`missions-architecture.md`); and **generated wallets as loot**, a world-content story that
   would reopen the rule that generated boxes hold no loot. Wallets in the world, holding a
-  balance, are also a traveller's natural way to earn a fare: until they or missions ship, the
-  operator mint (or another player's wallet) is the only funding.
+  balance, would be a second way to earn a fare beside contract work.
 
 - **buyit.io — shelves deferred.** buyit.io shipped at v0.509.0–v0.510.0 selling zero-days and
   nothing else (grill, 2026-12-10). It is a general shop, so later shelves join it rather than
@@ -187,8 +186,8 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   preinstalled on NPC boxes with mail; an **`smtp` service on emailit.io** (port 25 in a scan,
   its own versions and CVEs); a **`/var/log/mail.log` on emailit.io**, one line per mail login
   with its source address, so whoever roots the box can see who reads which inbox from where (mail
-  otherwise leaves no log line); and **mission-era NPC mail**, clients mailing players and the
-  reverse.
+  otherwise leaves no log line). Mission-era NPC mail, clients mailing players and the reverse,
+  ✅ shipped with missions.
 
 - **talkit — follow-ups deferred.** The forum epic shipped at v0.414.0 (as-built:
   [`talkit-architecture.md`](./talkit-architecture.md)). Left out on purpose:
@@ -377,9 +376,8 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
       deferred live map on mapit.io, since both read every town's journals.
     - **A paste site** (`pasteit.io`): townsfolk post config snippets and notes carelessly, a
       source of leads that fits players learning the hard way.
-  - **The pick when this is taken up:** news, the forum and the block explorer. The first two
-    make the world feel alive and give missions a channel. The third built on the shipped
-    wallet and is done (2026-10-16), the forum is done (2026-10-20), and news remains.
+  - The first pick, news, the forum and the block explorer, is done (2026-10-21), and the shop and
+    the people directory followed. The ideas without a ✅ above remain.
 
 - **`ssh` and `scp` remember a login — SHIPPED as ssh keys (v0.496.0–v0.497.0, 2026-12-07).**
   Noticed while playing (2026-11-17): every `ssh` asked the password again, where legacy saved a
@@ -607,8 +605,12 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   a bug on its own; it becomes one when something the game shows the player (a tutorial, a planted
   history, a man page) types it.
 
-- **An uninstalled command answers a bad flag instead of `command not found`.** Seen in the browser
-  on 2026-11-10 (v0.453.0): with gpg not installed, `gpg --version` printed
+- **An uninstalled command answered a bad flag instead of `command not found` — RESOLVED
+  2026-12-14 (v0.512.1).** The shell now asks whether the program can start (`Command.cannotStart`)
+  before it binds a flag, at the prompt and in a script, so a missing binary, a tier that may not
+  run it and a missing library all answer first. A pipeline holding a program that cannot start
+  runs none of its stages, as one holding an unknown name already did. The original note: Seen in
+  the browser on 2026-11-10 (v0.453.0): with gpg not installed, `gpg --version` printed
   `gpg: unrecognized option: --version`, while a bare `gpg` correctly said
   `bash: gpg: command not found. Install with: apt install gpg`. A player can read the first as gpg
   being on the box. The cause is the order of checks: `prepareStage` in `shell/runLine.ts` binds flags
@@ -1389,15 +1391,13 @@ decision, not a gap.
       town and city plan would); a place name holding `<` would break its row on the map, and
       nothing fails when one is declared. Found beside it and not looked into: `npm run build`
       failed two timing budgets on the developer machine, on `main` as well (Ashby's boxes,
-      2.15 ms against 2 ms; findit's generated web, 1,170 ms against 1,000 ms), and
-      `relations.test.ts` once timed out in a full run ("keeps no shortcut to a client on any
-      other box of the office", about 39 s against 30 s) while passing alone.
+      2.15 ms against 2 ms; findit's generated web, 1,170 ms against 1,000 ms).
   - ✅ **Travel** between towns and regions: shipped. A player starts in a town drawn from their
     key (v0.428.0) and moves by buying a 25 JSC ride at rideit.io (v0.430.0–v0.432.0, PRs #730,
     #731, #733); as-built in `procedural-world-architecture.md`, "Where a player stands" and
     "Travelling", and `wallet-architecture.md` for the fare. Left open:
-    - **Earning a fare**: wallets in the world and mission payouts, under the crypto wallet
-      follow-ups above. Until one ships, the operator mint is a traveller's only funding.
+    - ✅ **Earning a fare**: contract work pays it. Wallets in the world, under the crypto
+      wallet follow-ups above, would be a second way.
     - ✅ **A booking log on rideit.io naming destinations**: shipped at v0.434.0.
       `/var/log/rideit.log` holds one line per ride taken, naming the town, the trip address
       that paid and the network left; as-built in `procedural-world-architecture.md`,
@@ -1408,8 +1408,9 @@ decision, not a gap.
     finance, media, industrial, hospitality, one a slice, each filling every category pool.
   - **Deliberate rendezvous** is the eventual shape of meeting another player: being *led* to an
     occupied network by intel (a trace, `whois`, a findit lookup) rather than stumbling onto it.
-    The pieces exist (`whois` on a trace's address names the network); nothing ties them into a
-    route yet.
+    The pieces exist: `whois` on a trace's address names the network, and whoisit.io's roll
+    names the town each player stands in (v0.512.0). The roll gives a town and not a network, on
+    purpose ("whoisit.io — left out"), so the last step is still a scan.
   - **The fixed-IP mission catalog** now has its substrate: a hand-written network declared after
     a town's drawn ones answers at a known derived address, as Millbrook's cottage hospital does.
   - **The WiFi password is checked by the client only. DECIDED 2026-10-23, left as it is.** The
@@ -1591,8 +1592,8 @@ decision, not a gap.
   or `||` into `&&`, survived a battery that included `snmpset.test.ts`. Those mutants should make
   `assignment.includes` throw, and the usage tests look like they would catch that. Worth a
   hand-check before trusting the usage tests.
-- **A wire-check sweep should read 585/585 across 57 scripts; `testFtpSession` spent from #394
-  to v0.183.0 red at 12/14 for a FIXTURE reason.** It picked its target because the host serves
+- **CLOSED 2026-08-26 — `testFtpSession` spent from #394 to v0.183.0 red at 12/14 for a FIXTURE
+  reason.** It picked its target because the host serves
   **ftp** (`kind === 'machine' && serves(ftp)` → `babycam-26` on `VSFTPD-LAB`, `ftp:2121`), then
   asserted a plain **ssh** `authCreateSession` against that same host — which runs no sshd, so
   the login was refused, no session row was written, and the two `kind`-default checks read an
@@ -1764,17 +1765,13 @@ decision, not a gap.
     still the workstation role's; a screenshot needs PNG, a new document format.
   - **Site ↔ database agreement.** A café's menu page need not list its `menu_items`, and a
     portal's CMS posts are not its pages.
-  - **`~` in replayed history lines.** v2's `cat`/`ls` do not expand `~` (`cd` defers it too), so
-    a history line like `cat ~/notes/todo.txt` answers "No such file" when replayed, while `cat
-    notes/todo.txt` from the home works. Either the shell learns tilde expansion or histories
-    spell home paths another way; decide together with `tail` (above).
   - **Memoization of base trees** — the key, the cache bound on each end, and whether the derived
     network population is memoized alongside — only when `checkBudgets.ts`'s build budget breaks.
   - **Archetypes for IoT and gateways**, as databases have; and whether the AP gateway's content
     files need their own serialized-size check beside the wire ceiling.
   - **Log permission constants** — reuse `baseFs.ts`'s or add the few Debian defaults still
     missing, for whichever log next needs one.
-- **Three things D1b left behind** (plan closed 2026-08-14 at v0.129.0, Act 9 green; the plan file
+- **Two things D1b left behind** (plan closed 2026-08-14 at v0.129.0, Act 9 green; the plan file
   was deleted on close-out and these are the only parts that outlived it):
   - **The renderer has no tables and no preformatted blocks.** Deliberate: no page in
     `webPages.ts` has either, and the legacy renderer's table code was the bulk of its 401 lines.
@@ -1785,10 +1782,6 @@ decision, not a gap.
     so they were left rather than quietly absorbed. Cheap to close: the harness in
     `state.test.ts` already builds a browsing game; an offline variant needs a store without the
     persisted ESSID, and the other needs `nano` open when `followLink` is called.
-  - **`resolveOccupants.test.ts:134` is a coin flip, ~1 run in 222.** Two random identities derive
-    the same LAN address 90 times in 20000 (0.45%, measured 2026-08-13), and the guard asserts they
-    differ. Pre-existing and unrelated to D1b — it surfaced during a slice-5 full-suite run. Worth
-    its own small PR: seed the two identities apart rather than trusting the roll.
 - **Nine known surviving mutants in generated config content, never owned.** Exposed by D2.2's
   honest mutation run (once a raised timeout stopped scoring timeouts as kills) in code that slice
   never touched: the `RULES_V4_SEED` / `ACL_CONF_SEED` header lines and their `join('\n')`
@@ -1932,9 +1925,8 @@ decision, not a gap.
   only blocks *byte-identical* resubmission — captured-envelope reuse by a non-key-holder plus
   duplicate non-idempotent effects; idempotent upserts + per-request re-authorization
   (L1/L2/`canBoot`/tier) carry the real guarantee). Keep `noopNonceStore` everywhere; **revisit at
-  multiplayer-hardening**, where it becomes load-bearing if envelopes ever become shareable. The
-  legacy-parity epic takes the same posture for its wordlist obfuscation, so the two revisit
-  together. **Preserved re-add design** (cheap to reinstate): `createSupabaseNonceStore(db)` over a
+  multiplayer-hardening**, where it becomes load-bearing if envelopes ever become shareable.
+  **Preserved re-add design** (cheap to reinstate): `createSupabaseNonceStore(db)` over a
   `nonces` table (`nonce` PK, `created_at` + index, RLS service-role-only);
   `.upsert({nonce},{onConflict:'nonce',ignoreDuplicates:true}).select()` → inserted row ⇒ fresh,
   conflict ⇒ replay; **fail-open** on DB error (degrade to timestamp-window-only); **lazy
@@ -1963,20 +1955,18 @@ decision, not a gap.
 
 **Game-design / content ideas** (same game; may carry to v2):
 
-- **Library-CVE privilege escalation** — `/lib/*.so` libs as a privesc vector (library CVE
-  → `msfconsole --local` → root). Build the binary/availability/library model so
-  versions/CVEs bolt on without rework.
+- **Library-CVE privilege escalation — RESOLVED.** Shipped with the CVE system: a live hole in a
+  linked library, `msfconsole --local <command>`, root. As built: `vulnerability-architecture.md`.
 - **Player-driven service patching (defender role) — RESOLVED 2026-10-18 (v0.403.0, #701).**
   Grilled down to "a firmware flash reboots the router": services and libraries already behave
   as on a real box (every reader takes the version from the manifest), and a CVE going inert
   game-wide was rejected because it needs a stored shared record. Moving a router's firmware now
   reboots it; see `project-status.md` item 16.
-- **Wordlist progression** — hydra as progression: a weak default wordlist, harvest
-  passwords to expand coverage.
-- **Themed persistent networks** — `world_networks` infra + a findit.io directory;
-  office/police/university/café as drop-in additions; handler+generator registries dispatch
-  on `theme`. CVE-eligible themed ports need `Port.owner` stamped; pages must be well-formed
-  HTML; CVE pickers constrain INITIAL state only (not post-`apt upgrade`).
+- **Wordlist progression — RESOLVED (v0.445.0).** Contracts leak words the default wordlist does
+  not hold, and one appended to `passwords.txt` opens doors that held (D2.6b, above).
+- **Themed persistent networks — RESOLVED.** Institutions, shops, cafés and offices stand on
+  declared networks, and findit.io lists their sites. As built: `discovery-architecture.md` and
+  `procedural-world-architecture.md`.
 - **Player-hosted websites — RESOLVED.** A player runs apache2/nginx, forwards `:80` on their
   gateway, and findit.io lists the page under its bare public IP — crawled live at every
   search, never submitted, opt-out by `robots.txt`. As built: forwards in
@@ -1988,8 +1978,8 @@ decision, not a gap.
   when the attack-surface epic was grilled (2026-10-07).
 - **Multi-target NAT forwarding** — distribute public-port forwards across multiple
   outer-layer machines.
-- **Mission template vs instance model** — catalog templates + per-acceptance instances;
-  public IP is the instance key; instances permanent + shareable.
+- **Mission template vs instance model — RESOLVED.** A contract is a number, the number is its
+  address, and each acceptance stands on its own network. As built: `missions-architecture.md`.
 
 **Realism notes** — same-LAN scans log the LAN IP, cross-network log the public IP (the
 same-LAN-IP leak is load-bearing for defender gameplay). `nmap <router.1>` from inside the
@@ -2017,9 +2007,9 @@ epic that owned them is retired):
   flavour only; a listener reads `unknown` either way and probing stays how you learn the truth.
 - **`techparts.io` and further themed/publisher networks** — content, not capability; drop-ins once
   X2's registry exists (see `discovery-architecture.md`).
-- **Wordlist hardening** — the recorded path if the obfuscated-uncrackable-pool cost ever bites:
-  ship md5 hashes to the client, keep plaintext server-side, make hydra/john server calls. Same
-  posture as the reverted nonce store; revisit at multiplayer hardening.
+- **Wordlist hardening — RESOLVED 2026-10-18 (v0.398.0).** The bundle carries the uncrackable pool
+  as md5s only, and `scripts/checkSecrets.ts` fails a build that ships one of its words. `hydra`
+  is a server call; `john` stays in the browser, reading only the player's own wordlist.
 - **A service drawn onto a box that can never answer it is a wasted placement** — a `mysql` rolled
   onto a router/switch is unreachable (its in-play ports are `22`+`161`). Surfaced by X2 slice 5;
   the doors and web tools agree with the scan now (#561), but the placement itself is still spent.

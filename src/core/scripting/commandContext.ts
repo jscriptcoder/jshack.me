@@ -12,9 +12,10 @@
  * already splits them.
  *
  * One call does what the shell does to a typed line, in the shell's own order:
- * peel the trailing flags object, coerce the positionals, bind and validate the
- * flags against the command's own spec, ask whether the command may be scripted
- * at all — and only then execute. The order is `prepareStage`'s, and for its
+ * peel the trailing flags object, coerce the positionals, ask whether the
+ * program can start on this machine, bind and validate the flags against the
+ * command's own spec, ask whether the command may be scripted at all — and only
+ * then execute. The order is `prepareStage`'s, and for its
  * reason: a refusal that arrived after `execute` would arrive after the login
  * had already been written into somebody's auth.log.
  */
@@ -172,9 +173,19 @@ export const buildCommandContext = (
         const positional = rest.map((value, index) =>
           coercePositional(value, command.name, index + 1),
         );
+
+        // Not a throw, unlike the refusals below: the program never ran, so the
+        // call reports what the shell said and the exit code it said it with, and a
+        // script can branch on 127.
+        const cannotStart = command.cannotStart?.(env);
+        if (cannotStart !== undefined) {
+          cannotStart.lines.forEach(emit);
+          return withExitCode([], cannotStart.exitCode);
+        }
+
         const flags = bindScriptFlags(command.name, command.flags ?? {}, given ?? {});
 
-        // Last of the three, and BEFORE `execute` — the same order
+        // After the flags, and BEFORE `execute` — the same order
         // `prepareStage` uses at the prompt, for the same reason: `ssh`
         // authenticates against the server and writes a line into the target's
         // auth.log before it returns, so a refusal that landed afterwards would

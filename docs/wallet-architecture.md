@@ -57,7 +57,8 @@ Nothing on chainit marks a trip address as rideit's. Rejected: the server holdin
 addresses' keys and sweeping each fare into one public rideit address, which would put the
 takings on chainit and make them a target for whoever roots rideit, at the cost of a key the
 server holds, a second transfer per trip and a secret to manage. No new source of JSC came with
-the fare: a traveller pays with coins the operator mints, or coins taken from another wallet.
+the fare; contract pay came later (`missions-architecture.md`), and until then a traveller paid with
+coins the operator minted, or coins taken from another wallet.
 
 ## 1. The server: two tables, two functions, one endpoint
 

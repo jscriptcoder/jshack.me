@@ -132,26 +132,27 @@ export const resolveLibrary = (
 export const wrapWithLibraryCheck = (command: Command): Command => {
   const deps = libraryDeps[command.name];
   if (deps === undefined) return command;
+  const cannotStart: NonNullable<Command['cannotStart']> = (env) => {
+    // argv[0] is how the shell reached this binary; a command reached outside
+    // the shell has none, and is looked up by its own name.
+    const binaryPath = binaryPathFor(env, env.argv0 ?? command.name);
+    const missing = deps.find((lib) => resolveLibrary(env, lib, binaryPath) === null);
+    if (missing === undefined) return undefined;
+    return {
+      kind: 'sync',
+      lines: [
+        {
+          kind: 'error',
+          content: `${command.name}: error while loading shared libraries: ${missing}.so: cannot open shared object file: No such file or directory`,
+        },
+      ],
+      exitCode: 127,
+    };
+  };
   return {
     ...command,
-    execute: async (env, args, flags): Promise<CommandResult> => {
-      // argv[0] is how the shell reached this binary; a command reached outside
-      // the shell has none, and is looked up by its own name.
-      const binaryPath = binaryPathFor(env, env.argv0 ?? command.name);
-      const missing = deps.find((lib) => resolveLibrary(env, lib, binaryPath) === null);
-      if (missing !== undefined) {
-        return {
-          kind: 'sync',
-          lines: [
-            {
-              kind: 'error',
-              content: `${command.name}: error while loading shared libraries: ${missing}.so: cannot open shared object file: No such file or directory`,
-            },
-          ],
-          exitCode: 127,
-        };
-      }
-      return command.execute(env, args, flags);
-    },
+    cannotStart,
+    execute: async (env, args, flags): Promise<CommandResult> =>
+      cannotStart(env) ?? command.execute(env, args, flags),
   };
 };

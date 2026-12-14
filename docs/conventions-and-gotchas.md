@@ -2179,8 +2179,9 @@ state costs you more than one wrong attempt.
   async. The body is wrapped in a BLOCK, not used as the function body, so a script's own
   `const console = …` is a legal shadow instead of a redeclaration `SyntaxError`.
   - **Every command reaches a script through `buildCommandContext`, in the SHELL's own order** —
-    peel the trailing flags object, coerce positionals, bind and validate flags against the
-    command's real `FlagSpec`, ask `withoutScript`, check the tty — and only then `execute`. The
+    peel the trailing flags object, coerce positionals, ask `cannotStart` (a missing program answers
+    as a result with exit 127, not a throw), bind and validate flags against the command's real
+    `FlagSpec`, ask `withoutScript`, check the tty — and only then `execute`. The
     order is `prepareStage`'s and matters for its reason: a refusal arriving after `execute` would
     arrive after `ssh` had already written a line into somebody's auth.log. So a script runs at the
     same tier, through the same walker, with the same refusals as typing would.

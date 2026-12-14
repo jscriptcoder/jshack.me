@@ -158,6 +158,11 @@ ones is wrapped as `wrapWithBinaryCheck(wrapWithLibraryCheck(command))`:
    tool; only `/lib` counts for the local library-vulnerability route. A library that loads from
    neither place fails the command with a glibc-style loader error (127).
 
+Both checks are asked through `Command.cannotStart` **before** the line's flags are bound, at the
+prompt and in a script alike: a program that never started has no opinion about its flags, its
+terminal or the script calling it. They are asked again in `execute`, for a caller that reaches it
+without the shell.
+
 **Always available** (`availability.ts`): the shell builtins `cd`, `echo`, `exit`, `pwd`, `help`, and
 the game commands `identity`, `new-game`, `theme`, `effects`, `author`, `xterm`. `clear` and `whoami` are **not**
 builtins; they are real `/bin` binaries a player can delete.

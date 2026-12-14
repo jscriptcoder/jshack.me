@@ -125,8 +125,9 @@ const topStanding = async (): Promise<number> => {
   return Math.max(0, ...roll.map(({ completed, dropped }) => completed - dropped));
 };
 
+/** The roll's lines: each is a paragraph opening with its own position. */
 const linesOf = (content: string): readonly string[] =>
-  [...content.matchAll(/<li>([^<]*)<\/li>/g)].map((match) => match[1]!);
+  [...content.matchAll(/<p>(\d+\. [^<]*)<\/p>/g)].map((match) => match[1]!);
 
 const lineFor = (position: number, handle: string, completed: number, dropped: number) =>
   `${position}. ${handle}@emailit.io · ${rankOf({ completed, dropped }).name} · ${completed} ${completed === 1 ? 'contract' : 'contracts'} completed`;
