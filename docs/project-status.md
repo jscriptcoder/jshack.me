@@ -660,7 +660,7 @@ agreed order:
    `apt update` and `apt -y` supported, the rest reworded — `backlog.md` has the record). Found
    while doing it (`backlog.md`): `grep` takes no stacked flags (`grep -ri`, `grep -rn`) and no
    `-n`, decided 2026-10-10 to stay that way — commands are not 1:1 copies of the real ones; and
-   `~` has no `~user` form and no tab completion, still open. ✅ `ps` no longer runs
+   `~` has no `~user` form, still open (tab completes `~/…` since v0.436.1). ✅ `ps` no longer runs
    `redis-server` into its PORT column (v0.346.0). ✅ A script's `fs.appendFile` leaves the file
    its owner and permissions, as `>>` does (v0.347.0), and ✅ so does a file `msfconsole --local`
    overwrites, by a write hole or a script one (v0.348.0).
@@ -2254,8 +2254,8 @@ agreed order:
     `-o`; a redirect saves.) Bob, a fresh Ridgemont player on NORTHSTAR-BAKEHOUSE, signed up at
     emailit; Alice's `/players`, reached from the front page's link, listed
     `bobe2e@emailit.io  Ridgemont` and herself in Kingsford. No defects found. The plan is
-    retired. Found beside it: `scripts/testContractorsRoll.ts` fails 2/7 since #825 (v0.501.1)
-    changed the roll's lines from `<li>` to `<p>`; the script still reads `<li>`.
+    retired. Found beside it: `scripts/testContractorsRoll.ts` failed 2/7 since #825 (v0.501.1)
+    changed the roll's lines from `<li>` to `<p>`. ✅ It reads the new lines, 7/7 (2026-12-14).
     **Pick up here (2026-12-11):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block

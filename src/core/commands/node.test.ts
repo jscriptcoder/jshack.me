@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { node } from './node.js';
 import { man } from './man.js';
 import { commandRegistry } from './registry.js';
+import { createBinaryEntries } from '../generation/binaries.js';
 import { buildDirectory, buildFile } from '../../test/factories/filesystem.js';
 import { mockCommandEnv, mockFsViewFromTree, mockSession } from '../../test/factories/commandEnv.js';
 import { collectStageOutput, runCommandLine } from '../shell/runLine.js';
@@ -64,10 +65,15 @@ const drain = async (
  *  perms are exactly what `nano` stamps — read for root and the owner tier,
  *  `execute: ['root']` — so every script here is one a `user` may read but not
  *  execute, which is the case `node` must still run. */
-const envWithScript = (fileName: string, source: string): CommandEnv =>
+const envWithScript = (
+  fileName: string,
+  source: string,
+  system: Parameters<typeof buildDirectory>[0] = {},
+): CommandEnv =>
   mockCommandEnv({
     fs: mockFsViewFromTree(
       buildDirectory({
+        ...system,
         home: buildDirectory({
           alice: buildDirectory(
             { [fileName]: buildFile(source, { owner: 'alice' }) },
@@ -624,6 +630,10 @@ describe('node', () => {
       ["console.log('before')", "await ssh('root@10.0.0.5', 'pw')", "console.log('never')", ''].join(
         '\n',
       ),
+      {
+        bin: buildDirectory(createBinaryEntries(['ssh'])),
+        lib: buildDirectory({ 'libssl.so': buildFile(''), 'libreadline.so': buildFile('') }),
+      },
     );
 
     const result = await drain(await node.execute(env, ['hop.js'], NO_FLAGS));

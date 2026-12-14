@@ -7,8 +7,9 @@
  *      quoting. An unterminated quote → `bash: <error>` exit 2.
  *   2. parsePipeline() — split tokens into stages on pipe operators. An empty
  *      stage (`| a`, `a |`, `a || b`) → `bash: <error>` exit 2.
- *   3. per stage: bindFlags() classifies each remaining token as a flag or a
- *      positional and surfaces unknown-flag / missing-value errors as exit 2.
+ *   3. per stage: the program must be able to start here, then bindFlags()
+ *      classifies each remaining token as a flag or a positional and surfaces
+ *      unknown-flag / missing-value errors as exit 2.
  *
  * Single-stage lines run exactly as before — the command's `CommandResult`
  * (sync, async, OR mode_change) is returned untouched, so nano/lynx/nc and
@@ -22,7 +23,7 @@
  *   - intermediate async stages are DRAINED fully before the next stage runs
  *     (v2-native; no legacy "must complete synchronously" restriction).
  *   - exit code is the LAST stage's (bash default; no pipefail).
- *   - all stages are validated (command-found + flags) BEFORE any executes, so
+ *   - all stages are validated (can start + flags) BEFORE any executes, so
  *     a typo in a later stage can't leave an earlier stage's side effects half
  *     applied.
  *
@@ -30,7 +31,8 @@
  *   0   — empty input (no-op) or successful command
  *   2   — parse-time error (tokenizer, pipeline, OR a stage's binder)
  *   126 — a file this tier may not execute, or one that holds no program this shell runs
- *   127 — unknown command name, or a path that names no file
+ *   127 — unknown command name, a program not installed or missing a library, or a path
+ *         that names no file
  *   *   — anything else is the (last) command's own exit code
  */
 
@@ -227,10 +229,11 @@ const resolveCommand = (
 };
 
 /** Resolve a stage to a runnable command + bound flags, or a shell error
- *  (command-not-found exit 127, a binder failure exit 2, or no terminal for a
- *  command that needs one, exit 1). Pure — no execution — so the dispatcher can
- *  validate every stage up front, which is also what stops `su | grep x` from
- *  smuggling a refused command past the gate inside a pipeline. */
+ *  (command-not-found or a program that cannot start, exit 126/127, a binder
+ *  failure exit 2, or no terminal for a command that needs one, exit 1). Pure — no
+ *  execution — so the dispatcher can validate every stage up front, which is also what
+ *  stops `su | grep x` from smuggling a refused command past the gate inside a
+ *  pipeline. */
 const prepareStage = (
   env: CommandEnv,
   stage: Stage,
@@ -242,6 +245,11 @@ const prepareStage = (
   if (!resolved.ok) return resolved;
   const { command } = resolved;
 
+  // Before the flags: a program that is not here has read none of them, and answering
+  // for it tells the player a tool they lack is installed.
+  const cannotStart = command.cannotStart?.({ ...env, argv0: stage.name });
+  if (cannotStart !== undefined) return { ok: false, error: cannotStart };
+
   const bound = bindFlags(stage.args, command.flags ?? {}, {
     stacking: command.stacking ?? false,
     ...(command.bareNumberFlag === undefined ? {} : { bareNumberFlag: command.bareNumberFlag }),
@@ -250,7 +258,7 @@ const prepareStage = (
     return { ok: false, error: syncError(`${command.name}: ${bound.error}`, 2) };
   }
 
-  // Last of the three, mirroring the order the real thing fails in: the program
+  // Last of all, mirroring the order the real thing fails in: the program
   // is found, parses its arguments, and only then reaches for a terminal that
   // is not there. The command speaks for itself — one voice per program, not a
   // shell-wide sentence about someone else's tool.

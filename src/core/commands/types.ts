@@ -2092,6 +2092,14 @@ export type Command = {
    *  the old count-as-flag spelling: `'-n'` makes `tail -5` read as
    *  `tail -n 5`. Absent, `-5` is an unknown option. */
   readonly bareNumberFlag?: string;
+  /** Why this command's program cannot start on the machine `env` stands on — not
+   *  installed, not this tier's to run, or missing a library — or `undefined` when it can.
+   *  The registry's gates answer it (a builtin has no program to miss), and both the shell
+   *  and a script ask it BEFORE anything else: a program that never started has read no
+   *  flags to complain of, and has reached for no terminal. */
+  readonly cannotStart?: (
+    env: CommandEnv,
+  ) => Extract<CommandResult, { readonly kind: 'sync' }> | undefined;
   /** What this command says when the shell has no terminal behind it — a
    *  session reached through a planted listener rather than a login. Present
    *  means it needs one; absent means it runs anywhere.

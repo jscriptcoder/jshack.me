@@ -54,7 +54,9 @@ const GAME_COMMANDS: ReadonlySet<string> = new Set([
 export const isAlwaysAvailable = (name: string): boolean =>
   SHELL_BUILTINS.has(name) || GAME_COMMANDS.has(name);
 
-const syncError = (content: string, exitCode: number): CommandResult => ({
+type Refusal = Extract<CommandResult, { readonly kind: 'sync' }>;
+
+const syncError = (content: string, exitCode: number): Refusal => ({
   kind: 'sync',
   lines: [{ kind: 'error', content }],
   exitCode,
@@ -108,21 +110,24 @@ export const mayExecute = (binary: FileNode, tier: UserType): boolean =>
 
 /**
  * Wrap a command so it gates on its binary at execution time. Metadata (name,
- * category, tier, manual, …) is preserved untouched — only `execute` is
- * intercepted — so `help`/`man` and tab-completion still see the real command.
+ * category, tier, manual, …) is preserved untouched — only `cannotStart` and
+ * `execute` are intercepted — so `help`/`man` and tab-completion still see the
+ * real command.
  *
  * Resolving the binary and asking `mayExecute` is the whole gate.
  */
-export const wrapWithBinaryCheck = (command: Command): Command => ({
-  ...command,
-  execute: async (env, args, flags): Promise<CommandResult> => {
+export const wrapWithBinaryCheck = (command: Command): Command => {
+  const refusal = (env: CommandEnv): Refusal | undefined => {
     const binary = resolveBinary(env, command.name);
-    if (binary === null) {
-      return syncError(notFoundMessage(command.name), 127);
-    }
-    if (!mayExecute(binary, env.session.userType)) {
-      return syncError(`bash: ${command.name}: Permission denied`, 126);
-    }
-    return command.execute(env, args, flags);
-  },
-});
+    if (binary === null) return syncError(notFoundMessage(command.name), 127);
+    return mayExecute(binary, env.session.userType)
+      ? undefined
+      : syncError(`bash: ${command.name}: Permission denied`, 126);
+  };
+  return {
+    ...command,
+    cannotStart: (env) => refusal(env) ?? command.cannotStart?.(env),
+    execute: async (env, args, flags): Promise<CommandResult> =>
+      refusal(env) ?? command.execute(env, args, flags),
+  };
+};

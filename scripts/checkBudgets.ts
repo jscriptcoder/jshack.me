@@ -122,8 +122,10 @@ import {
  *  fire at home) went 168 B past it, which rose 250; then buyit.io's place in the world and
  *  its front page, the one file of the shop a client generates, went 446 B past it, which
  *  rose 500; then whoisit.io's place in the world, its pages and the job titles they give
- *  the valley's people went 1,014 B past it, which rose 1,100. */
-const BUNDLE_CEILING_BYTES = 321_124;
+ *  the valley's people went 1,014 B past it, which rose 1,100; then the shell and a script
+ *  asking whether a program can start before reading its flags went 58 B past it, which rose
+ *  100. */
+const BUNDLE_CEILING_BYTES = 321_224;
 
 /** About a tenth of that before world content, so a loaded machine's noise cannot fail
  *  the check while a content change that makes boxes ten times dearer still does. */

@@ -17,6 +17,8 @@ import { nc } from '../commands/nc.js';
 import { scp } from '../commands/scp.js';
 import { msfconsole } from '../commands/msfconsole.js';
 import { commandRegistry } from '../commands/registry.js';
+import { createBinaryEntries } from '../generation/binaries.js';
+import { SYSTEM_LIBRARIES } from '../generation/libraries.js';
 import { buildDirectory, buildFile } from '../../test/factories/filesystem.js';
 import {
   mockCommandEnv,
@@ -153,6 +155,29 @@ describe('a script calling the machine commands', () => {
     );
   });
 
+  it.each([
+    ['a flag it does not declare', 'gpg', [{ '--version': true }], 'gpg'],
+    ['a command no script may call', 'lynx', ['http://10.0.0.5'], 'lynx'],
+  ] as const)(
+    'says a program is not installed before it says anything about %s',
+    async (_complaint, name, args, pkg) => {
+      const command = commandRegistry.get(name);
+      if (command === undefined) throw new Error(`${name} not registered`);
+      const { context, emitted } = contextOf([command], envWithFile('present.txt', 'here'));
+
+      const out = await context[name](...args);
+
+      expect(out.exitCode).toBe(127);
+      expect([...out]).toEqual([]);
+      expect(emitted).toEqual([
+        {
+          kind: 'error',
+          content: `bash: ${name}: command not found. Install with: apt install ${pkg}`,
+        },
+      ]);
+    },
+  );
+
   it('passes a string value through to a flag that takes one', async () => {
     const { context } = contextOf([probe]);
 
@@ -188,7 +213,23 @@ describe('a script calling the machine commands', () => {
       'redis-cli',
       'ftp',
     ];
-    const context = buildCommandContext(mockCommandEnv(), commandRegistry, () => {});
+    // Every one installed, with its libraries: a program the box lacks is answered as
+    // missing before the script is ever told it may not call it.
+    const equipped = mockCommandEnv({
+      session: mockSession({ username: 'root', userType: 'root' }),
+      fs: mockFsViewFromTree(
+        buildDirectory({
+          bin: buildDirectory(createBinaryEntries(refused)),
+          lib: buildDirectory(
+            Object.fromEntries(
+              SYSTEM_LIBRARIES.map((library) => [`${library}.so`, buildFile('')]),
+            ),
+          ),
+        }),
+        { userType: 'root', cwd: asAbsPath('/') },
+      ),
+    });
+    const context = buildCommandContext(equipped, commandRegistry, () => {});
 
     const answers = await Promise.all(
       refused.map(async (name) => {

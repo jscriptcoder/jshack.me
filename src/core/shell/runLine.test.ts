@@ -21,6 +21,7 @@ import { theme } from '../commands/theme.js';
 import { effects } from '../commands/effects.js';
 import { wc } from '../commands/wc.js';
 import { xterm } from '../commands/xterm.js';
+import { carriedCommandRegistry, commandRegistry } from '../commands/registry.js';
 import type {
   Command,
   CommandEnv,
@@ -38,6 +39,7 @@ import {
   mockSession,
 } from '../../test/factories/commandEnv.js';
 import { buildDirectory, buildFile } from '../../test/factories/filesystem.js';
+import { binaryStub } from '../generation/binaries.js';
 import { formatListenerContent } from '../services/pidfile.js';
 import { computeWorkstationId } from '../identity/workstation.js';
 import { generateHomeLan } from '../generation/generateHomeLan.js';
@@ -1948,5 +1950,93 @@ describe('a chain broken beneath the box the player is standing on', () => {
       expect(result.lines).toEqual([errorLine('Connection to rig closed by remote host.')]);
       expect(popSession).toHaveBeenCalledTimes(2);
     });
+  });
+});
+
+describe('a program that cannot start', () => {
+  const TOOL = { read: ['root', 'user', 'guest'], write: ['root'], execute: ['root', 'user'] } as const;
+  const ROOT_ONLY = { read: ['root', 'user', 'guest'], write: ['root'], execute: ['root'] } as const;
+
+  /** A user's shell in /tmp on a box holding only what `tree` puts there. */
+  const boxWith = (
+    tree: Parameters<typeof buildDirectory>[0],
+    overrides: Partial<CommandEnv> = {},
+  ): CommandEnv =>
+    mockCommandEnv({
+      fs: mockFsViewFromTree(buildDirectory({ tmp: buildDirectory({}), ...tree }), {
+        userType: 'user',
+        cwd: asAbsPath('/tmp'),
+      }),
+      ...overrides,
+    });
+
+  const runOn = (env: CommandEnv, line: string) =>
+    runCommandLine(env, line, commandRegistry, carriedCommandRegistry);
+
+  const refusal = (content: string, exitCode: number): CommandResult => ({
+    kind: 'sync',
+    lines: [{ kind: 'error', content }],
+    exitCode,
+  });
+
+  it('is reported as not installed, whatever flags it was typed with', async () => {
+    expect(await runOn(boxWith({}), 'gpg --version')).toEqual(
+      refusal('bash: gpg: command not found. Install with: apt install gpg', 127),
+    );
+  });
+
+  it('is reported as forbidden to a tier that may not run it, whatever flags it was typed with', async () => {
+    const env = boxWith({
+      bin: buildDirectory({ reboot: buildFile('', { owner: 'root', perms: ROOT_ONLY }) }),
+    });
+
+    expect(await runOn(env, 'reboot --now')).toEqual(
+      refusal('bash: reboot: Permission denied', 126),
+    );
+  });
+
+  it('is reported by the library it lacks, whatever flags it was typed with', async () => {
+    const env = boxWith({
+      bin: buildDirectory({ grep: buildFile('', { owner: 'root', perms: TOOL }) }),
+    });
+
+    expect(await runOn(env, 'grep -z x')).toEqual(
+      refusal(
+        'grep: error while loading shared libraries: libpcre.so: cannot open shared object file: No such file or directory',
+        127,
+      ),
+    );
+  });
+
+  it('is reported as not installed before it can ask for a terminal', async () => {
+    const env = boxWith({}, { session: mockSession({ userType: 'user', kind: 'nc' }) });
+
+    expect(await runOn(env, 'lynx http://10.0.0.5')).toEqual(
+      refusal('bash: lynx: command not found. Install with: apt install lynx', 127),
+    );
+  });
+
+  it('stops a pipeline before an earlier stage has run', async () => {
+    const write = vi.fn<PatchApi['write']>(async () => ({ ok: true }));
+    const env = boxWith(
+      { bin: buildDirectory({ touch: buildFile('', { owner: 'root', perms: TOOL }) }) },
+      { patches: mockPatchApi({ write }) },
+    );
+
+    expect(await runOn(env, 'touch made.txt | gpg')).toEqual(
+      refusal('bash: gpg: command not found. Install with: apt install gpg', 127),
+    );
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('still answers a bad flag itself once it can start, its library carried in beside it', async () => {
+    const env = boxWith({
+      tmp: buildDirectory({
+        grep: buildFile(binaryStub('grep'), { owner: 'root', perms: TOOL }),
+        'libpcre.so': buildFile(binaryStub('libpcre.so'), { owner: 'root', perms: TOOL }),
+      }),
+    });
+
+    expect(await runOn(env, './grep -z x')).toEqual(refusal('grep: unrecognized option: -z', 2));
   });
 });
