@@ -93,8 +93,6 @@ export const ifconfig: Command = {
   name: 'ifconfig',
   description: 'Display network interface configuration',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '-a': 'boolean' },
   manual: {
     synopsis: 'ifconfig [-a] [interface]',

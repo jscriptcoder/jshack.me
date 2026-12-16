@@ -192,10 +192,8 @@ export const ping: Command = {
   name: 'ping',
   description: 'Check whether a host is reachable',
   category: 'network',
-  tier: 'guest',
   // Ships in /bin on every box, so reachability can be checked from wherever the
   // player currently stands.
-  availability: { kind: 'any-machine' },
   flags: { '-c': 'string' },
   manual: {
     synopsis: 'ping [-c count] <host>',

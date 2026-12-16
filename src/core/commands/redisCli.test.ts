@@ -583,12 +583,6 @@ describe('the command in the world', () => {
     expect(redisCli.withoutTty).toBe('redis-cli: must be run from a terminal');
   });
 
-  it('is a door a guest can walk up to, because the store asks nothing of the machine', () => {
-    // A store has no accounts, so requiring one on the box the player is STANDING on
-    // would be a credential this door invented for itself.
-    expect(redisCli.tier).toBe('guest');
-  });
-
   it('documents itself for man and help, with an example a player can copy', () => {
     // Criterion: `man redis-cli` and `help` list the command. Both read the registry
     // row, so what they show is exactly this.
@@ -624,12 +618,6 @@ describe('the command in the world', () => {
         (argument) => argument.name === '-p' && argument.description.length > 10,
       ),
     ).toBe(true);
-  });
-
-  it('is reachable from the box the player is standing on and nowhere else', () => {
-    // A store connection is made from where you stand. `localhost-only` is what every
-    // other door that opens a prompt declares.
-    expect(redisCli.availability).toEqual({ kind: 'localhost-only' });
   });
 });
 

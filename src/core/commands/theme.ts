@@ -54,8 +54,6 @@ export const theme: Command = {
   name: 'theme',
   description: 'List or switch terminal color themes',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'theme [name]',
     description:

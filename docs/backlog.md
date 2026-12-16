@@ -1211,14 +1211,9 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   both print `^C`. Still no partial file, and the marker is never captured INTO the file,
   which is why `node` throws rather than printing (D9 decision 13).
 
-- **`Command.tier` is declared by every command and read by NO production code.** The only
-  `.tier` outside tests is `snmpwalk.ts`'s unrelated `walked.tier`. Surfaced at D9 slice 3's
-  mutation gate, where `tier: 'guest'` survives — and it will survive under every command
-  this project ever mutates, alongside `availability`, so recognise the family rather than
-  re-triaging it each time. A repo-wide reduction candidate: either delete the field or give
-  it the reader its presence implies. Not a bug; nothing is gated wrongly, because nothing is
-  gated by it at all.
-
+- **`Command.tier` was declared by every command and read by NO production code — RESOLVED
+  2026-12-16, deleted** with `Command.availability` (below). Its mutants survived on
+  every command; the binary's execute permissions are the real gate.
 - **`runLine.ts` `withCarried` has an untested arm that would throw.** Mutating
   `result.kind === 'sync'` to `true` survives the full suite, which means no test has BOTH a
   non-empty carried list AND a non-sync final stage — and in that state the code spreads an
@@ -1699,21 +1694,12 @@ decision, not a gap.
   about what a visitor sees should copy. Act 13 in `e2e-shared-network-verification.md` is the
   browser-level proof.
 
-- **`AvailabilityRule` is inert — enforce it or delete it.** Every command declares one
-  (`{kind:'any-machine'}`, `'localhost-only'`, `'installed-package'`) and **nothing in production
-  code reads `command.availability`** — verified 2026-08-10 by grepping `\.availability\b` across
-  `src/` excluding tests: no hits. Runtime gating is `availability.ts`, which resolves `/bin/<name>`
-  against the live FS and reads the binary's own execute perms — a different mechanism that never
-  consults the declared rule. So `localhost-only` on `ssh` is documentation that looks like
-  enforcement, which is the dangerous kind: a reader reasonably assumes the rule holds. Decide one
-  way. If enforcing, note that `hydra` deliberately runs anywhere ("tools run where you stand") and
-  its `any-machine` is load-bearing intent, not a default.
-
-  Re-verified 2026-08-16 while shipping `ps`: still no production read, and the only read anywhere
-  is one assertion in `john.test.ts`. It also surfaced independently as a **mutation survivor** —
-  blanking `ps`'s `availability` to `{}` changed no observable behavior — which is the cleanest
-  evidence of inertness there is, and a reason to expect the same survivor on every command added
-  until this is decided.
+- **`AvailabilityRule` was inert — RESOLVED 2026-12-16, deleted.** Every command
+  declared one and nothing read it; runtime gating is `availability.ts`, which resolves the
+  binary on the live FS and reads its execute permissions. The owner chose deletion over
+  enforcement: `localhost-only` on `ssh` was documentation that looked like enforcement. The
+  type, `Command.availability`, `Daemon.availability` and the tests asserting their literals are
+  gone.
 - **A shared DEEP box's auth.log is written under the ATTACKER's key, so one occupant's lines hide
   another's.** Found 2026-08-11 while grounding D2.4 slice 5. The deep chain is ESSID-seeded and
   shared — `generateHomeLan(essid).hosts` for the entry, `generateDeepLayer(essid, frontingGateway)`

@@ -107,9 +107,7 @@ export const lynx: Command = {
   name: 'lynx',
   description: 'Browse a web page as text',
   category: 'network',
-  tier: 'guest',
   // Like `curl`, this runs from wherever the player currently stands.
-  availability: { kind: 'any-machine' },
   // A full-screen browser with no screen to open.
   withoutTty: 'lynx: must be run from a terminal',
   withoutScript: 'lynx: cannot be run from a script',

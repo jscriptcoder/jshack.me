@@ -175,8 +175,6 @@ export const gpg: Command = {
   name: 'gpg',
   description: 'Encrypt and decrypt files with a passphrase',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'installed-package', packageName: 'gpg' },
   // The need for a terminal belongs to the FORM, not the command: with the
   // passphrase on the line there is nobody to ask, and reading an encrypted
   // file off a box you reached through a planted listener is what that vantage

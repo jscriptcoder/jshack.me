@@ -1186,8 +1186,6 @@ export const msfconsole: Command = {
   name: 'msfconsole',
   description: 'Exploit a known vulnerability on a network service',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '--local': 'boolean' },
   manual: {
     synopsis: 'msfconsole <host> <port> [path | local:remote]\n       msfconsole --local <command>',

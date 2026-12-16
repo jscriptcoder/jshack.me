@@ -381,13 +381,6 @@ describe('ssh-keygen refusing to save', () => {
 });
 
 describe('ssh-keygen on the command line', () => {
-  it('declares a surface that lets any account make a key on any box it stands on', () => {
-    // A key is loot to plant wherever a shell lands, so a guest on a stranger's box makes
-    // one as readily as root at home.
-    expect(sshKeygen.availability).toEqual({ kind: 'any-machine' });
-    expect(sshKeygen.tier).toBe('guest');
-  });
-
   it('takes -t, -f and -C as flags with values', async () => {
     const box = aliceAt();
     const bound = bindFlags(

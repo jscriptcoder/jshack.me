@@ -90,8 +90,6 @@ export const ps: Command = {
   name: 'ps',
   description: 'List the services running on this machine',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'ps',
     description:

@@ -71,8 +71,6 @@ export const touch: Command = {
   name: 'touch',
   description: 'Create empty files',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'touch <path> [paths...]',
     description:

@@ -536,8 +536,6 @@ export const nmap: Command = {
   name: 'nmap',
   description: 'Discover hosts on a network',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'installed-package', packageName: 'nmap' },
   flags: { [VERSION_FLAG]: 'boolean' },
   manual: {
     synopsis: 'nmap [-sV] <target>',

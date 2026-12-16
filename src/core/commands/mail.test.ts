@@ -642,7 +642,6 @@ describe('mail — when there is no inbox to list', () => {
 
 describe('mail — where it can run', () => {
   it('comes with mailutils, which apt installs', () => {
-    expect(mail.availability).toEqual({ kind: 'installed-package', packageName: 'mailutils' });
     expect(APT_PACKAGES.find((entry) => entry.name === 'mailutils')?.binaries).toEqual(['mail']);
   });
 });

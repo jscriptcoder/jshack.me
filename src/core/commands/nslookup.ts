@@ -86,10 +86,8 @@ export const nslookup: Command = {
   name: 'nslookup',
   description: 'Look up the address behind a name',
   category: 'network',
-  tier: 'guest',
   // Bought rather than shipped: `apt install dnsutils` puts this and `dig` in
   // /usr/bin, on the player's box or on any box they have rooted.
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'nslookup <name>',
     description:

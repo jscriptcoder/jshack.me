@@ -173,10 +173,8 @@ export const curl: Command = {
   name: 'curl',
   description: 'Transfer data from a URL',
   category: 'network',
-  tier: 'guest',
   // The binary ships in /bin on every box, like `ls` — so a fetch is possible from
   // wherever the player currently stands, not only from their own workstation.
-  availability: { kind: 'any-machine' },
   flags: { '-i': 'boolean', '-d': 'string' },
   manual: {
     synopsis: 'curl [-i] [-d <data>] <url>',

@@ -49,8 +49,6 @@ export const head: Command = {
   name: 'head',
   description: 'Print the first lines of a file',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '-n': 'string' },
   bareNumberFlag: '-n',
   manual: {

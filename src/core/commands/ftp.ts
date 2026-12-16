@@ -452,8 +452,6 @@ export const ftp: Command = {
   name: 'ftp',
   description: 'Transfer files to and from a remote machine over FTP',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'localhost-only' },
   // Prompts for a name and a password before its sub-shell ever opens.
   withoutTty: 'ftp: must be run from a terminal',
   withoutScript: 'ftp: cannot be run from a script',

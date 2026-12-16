@@ -14,8 +14,6 @@ const buildCommand = (
   overrides: Partial<Command> & Pick<Command, 'name' | 'category'>,
 ): Command => ({
   description: `desc for ${overrides.name}`,
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   execute: async () => ({ kind: 'sync', lines: [], exitCode: 0 }),
   ...overrides,
 });

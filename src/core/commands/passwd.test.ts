@@ -222,13 +222,10 @@ const syncResult = (
 };
 
 describe('passwd', () => {
-  it('declares a surface that gates it to the local box, any tier, and an interactive terminal', () => {
-    // These fields are the command's contract with the shell runner: a password change
-    // happens only on the box you are sitting on (`localhost-only`), is reachable by any
-    // tier that can open a shell (`guest`), and — depending on masked prompts — refuses in
-    // a script or without a TTY rather than hanging on a prompt that can never be answered.
-    expect(passwd.availability).toEqual({ kind: 'localhost-only' });
-    expect(passwd.tier).toBe('guest');
+  it('refuses a script and a shell without a terminal', () => {
+    // These fields are the command's contract with the shell runner: depending on masked
+    // prompts, it refuses in a script or without a TTY rather than hanging on a prompt
+    // that can never be answered.
     expect(passwd.withoutTty).toContain('terminal');
     expect(passwd.withoutScript).toContain('script');
   });

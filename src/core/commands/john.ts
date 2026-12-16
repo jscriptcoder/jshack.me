@@ -151,8 +151,6 @@ export const john: Command = {
   name: 'john',
   description: 'Crack password hashes from a file using a dictionary attack',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'john <file>',
     description:

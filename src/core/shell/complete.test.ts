@@ -16,8 +16,6 @@ const makeCommand = (
   name,
   description: '',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags,
   ...(firstArgValues === undefined
     ? {}

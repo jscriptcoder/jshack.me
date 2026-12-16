@@ -92,8 +92,6 @@ export const kill: Command = {
   category: 'network',
   // Declarative only. The root rule lives at runtime, where the refusal can name
   // the reason — and where a player can still read the manual to learn it.
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'kill <pid>',
     description:

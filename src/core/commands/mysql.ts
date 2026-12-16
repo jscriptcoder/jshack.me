@@ -295,8 +295,6 @@ export const mysql: Command = {
   name: 'mysql',
   description: 'Open a database on a remote machine',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'localhost-only' },
   // Prompts for an account and a masked password before its sub-shell ever opens.
   withoutTty: 'mysql: must be run from a terminal',
   withoutScript: 'mysql: cannot be run from a script',

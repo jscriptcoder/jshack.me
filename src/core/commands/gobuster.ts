@@ -292,10 +292,8 @@ export const gobuster: Command = {
   name: 'gobuster',
   description: 'Brute-force paths on a web server to find unlinked pages',
   category: 'network',
-  tier: 'guest',
   // Like `curl`, this runs from wherever the player currently stands — a sweep
   // launched from a box they have taken is the point, not an edge case.
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'gobuster <url>',
     description:

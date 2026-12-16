@@ -21,8 +21,6 @@ export const clear: Command = {
   name: 'clear',
   description: 'Clear the terminal screen',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'clear',
     description:

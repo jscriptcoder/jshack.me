@@ -184,8 +184,6 @@ export const nmcli: Command = {
   name: 'nmcli',
   description: 'Manage WiFi network connections',
   category: 'wifi',
-  tier: 'guest',
-  availability: { kind: 'localhost-only' },
   manual: {
     synopsis: 'nmcli <connect|disconnect|status> [ESSID] [password]',
     description:

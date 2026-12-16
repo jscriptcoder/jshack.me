@@ -249,10 +249,8 @@ export const dig: Command = {
   name: 'dig',
   description: 'Query DNS for the record behind a name',
   category: 'network',
-  tier: 'guest',
   // Bought rather than shipped: `apt install dnsutils` puts this and `nslookup` in
   // /usr/bin, on the player's box or on any box they have rooted.
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'dig <name> | dig @<server> axfr',
     description:

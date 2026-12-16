@@ -167,8 +167,6 @@ export const sshCopyId: Command = {
   name: 'ssh-copy-id',
   description: 'Install your ssh key on a remote account',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'localhost-only' },
   // Prompts for the password nobody can type here.
   withoutTty: 'ssh-copy-id: must be run from a terminal',
   flags: { '-i': 'string', '-p': 'string' },

@@ -160,8 +160,6 @@ export const hydra: Command = {
   name: 'hydra',
   description: 'Crack account passwords on a network service',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '-p': 'string' },
   manual: {
     synopsis: 'hydra [-p port] <host> [service] [user]',

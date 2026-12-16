@@ -804,8 +804,6 @@ export const apt: Command = {
   name: 'apt',
   description: 'Install and manage packages',
   category: 'network',
-  tier: 'root',
-  availability: { kind: 'localhost-only' },
   flags: {
     '--installed': 'boolean',
     '-i': 'boolean',

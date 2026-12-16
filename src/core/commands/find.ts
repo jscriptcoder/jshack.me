@@ -103,8 +103,6 @@ export const find: Command = {
   name: 'find',
   description: 'Search for files and directories by name',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'find <path> <pattern> [user]',
     description:

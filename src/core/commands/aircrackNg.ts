@@ -108,8 +108,6 @@ export const aircrackNg: Command = {
   name: 'aircrack-ng',
   description: 'Crack WPA/WPA2 wireless network keys',
   category: 'wifi',
-  tier: 'guest',
-  availability: { kind: 'localhost-only' },
   manual: {
     synopsis: 'aircrack-ng <bssid>',
     description:

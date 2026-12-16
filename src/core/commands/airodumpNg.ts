@@ -99,8 +99,6 @@ export const airodumpNg: Command = {
   name: 'airodump-ng',
   description: 'Scan for nearby wireless networks',
   category: 'wifi',
-  tier: 'guest',
-  availability: { kind: 'localhost-only' },
   manual: {
     synopsis: 'airodump-ng',
     description:

@@ -2059,11 +2059,6 @@ export type ManualPage = {
   readonly examples?: readonly CommandExample[];
 };
 
-export type AvailabilityRule =
-  | { readonly kind: 'localhost-only' }
-  | { readonly kind: 'any-machine' }
-  | { readonly kind: 'installed-package'; readonly packageName: string };
-
 /** The sections `help` groups commands into, in display order. Ported verbatim
  *  from legacy (`src/commands/help.ts`). Declared as a runtime tuple so it is a
  *  single source of truth for both the `CommandCategory` type and `help`'s
@@ -2078,8 +2073,6 @@ export type Command = {
   /** Which `help` section this command appears under. */
   readonly category: CommandCategory;
   readonly manual?: ManualPage;
-  readonly tier: UserType;
-  readonly availability: AvailabilityRule;
   /** Declared flag spec consumed by `bindFlags` before `execute` is called.
    *  Omit for commands that take only positional arguments. */
   readonly flags?: FlagSpec;
@@ -2106,9 +2099,9 @@ export type Command = {
    *
    *  The VALUE is the refusal, deliberately: a boolean would need a second
    *  field for the wording, and a field nobody had to fill in is a field that
-   *  can be declared without being enforced — which is what `AvailabilityRule`
-   *  above became. Here, declaring the rule and saying what it sounds like are
-   *  the same act.
+   *  can be declared without being enforced, as a declared availability rule
+   *  once was until it was deleted. Here, declaring the rule and saying what it
+   *  sounds like are the same act.
    *
    *  It is a property of the COMMAND, not a list held somewhere central: the
    *  set is whatever has to reach a human through the terminal — a masked

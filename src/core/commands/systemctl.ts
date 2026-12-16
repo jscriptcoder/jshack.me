@@ -263,8 +263,6 @@ export const systemctl: Command = {
   category: 'network',
   // Declarative only. `status` answers any tier; the write verbs gate on root at
   // runtime, which is where the real rule lives.
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'systemctl {start|stop|status|restart} <unit>',
     description:

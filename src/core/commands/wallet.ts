@@ -262,8 +262,6 @@ export const wallet: Command = {
   name: 'wallet',
   description: 'Hold and send JSC',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'installed-package', packageName: 'wallet' },
   manual: {
     synopsis: SYNOPSIS,
     description:

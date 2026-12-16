@@ -128,8 +128,6 @@ export const sshKeygen: Command = {
   name: 'ssh-keygen',
   description: 'Make an ssh key pair',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '-t': 'string', '-f': 'string', '-C': 'string' },
   manual: {
     synopsis: 'ssh-keygen [-t ed25519] [-f file] [-C comment]',
