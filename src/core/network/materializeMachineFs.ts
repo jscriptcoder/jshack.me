@@ -2,7 +2,7 @@
  * materializeMachineFs — the shared "rebuild a machine's REAL tree" step every
  * cross-player server path leans on: a generated base FS with the machine's
  * persisted patch journal replayed over it, every writer's rows ordered
- * chronologically (D1–D3) so the latest write to each path wins.
+ * chronologically so the latest write to each path wins.
  *
  * The workstation and the router differ ONLY in how their base is built (owner
  * workstation identity vs router identity), so each composes this with its own

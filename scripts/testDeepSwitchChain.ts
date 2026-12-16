@@ -1,4 +1,4 @@
-// Wire-payload smoke for a router -> SWITCH deep chain (5b.4d) — a deep gateway seeded as
+// Wire-payload smoke for a router -> SWITCH deep chain — a deep gateway seeded as
 // a SWITCH is a chain leaf that forwards nothing but is itself reachable + configurable:
 //   - WRITE: a root write to the deep SWITCH's /etc/switch/acl.conf passes L2 from the
 //     owner's own key (the deep-gateway L2 write path resolves a SWITCH tree, not a router).

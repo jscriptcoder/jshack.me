@@ -1,6 +1,6 @@
 /**
- * Command availability — the RUNTIME side of the binary/availability model
- * (Slice 1: `/bin` presence + execute-perm gating).
+ * Command availability — the RUNTIME side of the binary/availability model:
+ * binary presence + execute-perm gating.
  *
  * A command only runs when its binary exists on the CURRENT machine's
  * filesystem and the session tier may execute it. `wrapWithBinaryCheck` is a

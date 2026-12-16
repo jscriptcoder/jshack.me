@@ -1,8 +1,8 @@
 /**
  * materializeApGatewayFs — rebuild an access point's GATEWAY the way every
- * cross-player server path needs it (Story 5.1.1b): the SEEDED router base FS
+ * cross-player server path needs it: the SEEDED router base FS
  * (a root-only box bearing its own `sshd:22`, both recovered from the owner key
- * alone — decision D6) with the router's persisted patch journal replayed over it
+ * alone) with the router's persisted patch journal replayed over it
  * (the shared `materializeMachineFs` step).
  *
  * The router counterpart of `materializeWorkstationFs`: the public SCAN

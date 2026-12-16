@@ -1,4 +1,4 @@
-// Wire-payload smoke for D2.4 slice 2 — B cracks the AP GATEWAY behind a stranger's
+// Wire-payload smoke: B cracks the AP GATEWAY behind a stranger's
 // PUBLIC IP. Drives the REAL /api/sessions endpoint against a running `vercel dev` +
 // supabase, seeding the stranger's AP and B's wordlist via service_role.
 //

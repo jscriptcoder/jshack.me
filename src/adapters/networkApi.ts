@@ -1,6 +1,6 @@
 /**
  * networkApi adapter — the signed `/api/network` client for the cross-player
- * walking skeleton (Story 1).
+ * walking skeleton.
  *
  *   - `joinHomeNetwork` backs `env.homeNetwork.join`: on connect it registers the
  *     player's network server-side (so a DIFFERENT identity can later resolve it by
@@ -779,10 +779,10 @@ export const resolveOccupant = async (
 
 /**
  * Fetch another identity's SERVER-served, tier-filtered filesystem for a
- * cross-player ssh hop (Story 2, slice 2c). Returns the materialized `Directory`
+ * cross-player ssh hop. Returns the materialized `Directory`
  * the server pruned to the caller's tier, or `null` on any non-ok / malformed /
  * thrown response so the caller can fall back rather than crash. The owner's box
- * can't be regenerated client-side (D1), so this is the only correct source for a
+ * can't be regenerated client-side, so this is the only correct source for a
  * cross-player hop's `ls`/`cat`.
  */
 export const resolveCrossPlayerFs = async (

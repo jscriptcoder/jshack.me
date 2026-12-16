@@ -7,10 +7,9 @@
  * so the dispatcher can surface unknown-flag and missing-value errors as
  * terminal output (exit 2) without throwing.
  *
- * Slice 1 added boolean flags + strict unknown errors. Slice 2 adds
- * `'string'`-typed flags with POSIX consume-next semantics. Slice 4 adds
- * per-command opt-in short-flag stacking (`ls -la` ≡ `ls -l -a`). Slice
- * 5 adds the `--` end-of-options sentinel.
+ * Boolean flags with strict unknown-flag errors; `'string'`-typed flags with
+ * POSIX consume-next semantics; per-command opt-in short-flag stacking
+ * (`ls -la` ≡ `ls -l -a`); and the `--` end-of-options sentinel.
  *
  * Strictness:
  * - Any dash-prefixed token not in the spec is `unrecognized option`.

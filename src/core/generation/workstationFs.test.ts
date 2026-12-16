@@ -20,7 +20,7 @@ import { CRACKABLE_PASSWORDS } from './passwordPools.js';
 import { DEFAULT_WORDLIST } from '../wordlist/defaultWordlist.js';
 
 /**
- * Story 1: the player's own-workstation base filesystem is generated
+ * The player's own-workstation base filesystem is generated
  * deterministically from the Ed25519 identity pubkey, observable today
  * through the read path (`ls` / `cat`). These tests assert the generator's
  * behaviour through its public output (the `Directory` tree), not internals.
@@ -312,7 +312,7 @@ describe('buildWorkstationBaseFs', () => {
       // The other half of the rule `clear` and `whoami` are here for: a real
       // Linux tool has a binary and is gated by it, a game command does not.
       // Without this, the easiest way to "fix" a game command is to copy what
-      // slice 1 did for the real ones and stamp it into /bin, which would hand
+      // the real tools have and stamp it into /bin, which would hand
       // players a way to delete the terminal's own controls.
       const binKeys = [...dirAt(baseFs(), 'bin').entries.keys()];
       ['author', 'xterm', 'theme', 'effects', 'identity', 'new-game'].forEach((name) =>
@@ -732,7 +732,7 @@ describe('buildWorkstationBaseFs', () => {
 });
 
 /**
- * Cross-player reconstruction (Story 2): a DIFFERENT identity's server-side read
+ * Cross-player reconstruction: a DIFFERENT identity's server-side read
  * of A's box rebuilds it from the occupancy-persisted identity (owner_key +
  * username + md5(rootPassword)) — A's plaintext config never leaves A's browser.
  * The reconstructed box must be byte-identical to the one A sees, or a cross-player

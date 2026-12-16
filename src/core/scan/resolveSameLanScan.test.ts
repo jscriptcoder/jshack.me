@@ -353,7 +353,7 @@ describe('handleResolveSameLanScan', () => {
   });
 
   /**
-   * The three faces of this defect that were found before the one slice 4 hit. They
+   * The three faces of this defect that were found before the fourth. They
    * close here for the same reason face 4 does — one missing journal replay caused all
    * of them — and they are pinned at the handler because until it existed there was
    * nowhere for a journal to be read on an own-LAN scan at all.

@@ -390,7 +390,7 @@ describe('walking a device with its read-write community', () => {
   });
 
   it('mints no session, because the tier that can write is still nobody logging in', async () => {
-    // The hazard D6 found: `authorizeMachineAccess` never inspects session kind, so a
+    // The hazard: `authorizeMachineAccess` never inspects session kind, so a
     // row minted here would hand `listPatches` and `appendLog` to whoever reached
     // port 161 — at the tier that rewrites the NAT table.
     const identity = generateIdentity();

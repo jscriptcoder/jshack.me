@@ -9,7 +9,7 @@
  * boot gate owns persistence + starting the game. Validation rules live in
  * `core/gameConfig` (shared, unit-tested).
  *
- * D2: minimal Solid — local `createSignal`s for the step, field values, and the
+ * Minimal Solid — local `createSignal`s for the step, field values, and the
  * first error; no Context, no Router, no form library.
  */
 

@@ -19,7 +19,7 @@ import type { Directory, FileNode } from '../filesystem/types.js';
 
 /**
  * `buildOccupantWorkstationFs` rebuilds a registered FOREIGN workstation's base
- * FS from its occupancy row — from the OWNER's identity (decision D6) — so
+ * FS from its occupancy row — from the OWNER's identity — so
  * the cross-player WRITE L2 walks the SAME tree the cross-player READ materializes,
  * never a caller regeneration. A wrong field mapping would check perms against the
  * wrong box, so these prove the owner's chosen username + root hash land in the
@@ -318,7 +318,7 @@ describe('enforceRemoteWriteL2 — a deep chain gateway', () => {
 });
 
 /**
- * The FOREIGN-ROUTER L2 branch (Story 5.2): B (a DIFFERENT identity) `ssh root`'d
+ * The FOREIGN-ROUTER L2 branch: B (a DIFFERENT identity) `ssh root`'d
  * into A's router and writes A's `rules.v4`. The target is neither B's own router
  * (`isOwnRouter` is A's, not B's) nor a LAN sibling — it's a registered foreign
  * ROUTER, so L2 must rebuild A's ROUTER tree (from the resolved `owner_key`) and

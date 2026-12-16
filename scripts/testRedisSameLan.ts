@@ -18,7 +18,7 @@
 //     door the reach then refused is exactly what the old blank was protecting against.
 //   - the sweep reaching the occupant while the STORE stays out of reach: `hydra ssh`
 //     earns the guest account off the same box `hydra redis` correctly finds nothing on,
-//     because A chose their root password and slice 6 mirrors it onto their store.
+//     because A chose their root password and a box's store is locked with its root password.
 //   - the writer key every row lands under, and the source IP in A's log: B's LEASED
 //     address, derived server-side, never the `source_ip` B's client sent.
 //   - occupancy IS the reach — `nmcli disconnect` takes the box off the LAN outright,
@@ -121,7 +121,7 @@ const ATTACKER_LAN_IP = lanAddressFor(ESSID, ATTACKER_OCTET);
 const CLAIMED_SOURCE = '10.0.0.1';
 
 /** A password the defender CHOSE, so no wordlist the game hands out contains it — and
- *  therefore, through slice 6's mirror, the password on their store. */
+ *  therefore, since a store is locked with its box's root password, the password on their store. */
 const CHOSEN_ROOT_PW = 'correct-horse-battery-staple';
 
 /** A generated sibling on this ESSID that runs ssh on a port OTHER than 22, and the

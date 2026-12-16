@@ -1,5 +1,5 @@
 /**
- * System-binary generation (binary/availability model — Slice 1).
+ * System-binary generation (the binary/availability model).
  *
  * Commands are gated by the presence of a binary file on the current machine's
  * filesystem: system utilities live in `/bin`. This module is the GENERATION
@@ -14,7 +14,7 @@
  * sync.
  *
  * Ported from legacy `src/commands/availability.ts`, simplified to the v2
- * `FileNode` shape and to `/bin` only (`/usr/bin` + `/lib` land in slices 2-3).
+ * `FileNode` shape. This set is `/bin`'s; `/usr/bin` and `/lib` are built elsewhere.
  */
 
 import type { UserType } from '../types.js';
@@ -112,7 +112,7 @@ export const LOCALHOST_PREINSTALLED_TOOLS = ['airmon-ng', 'airodump-ng', 'aircra
  * System daemons PRE-INSTALLED in `/usr/sbin` on every machine. These are the
  * admin binaries you run to bring a service UP (root-only at runtime). `sshd`
  * opens the SSH port; like the `ssh` client (in `/bin`), the daemon ships
- * everywhere, so the per-host generator (Slice 2) plants this same set on
+ * everywhere, so the per-host generator plants this same set on
  * generated machines. World-executable stubs — the daemon self-gates root.
  */
 export const SYSTEM_DAEMON_NAMES = ['sshd', 'vsftpd'] as const;

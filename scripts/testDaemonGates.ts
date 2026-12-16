@@ -1,4 +1,4 @@
-// Wire-payload smoke for D4 slice 3 — a stopped daemon is a shut door on EVERY login
+// Wire-payload smoke: a stopped daemon is a shut door on EVERY login
 // endpoint, including for a client that skips the client-side check. Drives the REAL
 // /api/sessions endpoints (authCreateSession + authCreateSessionSameLan) and the REAL
 // /api/patches removePatch against a running `vercel dev` + supabase.
@@ -16,7 +16,7 @@
 // 401 control proves the gate discriminates on the daemon rather than shutting the door
 // on everyone.
 //
-// The last check is the loop D4 exists for: B is in, A runs `systemctl stop sshd` (the
+// The last check is the loop daemon control exists for: B is in, A runs `systemctl stop sshd` (the
 // same signed removePatch the command issues), and B is refused on the next knock.
 //
 // Usage (with v2 supabase + vercel dev running on 3100):
@@ -244,7 +244,7 @@ check(
 );
 
 // === 6. And an ALREADY-OPEN session outlives the closed door. ===
-// D4 decision: a stop shuts the door without emptying the room. The session B landed in
+// A stop shuts the door without emptying the room. The session B landed in
 // check 4 is still there after the stop — only new logins are refused.
 const survivor = await sessionExists('gate-ssh-in', bob.publicKeyHex);
 check(

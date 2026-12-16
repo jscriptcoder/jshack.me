@@ -228,8 +228,8 @@ describe('grep — argument validation', () => {
   });
 
   it('errors with usage hint when only the pattern is given (no file, no stdin)', async () => {
-    // Slice 3 will replace this with the stdin path when stdin is set; for
-    // now, with no stdin in the env, the only-pattern form is a usage error.
+    // With stdin set, grep reads it instead; with no stdin in the env, the
+    // only-pattern form is a usage error.
     const env = mockCommandEnv({
       fs: mockFsViewFromTree(buildDirectory({}), { userType: 'user' }),
     });
@@ -610,7 +610,7 @@ describe('grep — directory recursion', () => {
     expect(textLines(result)).toEqual(['/home/user/notes.txt:root pw here']);
   });
 
-  it('preserves single-file behavior when target IS a file (slice 1 regression)', async () => {
+  it('preserves single-file behavior when target IS a file', async () => {
     const tree = buildDirectory({
       etc: buildDirectory(
         {

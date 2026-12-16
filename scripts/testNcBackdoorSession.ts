@@ -1,7 +1,7 @@
 // Wire-check: does connecting to a planted listener land a session whose USER AND
 // TIER came off the pidfile — and does it really leave no trace?
 //
-// This is the security claim D5 slice 4 rests on, and `tsc` cannot see any of it.
+// This is the claim the planted-listener door rests on, and `tsc` cannot see any of it.
 // The tier is derived inside `handleAuthCreateSession`, from a tree the server
 // rebuilds by replaying the target's journal; whether the row that lands carries
 // that tier (rather than one the caller named) is a fact about a live endpoint and

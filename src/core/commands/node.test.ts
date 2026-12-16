@@ -135,7 +135,7 @@ const homeTree = (source: string, notes: string) =>
         {
           'notes.txt': buildFile(notes, { owner: 'alice' }),
           // World-readable so one tree serves a guest session too. `node`
-          // gates on READ and slice 1 owns that gate; nothing here is
+          // gates on READ and that gate has tests of its own; nothing here is
           // testing it, and a script a guest cannot open would test it by
           // accident instead of testing the tier a WRITE runs at.
           'sweep.js': buildFile(source, {

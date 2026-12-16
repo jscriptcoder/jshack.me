@@ -45,8 +45,7 @@ export type MachineRole = DrawnRole | 'router' | 'switch';
  * wardriving, and the boxes on them are somebody's flat, not somebody's rack. So
  * personal devices and cameras make up most of a LAN, a box that publishes or
  * serves files is an occasional find, and a database, mail or DNS box is a genuine
- * one. The three rarest are also, for now, the three whose door has not shipped:
- * a `db-11` cannot run mysql until D6, so meeting one seldom is the point.
+ * one, and meeting one seldom is the point.
  */
 const WEIGHTS: Readonly<Record<DrawnRole, number>> = {
   workstation: 32,

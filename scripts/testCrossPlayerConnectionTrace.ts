@@ -1,4 +1,4 @@
-// Wire-payload smoke for Story 6.2 — a cross-player ssh login leaves a truthful
+// Wire-payload smoke: a cross-player ssh login leaves a truthful
 // auth.log trace on the TARGET's shared record. Drives the REAL /api/sessions
 // endpoint (authCreateSessionPublic) against a running `vercel dev` + supabase,
 // seeding the occupancy rows + the NAT forward via service_role (as A's join/config

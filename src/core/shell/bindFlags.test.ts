@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bindFlags, type FlagSpec } from './bindFlags.js';
 
-/** Slice 1: boolean flags + strict unknown-flag errors. String flags arrive
- *  in Slice 2, stacking in Slice 4, the `--` sentinel in Slice 5. */
+/** Boolean flags, strict unknown-flag errors, string flags, opt-in stacking and
+ *  the `--` end-of-options sentinel. */
 
 describe('bindFlags', () => {
   it('returns empty positional and flags for no args and empty spec', () => {

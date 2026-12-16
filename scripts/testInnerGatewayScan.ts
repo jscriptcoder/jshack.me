@@ -1,4 +1,4 @@
-// Wire-payload smoke for Story 5b.1b-i — the player's OWN-LAN nmap of an inner
+// Wire-payload smoke: the player's OWN-LAN nmap of an inner
 // gateway, resolved server-side at the external vantage. Drives the REAL
 // /api/network (resolveInnerGatewayScan) + /api/patches endpoints against a running
 // `vercel dev` + supabase, seeding the owner's root session on the gateway via

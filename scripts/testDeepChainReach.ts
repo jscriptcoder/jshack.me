@@ -1,4 +1,4 @@
-// Wire-payload smoke for the depth-3 chained reach (5b.4c-ii) — the UNIFIED end-to-end
+// Wire-payload smoke for the depth-3 chained reach — the UNIFIED end-to-end
 // loop: a two-forward chain (inner -> L2 child gateway -> L3 gateway) reachable by
 // `ssh root@<inner>:<chained port>`, the chained port SURFACING from the upstream scan,
 // and BOTH forwards configured through the real write path (deep gateways are now

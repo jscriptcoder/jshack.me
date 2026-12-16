@@ -1,4 +1,4 @@
-// Wire-payload smoke for Story 6.1 — a cross-player public scan leaves a truthful
+// Wire-payload smoke: a cross-player public scan leaves a truthful
 // kern.log trace on the TARGET's shared ROUTER record. Drives the REAL /api/network
 // endpoint against a running `vercel dev` + supabase, seeding the occupancy rows via
 // service_role (as the join would).

@@ -16,7 +16,7 @@
  * NOT Unix owner/group/other. Reading the string tells you exactly which
  * tier can do what, which matches how v2's `FilePermissions` model works.
  *
- * Behavior (no-flag baseline preserved from slice 2):
+ * Behavior without flags:
  * - No arg: lists `env.fs.cwd()`.
  * - One arg: resolves relative against cwd, then dispatches on `fs.list`:
  *   - directory → entries filtered + sorted; emits one line per entry.
@@ -57,7 +57,7 @@ const formatLongLine = (name: string, node: FileNode): string =>
 type Entry = { readonly name: string; readonly node: FileNode };
 
 /** Compare two strings as code-point sequences — matches the default
- *  `Array#sort()` behavior used in slice 2's no-flag path. */
+ *  `Array#sort()` behavior, which is what the no-flag listing sorts by. */
 const byName = (a: Entry, b: Entry): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 const buildDirEntries = (

@@ -76,7 +76,7 @@ const remoteSession =
 
 /** A registered FOREIGN player workstation (A's box): A's identity → A's
  *  workstation machine_id, plus the occupancy row the L2 reverse-lookup returns so
- *  the cross-player write rebuilds A's tree from the OWNER's identity (decision D6).
+ *  the cross-player write rebuilds A's tree from the OWNER's identity.
  *  Its machine_id is an `ed25519:`-suffixed workstation id, so it never matches an
  *  NPC host on the caller's LAN — `hostForMachineId` misses and L2 falls to the
  *  occupancy lookup. */
@@ -573,7 +573,7 @@ describe('handleUpsertPatch', () => {
     expect(findOccupantWorkstationByMachineId).toHaveBeenCalledWith('ghost-00000000');
   });
 
-  // ---- Cross-player WRITE: B writes A's workstation (decision D6). ----
+  // ---- Cross-player WRITE: B writes A's workstation. ----
 
   it("permits a guest cross-player session to write /tmp on a foreign player's workstation", async () => {
     const visitor = generateIdentity();

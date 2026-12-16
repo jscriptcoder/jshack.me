@@ -1,7 +1,7 @@
 /**
- * Terminal UI state — module-level Solid signals (per decisions.md D2:
- * module-level signals over Context). The terminal is an app singleton, so
- * the scrollback + input + cwd + patch journal live here, not in a provider.
+ * Terminal UI state — module-level Solid signals, chosen over Context. The terminal
+ * is an app singleton, so the scrollback + input + cwd + patch journal live here,
+ * not in a provider.
  *
  * Boot lifecycle: signal DECLARATIONS are module-level (they need no config),
  * but everything config-derived — identity, session, the patch API, cross-tab

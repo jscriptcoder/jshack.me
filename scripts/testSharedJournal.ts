@@ -1,4 +1,4 @@
-// Wire-payload smoke for the Story-3 shared-journal PK flip (Slice 1).
+// Wire-payload smoke for the shared journal: one row per (machine, path, writer).
 //
 // Exercises the REAL migrated schema + glue end to end against a running
 // `vercel dev` + local supabase:
@@ -133,7 +133,7 @@ check(
 );
 
 // 3. A SECOND writer (B) writes the SAME path with a LATER server timestamp
-//    (seeded directly; cross-player WRITE through the endpoint is Slice 2). The
+//    (seeded directly; a cross-player WRITE through the endpoint is testCrossPlayerWrite's). The
 //    machine-scoped read replays both chronologically → B's later write wins.
 await sr.from('patches').insert({
   writer_key: bob.publicKeyHex,

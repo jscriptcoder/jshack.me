@@ -1,5 +1,5 @@
 /**
- * nmap — host discovery on the connected LAN (generator epic, Story 2).
+ * nmap — host discovery on the connected LAN.
  *
  * Online on a home network, `nmap <target>` scans the player's LAN. The target
  * matches the legacy interface (`feedback_v2_match_legacy_command_interface`):

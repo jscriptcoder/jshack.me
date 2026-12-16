@@ -1,4 +1,4 @@
-// Wire-payload smoke for POST /api/network (resolveCrossPlayerFs) — Story 2, 2c+2d.
+// Wire-payload smoke for POST /api/network (resolveCrossPlayerFs), the cross-player read.
 //
 // The cross-player READ is the security-load-bearing path: a caller fetches A's
 // filesystem SERVER-side, pruned to the caller's TIER. The wire IS the threat

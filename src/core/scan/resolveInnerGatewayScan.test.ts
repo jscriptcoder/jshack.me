@@ -112,7 +112,7 @@ const deepPatchRow = (path: string, content: string | null): OwnerPatchRow => ({
   updated_at: '2026-08-26T00:00:00.000Z',
   writer_key: PLAYER.publicKeyHex,
 });
-/** The child gateway hanging on the inner router's deep layer (5b.4a) — a forward to
+/** The child gateway hanging on the inner router's deep layer — a forward to
  *  its `:22` must surface from the upstream scan so a reach to it passes its gate. */
 const CHILD = DEEP_LAYER.childGateway;
 if (CHILD === null) throw new Error('the inner router deep layer hangs no child gateway');

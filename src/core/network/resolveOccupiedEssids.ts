@@ -1,5 +1,5 @@
 /**
- * handleResolveOccupiedEssids — the organic-discovery read (Story 7).
+ * handleResolveOccupiedEssids — the organic-discovery read.
  *
  * Answers "which ESSIDs does anyone currently occupy?" to ANY verified identity.
  * It is the counterpart to the occupant-list read, with two deliberate inversions:

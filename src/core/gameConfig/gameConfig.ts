@@ -3,7 +3,7 @@
  * intro screen and persisted across loads.
  *
  * These three fields are CONFIG, not generation entropy: the Ed25519 identity
- * pubkey is the world seed (see network-generator epic). `rootPassword` later
+ * pubkey is the world seed. `rootPassword` later
  * becomes `md5(rootPassword)` in the generated `/etc/passwd`; `username` and
  * `machineName` shape the home dir + prompt.
  *

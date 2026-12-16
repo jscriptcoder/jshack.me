@@ -1,4 +1,4 @@
-// Wire-payload smoke for Story 5b.1b-ii — `ssh user@<inner>:<fwd port>` through a NAT
+// Wire-payload smoke: `ssh user@<inner>:<fwd port>` through a NAT
 // forward on the player's OWN inner gateway, landing a session on the hidden Layer-2
 // host. Drives the REAL /api/sessions (authCreateSessionInnerGateway) + /api/patches
 // endpoints against a running `vercel dev` + supabase, seeding alice's root session on
@@ -279,7 +279,7 @@ check(
 );
 
 // 4. PORT 22 → THE GATEWAY ITSELF — its own sshd, validated against its admin password,
-//    lands on the GATEWAY's id (5b.1a unbroken: `ssh root@<inner>` stays the gateway).
+//    lands on the GATEWAY's id: `ssh root@<inner>` still reaches the gateway itself.
 const r4 = await reach({ port: 22, username: 'root', password: GATEWAY_ROOT_PW });
 check(
   'port 22 → lands on the gateway id (root, its own sshd), never the deep host',

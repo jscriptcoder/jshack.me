@@ -1,4 +1,4 @@
-// Wire-payload smoke for D3 slice 6 — B reaches A's ftp door across the network, and A
+// Wire-payload smoke: B reaches A's ftp door across the network, and A
 // reads the whole visit out of their own log. Drives the REAL /api/sessions and
 // /api/patches endpoints against a running `vercel dev` + supabase, seeding A's AP, A's
 // forward and A's running daemon via service_role.

@@ -1,8 +1,7 @@
 /**
- * Seeded own-workstation base filesystem generator (network-generator epic,
- * Story 1). Replaces the hand-authored static tree in `ui/seed.ts`: the same
- * Ed25519 identity pubkey always yields the same `/etc/passwd` + home dirs,
- * observable today through `ls` / `cat`.
+ * Seeded own-workstation base filesystem generator. Replaces the hand-authored
+ * static tree in `ui/seed.ts`: the same Ed25519 identity pubkey always yields the
+ * same `/etc/passwd` + home dirs, observable today through `ls` / `cat`.
  *
  * Layering (keep primitives NPC-agnostic):
  *   - the shared box-FS toolkit (permission boundaries, node constructors,

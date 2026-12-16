@@ -1,12 +1,12 @@
 /**
- * handleResolveOccupants — the same-LAN occupant-list read (Story 7, slice 7.2a).
+ * handleResolveOccupants — the same-LAN occupant-list read.
  *
  * Answers "who else is on ESSID X?" to a VERIFIED occupant. Where the AP's public IP
  * keys on `public_ip` (last-writer-wins on a shared AP), occupancy keys on
  * `(essid, owner_key)` so every occupant coexists — this read is the cross-player
- * state the rest of Story 7 renders (the `nmap` merge, the same-LAN front door).
+ * state the same-LAN features render (the `nmap` merge, the same-LAN front door).
  *
- * LAN boundary (decision D11): real WiFi means you must be ON the LAN to enumerate
+ * LAN boundary: real WiFi means you must be ON the LAN to enumerate
  * it. The caller must stand on the ESSID — at home on it, or in a shell on a box that
  * is — as `resolveCallerVantage` places them from the verified pubkey, never a client
  * claim. Anyone else is refused before any list crosses the wire, blocking global

@@ -121,7 +121,7 @@ await sr.from('patches').insert([
 // A's opt-in NAT forward on the ROUTER: expose the workstation sshd on public :2222,
 // so B reaches the WS (as guest) under the router-routing model — `ssh guest@<pub>`
 // (port 22) would hit the root-only router instead. Needed for the cross-player `su`
-// confirm (Story 6.3).
+// confirm.
 const rootOnly = { read: ['root'], write: ['root'], execute: [] };
 await sr.from('patches').delete().eq('machine_id', A_ROUTER);
 await sr.from('patches').insert([
@@ -139,7 +139,7 @@ await sr.from('patches').insert([
 console.log('\n=== B should type in the browser ===');
 console.log(`  ssh guest@${PUBLIC_IP} -p 2222`);
 console.log(`  password: ${GUEST_PW}`);
-console.log(`  then (Story 6.3 su trace): su root  →  password: ${ROOT_PW}`);
+console.log(`  then (the su trace): su root  →  password: ${ROOT_PW}`);
 console.log(`  then: cat /var/log/auth.log   (expect "Successful su for root by guest")`);
 console.log(
   `  also: ls /srv ; cat /srv/loot.txt ; cat /srv/secret.txt ; cat /etc/passwd ; ls /root`,

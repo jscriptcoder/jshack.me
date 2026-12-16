@@ -1,6 +1,6 @@
 /**
  * `machineServing` — the ONE function that decides which machine a destination
- * port reaches behind a player's public IP (Story 5.1.2). The cross-player ssh
+ * port reaches behind a player's public IP. The cross-player ssh
  * gate consults it after materializing the router: where `scanResult` answers
  * "what ports are exposed", this answers "ssh to <publicIp>:<port> — whose box?".
  *

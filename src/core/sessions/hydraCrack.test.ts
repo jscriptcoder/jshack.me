@@ -1996,7 +1996,7 @@ const sameLanDeps = (
 
 describe('sweeping a fellow occupant of the same WiFi', () => {
   it("cracks the community on a neighbour's OWN agent, not a device the world drew", async () => {
-    // The prize slice 6 named and nothing could collect. Every community cracked before
+    // A prize the snmp door named and nothing could collect. Every community cracked before
     // this one belonged to a box the generator placed; this one is on a machine that
     // exists because a player installed an agent on it, and the string is the one their
     // own install planted.

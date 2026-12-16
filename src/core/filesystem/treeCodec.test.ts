@@ -4,8 +4,8 @@ import { dir, file, HOME_DIR, TRAVERSABLE_DIR } from '../generation/baseFs.js';
 import { deserializeTree, serializeTree } from './treeCodec.js';
 
 /**
- * The FS tree wire codec (Story 2, slice 2c). A cross-player read is SERVER-served
- * (D1): the server materializes + filters the owner's box and ships the resulting
+ * The FS tree wire codec. A cross-player read is SERVER-served:
+ * the server materializes + filters the owner's box and ships the resulting
  * `Directory` to the reader. But a `Directory.entries` is a `Map`, and
  * `JSON.stringify(new Map())` is `{}` — every entry silently vanishes. So the tree
  * must be converted to a plain-object form before it crosses the wire and rebuilt

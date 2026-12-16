@@ -1,9 +1,9 @@
-// Wire-payload smoke for Story 5.3 — brick → dark, BOTH directions. Drives the REAL
+// Wire-payload smoke: brick → dark, BOTH directions. Drives the REAL
 // /api/network + /api/sessions + /api/patches endpoints against a running `vercel dev`
 // + supabase, seeding A's occupancy + B's root sessions via service_role.
 //
 // Net-new under test (the locally-untypechecked api/ runtime):
-//   - WS brick (Story 5.3, the new dark-gate): B (root on A's WORKSTATION) `rm
+//   - WS brick (the dark-gate): B (root on A's WORKSTATION) `rm
 //     /boot/vmlinuz` on A's ws journal → the bricked ws drops its forwarded port from
 //     A's public scan and refuses ssh-via-forward (host_unreachable), even though its
 //     sshd pidfile lingers. The ROUTER still answers its own :22 (only the forward goes).

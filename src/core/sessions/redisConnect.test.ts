@@ -544,7 +544,7 @@ describe('a store on a hidden layer', () => {
 // the journal — because a client that could name a target box directly would be a
 // client that could reach a box its owner never published.
 //
-// The store here is the one slice 6 plants: drawn from the defender's own key, locked
+// The store here is the one every player box carries: drawn from the defender's own key, locked
 // to the root password in their own `/etc/passwd`. That lock is why nothing in this
 // block is a walk-in — between players there is always a secret, so `AUTH` is always
 // the next question.
@@ -565,7 +565,7 @@ const DEFENDER_LAN_IP = lanAddressFor(TARGET_ESSID, DEFENDER_OCTET);
 const DEFENDER_WS = 'workstation-c3d4e5f6';
 const DEFENDER_HOSTNAME = 'nebuchadnezzar';
 /** A password the PLAYER chose, so no wordlist the game hands out contains it. It is
- *  also this store's password, because slice 6 mirrors one onto the other — which is
+ *  also this store's password, because a box's store is locked with its root password — which is
  *  what puts the store out of a sweep's reach and inside the reach of whoever takes
  *  root. */
 const DEFENDER_ROOT_PW = 'correct-horse-battery-staple';

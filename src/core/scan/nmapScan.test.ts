@@ -33,7 +33,7 @@ import type { NonceStore } from '../signedRequest/nonceStore.js';
  * `handleNmapScan` is the server-side scan action: it verifies the signed
  * envelope, REGENERATES the caller's own LAN from the verified pubkey + essid,
  * and — server-internal — appends ONE aggregate `/var/log/kern.log` line to EACH
- * scanned host (the SSH-epic `appendMachineLog` pattern). Per-host, never per
+ * scanned host (the `appendMachineLog` pattern ssh's auth.log uses). Per-host, never per
  * probe; every up host except the player's own workstation (which is keyed by a
  * different machine_id); the line lists that host's own open ports. The line lands
  * on the host's shared journal keyed by machine_id and the ESSID's own STABLE writer
@@ -166,13 +166,13 @@ const expectedKernLine = (host: LanHost): string =>
 
 // A FIXED identity whose deterministic LAN gateway runs a service, so a test can
 // pin that the host's REAL port reaches the log line. The `.1` router always runs
-// ssh (port 22). The /24 is now ESSID-seeded (Story 7.1), so every identity on
+// ssh (port 22). The /24 is now ESSID-seeded, so every identity on
 // 'BEAN-THERE-WIFI' sits on 192.168.29 and its gateway is 192.168.29.1.
 const PORTED_IDENTITY: ReturnType<typeof generateIdentity> = {
   publicKeyHex: asPlayerKeyHex('7af20db688cbc12e66e5a499e232818a6a63011a641493c6cbc821a377cbbb32'),
   privateKeyHex: '88fd07c8eea8d81329435d6eefacf423aae078245e5a9b71940e1653573d7cf7',
 };
-// The `.1` router carries its owner-seeded name (Story 6.0), exactly as the
+// The `.1` router carries its owner-seeded name, exactly as the
 // regenerated LAN does — so the logged kern.log line names the real router.
 const PORTED_HOST: LanHost = {
   ip: '192.168.29.1',
@@ -444,7 +444,7 @@ describe('handleNmapScan', () => {
 });
 
 /**
- * Story 6.4 — own-LAN `.1` scan writes the REAL router record. The `.1` gateway is
+ * The own-LAN `.1` scan writes the REAL router record. The `.1` gateway is
  * reached at run time via `ssh root@.1` → `computeApGatewayId(ESSID)`; its coordinate
  * `hostMachineId('<router name>', essid)` is a DEAD-END record nobody reads. So the
  * scan line for the gateway host must land on `computeApGatewayId(ESSID)`, while a
@@ -541,7 +541,7 @@ describe('handleNmapScan — own-LAN .1 scan → real router record', () => {
 });
 
 /**
- * Story 7 — a same-WiFi scan also leaves a trace on a REAL fellow occupant's box. The
+ * A same-WiFi scan also leaves a trace on a REAL fellow occupant's box. The
  * own-LAN NPC tracing above regenerates the caller's OWN siblings; this path reads the
  * ESSID occupancy and, for a target matching a fellow occupant's LAN IP, writes a
  * kern.log line on that occupant's REAL workstation — owner-keyed (writer = the target

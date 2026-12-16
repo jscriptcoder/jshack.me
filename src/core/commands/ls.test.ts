@@ -239,7 +239,7 @@ describe('ls', () => {
 
 describe('ls -a (show hidden)', () => {
   it('includes entries starting with `.` and surfaces synthetic `.` and `..`', async () => {
-    // Without -a (Slice 2): `.hidden` is filtered, `.` and `..` are never
+    // Without -a: `.hidden` is filtered, `.` and `..` are never
     // emitted. With -a: all four show, sorted as `.`, `..`, `.hidden`,
     // `visible.txt` (ASCII: `.` < `..` < `.h` < `v`).
     const tree = buildDirectory({

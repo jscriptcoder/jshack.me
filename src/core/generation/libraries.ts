@@ -1,5 +1,5 @@
 /**
- * Shared-library generation (binary/availability model — Slice 3).
+ * Shared-library generation (the binary/availability model's `/lib`).
  *
  * Pre-installed system commands link shared libraries under `/lib/*.so`; a
  * command whose linked `.so` is missing fails with the canonical dynamic-linker

@@ -29,7 +29,7 @@ import type { MissionFile } from '../missions/missionLeak.js';
 import { SNMPD_CONF_PERMISSIONS } from '../snmp/conf.js';
 
 /**
- * `handleResolveCrossPlayerFs` is the cross-player READ (Story 2, slices 2c+2d):
+ * `handleResolveCrossPlayerFs` is the cross-player READ:
  * one identity (B) holding an active session on ANOTHER identity's (A's) workstation
  * fetches A's filesystem SERVER-side. The server rebuilds A's box from the persisted
  * identity, replays A's OWN patch journal over it, and prunes the tree to the

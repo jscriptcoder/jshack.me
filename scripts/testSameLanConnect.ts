@@ -1,4 +1,4 @@
-// Wire-payload smoke for Slice 7.4a — the same-WiFi LAN connect front door. A fellow
+// Wire-payload smoke: the same-WiFi LAN connect front door. A fellow
 // occupant B's `ssh guest@<A's LAN IP>` reaches A's workstation DIRECTLY over the
 // shared LAN (no router/NAT). Drives the REAL /api/sessions endpoint
 // (authCreateSessionSameLan) against a running `vercel dev` + supabase, seeding the

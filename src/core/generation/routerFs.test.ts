@@ -54,7 +54,7 @@ const ADMIN_HASH = 'deadbeefdeadbeefdeadbeefdeadbeef';
 const COMMUNITY_HASH = 'feedfacefeedfacefeedfacefeedface';
 
 /**
- * Story 5.1: the router's root ("admin") password and its sshd presence are
+ * The router's root ("admin") password and its sshd presence are
  * seeded from the owner key ALONE, so the SERVER can recover them cross-player
  * without the owner's config (mirroring `workstationGuestHash`). These pin
  * the seed contract through the public functions, not internals.
@@ -155,7 +155,7 @@ describe('seedApGatewayHostname', () => {
 });
 
 /**
- * Story 5b: an inner gateway is a SECOND router on the player's own LAN, fronting
+ * An inner gateway is a SECOND router on the player's own LAN, fronting
  * a deeper layer. Its admin password is seeded from the owner key AND its LAN octet
  * (a SEPARATE `inner-gw-admin-` stream from the edge router's `router-admin-`), so
  * the two routers never share a credential by construction.
@@ -194,7 +194,7 @@ describe('seedInnerGatewayAdminHash', () => {
 });
 
 /**
- * Story 5b: the inner gateway reuses the edge router's root-only toolkit
+ * The inner gateway reuses the edge router's root-only toolkit
  * (`buildRouterBaseFsFromIdentity`), but its admin hash is the octet-seeded inner
  * credential (never the edge's) and its sshd is always up — an inner gateway is a
  * reachable target by design.
@@ -229,7 +229,7 @@ describe('buildInnerGatewayBaseFs', () => {
 });
 
 /**
- * Story 5b: a switch is the SECOND inner-gateway device type — the router's
+ * A switch is the SECOND inner-gateway device type — the router's
  * mechanical opposite. It reuses the inner-gateway root-only toolkit and its
  * octet-seeded admin credential, but instead of a NAT `rules.v4` it owns an
  * `/etc/switch/acl.conf` access-control list. A switch forwards nothing, so the
@@ -602,7 +602,7 @@ const passwdRows = (fs: Directory): readonly (readonly string[])[] =>
     .map((line) => line.split(':'));
 
 /**
- * Story 5.1: the router is a DISTINCT machine bearing the public IP. Its base FS
+ * The router is a DISTINCT machine bearing the public IP. Its base FS
  * is a root-only Linux box (no player/guest), a full toolchain so `nano`/`ls`/
  * `cat` resolve, a `/boot` brick surface, and `/etc/iptables/rules.v4` as the
  * single NAT source of truth — seeded with NO active forward (opt-in default).

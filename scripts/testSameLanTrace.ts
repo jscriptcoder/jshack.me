@@ -1,4 +1,4 @@
-// Wire-payload smoke for Slice 7.5a — a same-WiFi LAN connect (and the su that follows)
+// Wire-payload smoke: a same-WiFi LAN connect (and the su that follows)
 // leaves a truthful trace on the TARGET's shared WORKSTATION auth.log, sourced from the
 // attacker's LAN IP. Drives the REAL /api/sessions endpoints (authCreateSessionSameLan +
 // suElevate) against a running `vercel dev` + supabase, seeding A's and B's occupancy +

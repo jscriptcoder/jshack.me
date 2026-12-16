@@ -1,4 +1,4 @@
-// Wire-check for CONTRACT NETWORKS (missions slice 1) — the server-only engine driven end
+// Wire-check for CONTRACT NETWORKS — the server-only engine driven end
 // to end against a running `vercel dev` + supabase, staging jobs through the REAL
 // `scripts/hireme.ts` and reaching their 195 addresses through the REAL /api endpoints.
 //

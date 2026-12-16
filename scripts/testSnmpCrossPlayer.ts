@@ -2,7 +2,7 @@
 // point they have never stood on, reached only by the address the internet routes it by.
 // Drives the REAL /api/sessions endpoint against a running `vercel dev` + supabase.
 //
-// This is the whole D8 arc end to end, and the first live proof that the four doors
+// This is the snmp door end to end, and the first live proof that the four doors
 // resolve the SAME box from a public address: nmap's world, hydra's sweep, the walk's
 // read and the set's write, plus ssh walking through the door the set opened.
 //
@@ -21,8 +21,8 @@
 //     server-side. The ESSID on B's request names their own wifi, and judged by it every
 //     address inside A's LAN would be refused.
 //   - whose row the gateway's log accretes under, with two strangers writing to it.
-//   - the filter closing the agent to the world, which slice 6 could only ever exercise
-//     from inside a LAN.
+//   - the filter closing the agent to the world, which no check from inside a LAN can
+//     exercise.
 //
 // Usage (with v2 supabase + vercel dev running on 3100):
 //   npx dotenv -e .env.development.local -- npx tsx scripts/testSnmpCrossPlayer.ts

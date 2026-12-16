@@ -90,8 +90,8 @@ import { randomInt, randomUUID } from 'node:crypto';
 // but its runtime correctness (column names, constraints) is only proven by the
 // wire-check scripts against a live endpoint.
 //
-// Replay protection uses a noop nonce store locally (Upstash wiring lands with
-// cross-player writes, Story 3). Same posture as /api/patches and /api/sessions.
+// Replay protection uses a noop nonce store. Same posture as /api/patches and
+// /api/sessions.
 const noopNonceStore: NonceStore = async () => ({ fresh: true });
 
 type QuerySpec = {
@@ -1316,9 +1316,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (actionOf(req.body) === 'resolveOccupants') {
-    // Same-LAN occupant enumeration (Story 7): a caller standing on the ESSID — at home
-    // on it, or in a shell on a box that is — asks who is on its LAN (decision D11 — you
-    // must be ON the LAN to enumerate it). The composite PK's
+    // Same-LAN occupant enumeration: a caller standing on the ESSID — at home
+    // on it, or in a shell on a box that is — asks who is on its LAN. You
+    // must be ON the LAN to enumerate it, as on a real WiFi. The composite PK's
     // leading `essid` column serves this `... WHERE essid = $1` read.
     const listOccupantsByEssid = async (essid: string) => {
       const { data, error } = await supabase
@@ -1408,7 +1408,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (actionOf(req.body) === 'resolveOccupiedEssids') {
-    // Organic-discovery read (Story 7): any verified identity asks which ESSIDs are
+    // Organic-discovery read: any verified identity asks which ESSIDs are
     // currently occupied, so airodump-ng can inject them for discovery. UNGATED (you learn
     // a network exists before joining it) and NAME-ONLY — only the essid column is
     // selected, so no occupant identity crosses the wire. The handler de-duplicates

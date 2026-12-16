@@ -9,7 +9,7 @@ import { asAbsPath } from '../types.js';
 import type { Command, CommandEnv, CommandResult, PatchApi, TerminalLine } from './types.js';
 
 /**
- * Slice 1 of the binary/availability model: a command only runs when its
+ * The binary/availability model: a command only runs when its
  * `/bin/<name>` binary exists on the CURRENT machine and the session tier may
  * execute it — otherwise the canonical bash error. The wrapper reads `env.fs`
  * at execution time (per-machine, mutable), so removing/restoring a binary
@@ -535,7 +535,7 @@ describe('commandRegistry gating (registry wiring)', () => {
       bin: buildDirectory({
         ls: buildFile('', { owner: 'root', perms: { execute: ['root', 'user', 'guest'] } }),
       }),
-      // ls also links libpcre (slice 3) — present so it isn't linker-gated here.
+      // ls also links libpcre — present so it isn't linker-gated here.
       lib: buildDirectory({ 'libpcre.so': libFile() }),
       tmp: buildDirectory({ 'note.txt': buildFile('x', { owner: 'alice' }) }),
     });
@@ -580,7 +580,7 @@ const treeWithSbinBinary = (name: string) =>
     }),
   });
 
-describe('wrapWithBinaryCheck — /usr/bin resolution + apt-install hint (slice 2)', () => {
+describe('wrapWithBinaryCheck — /usr/bin resolution + apt-install hint', () => {
   it('resolves a binary from /usr/bin when it is not in /bin', async () => {
     // aircrack-ng is a pre-installed apt tool: it lives in /usr/bin, not /bin.
     const wrapped = wrapWithBinaryCheck(echoArgsCommand('aircrack-ng'));
@@ -695,7 +695,7 @@ const treeWithLibs = (libNames: readonly string[]) =>
     lib: buildDirectory(Object.fromEntries(libNames.map((name) => [`${name}.so`, libFile()]))),
   });
 
-describe('wrapWithLibraryCheck — library dependency gating (slice 3)', () => {
+describe('wrapWithLibraryCheck — library dependency gating', () => {
   it('runs a command when every linked library is present', async () => {
     // ls links libpcre; with /lib/libpcre.so present it runs normally.
     const wrapped = wrapWithLibraryCheck(echoArgsCommand('ls'));
@@ -780,7 +780,7 @@ describe('wrapWithLibraryCheck — library dependency gating (slice 3)', () => {
   });
 });
 
-describe('commandRegistry — binary + library gating composed (slice 3)', () => {
+describe('commandRegistry — binary + library gating composed', () => {
   it('reports the linker error when the binary is present but a linked library is missing', async () => {
     const ls = commandRegistry.get('ls');
     if (ls === undefined) throw new Error('ls not registered');

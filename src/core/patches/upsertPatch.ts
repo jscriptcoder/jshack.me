@@ -8,7 +8,7 @@
  * writer_key from the VERIFIED pubkey (never a client claim) → upsert. The
  * payload schema rejects a client-supplied player_key/writer_key outright.
  *
- * Shared journal (Story 3): a row is keyed `(machine_id, path, writer_key)`, so
+ * Shared journal: a row is keyed `(machine_id, path, writer_key)`, so
  * `writer_key` is the PROVENANCE of this row (who wrote it) — multiple writers'
  * edits to one file coexist and replay chronologically. The own-box read keys on
  * `machine_id` (the machine owns the journal), not on the writer.
@@ -107,7 +107,7 @@ export type UpsertPatchDeps = RebootSequenceDeps & {
     readonly path: string;
   }) => Promise<ListPathPatchesResult>;
   /** Reverse-look-up a registered foreign workstation by its machine_id — the L2
-   *  cross-player branch (D6) rebuilds the owner's tree from this. */
+   *  cross-player branch rebuilds the owner's tree from this. */
   /** Same-LAN fallback for L2 when no occupancy row exists (a shared-AP occupant evicted
    *  by a later joiner) — resolves the workstation from the occupancy table. */
   readonly findOccupantWorkstationByMachineId: FindOccupantWorkstationByMachineId;
