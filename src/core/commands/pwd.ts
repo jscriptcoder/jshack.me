@@ -17,8 +17,6 @@ export const pwd: Command = {
   name: 'pwd',
   description: 'Print the working directory',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'pwd',
     description: 'Print the absolute path of the current shell working directory.',

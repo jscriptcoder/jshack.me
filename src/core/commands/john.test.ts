@@ -396,12 +396,6 @@ describe('john as the player watches it', () => {
     expect(text).toContain('Cracking 1 password hash...');
     expect(text).toContain('1/1 password hash cracked');
   });
-
-  it('is available on any machine, needing only its binary', () => {
-    // Declared metadata, but the honest declaration: nothing in john restricts it
-    // to the player's own workstation, unlike hydra.
-    expect(john.availability).toEqual({ kind: 'any-machine' });
-  });
 });
 
 /** The wordlist path is the shared one every credential tool reads, so a

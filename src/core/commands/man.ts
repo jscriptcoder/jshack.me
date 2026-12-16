@@ -107,8 +107,6 @@ export const man: Command = {
   name: 'man',
   description: 'Display the manual for a command',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'man <command>',
     description:

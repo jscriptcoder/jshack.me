@@ -67,8 +67,6 @@ const probe: Command = {
   name: 'probe',
   description: 'Report the arguments and flags it was given',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '-l': 'boolean', '-p': 'string' },
   execute: async (_env, args, flags) => ({
     kind: 'sync',
@@ -551,8 +549,6 @@ describe('a run the player interrupted', () => {
         name: 'probe',
         description: 'Pretend to scan a host',
         category: 'general',
-        tier: 'guest',
-        availability: { kind: 'any-machine' },
         execute: runs,
       },
       runs,

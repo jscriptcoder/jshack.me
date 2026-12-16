@@ -212,8 +212,6 @@ export const redisCli: Command = {
   name: 'redis-cli',
   description: 'Open a key-value store on a remote machine',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'localhost-only' },
   // What it opens is a prompt, so there has to be a terminal for the prompt to be in.
   withoutTty: 'redis-cli: must be run from a terminal',
   withoutScript: 'redis-cli: cannot be run from a script',

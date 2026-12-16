@@ -42,7 +42,6 @@
 
 import {
   PATCH_ERROR_REASON,
-  type AvailabilityRule,
   type Command,
   type CommandEnv,
   type CommandExample,
@@ -87,7 +86,6 @@ export type Daemon = {
    *  nginx that came up. */
   readonly alreadyRunning: string;
   readonly description: string;
-  readonly availability: AvailabilityRule;
   /** The manual's DESCRIPTION prose. The synopsis and the `[port]` argument are
    *  derived instead — every daemon takes the same argument, defaulting to its
    *  own catalog port. */
@@ -222,8 +220,6 @@ const daemonCommand = (daemon: Daemon): Command => ({
   name: daemon.name,
   description: daemon.description,
   category: 'network',
-  tier: 'root',
-  availability: daemon.availability,
   manual: {
     synopsis: `${daemon.name} [port]`,
     description: daemon.manualDescription,
@@ -265,7 +261,6 @@ const SSHD: Daemon = {
   // the command is meaningful anywhere — on the workstation now, on machines you
   // enter later. (Today's gate is the binary's FS presence; this field is
   // declarative until remote sessions consume it.)
-  availability: { kind: 'any-machine' },
   manualDescription:
     'Start the OpenSSH server daemon, opening the SSH port (default 22) on this machine so it accepts incoming connections. Must be run as root (run "su" first). Refuses to start if sshd is already running.',
   examples: [
@@ -284,7 +279,6 @@ const VSFTPD: Daemon = {
   // command is meaningful anywhere. The ftp CLIENT is apt-gated instead — the real
   // asymmetry the world already models, since `scp` arrives with openssh and `ftp`
   // does not.
-  availability: { kind: 'any-machine' },
   manualDescription:
     'Start the FTP server daemon, opening the FTP port (default 21) on this machine so it accepts incoming connections. Must be run as root (run "su" first). Refuses to start if vsftpd is already running.',
   examples: [
@@ -308,7 +302,6 @@ const webServerDaemon = ({
   banner,
   alreadyRunning: 'web server already running',
   description,
-  availability: { kind: 'installed-package', packageName: name },
   manualDescription:
     `Start the ${banner} web server, opening the HTTP port (default 80) on this machine and publishing /var/www/html to anyone who can reach it. ` +
     'Must be run as root (run "su" first). Only one web server can run at a time — nginx and apache2 compete for the same port.',
@@ -336,7 +329,6 @@ const MYSQLD: Daemon = {
   banner: 'MySQL server',
   alreadyRunning: 'already running',
   description: 'MySQL database server daemon',
-  availability: { kind: 'installed-package', packageName: 'mysql' },
   manualDescription:
     'Start the MySQL database server, opening the database port (default 3306) on this machine ' +
     "so it accepts incoming connections. The accounts it answers to are the DATABASE's own, not " +
@@ -364,7 +356,6 @@ const REDIS: Daemon = {
   banner: 'Redis server',
   alreadyRunning: 'already running',
   description: 'Redis key-value store daemon',
-  availability: { kind: 'installed-package', packageName: 'redis' },
   manualDescription:
     'Start the Redis key-value store, opening the store port (default 6379) on this machine so ' +
     'it accepts incoming connections. There are no accounts: the store answers to a single ' +
@@ -389,7 +380,6 @@ const SNMPD: Daemon = {
   banner: 'SNMP agent',
   alreadyRunning: 'already running',
   description: 'SNMP agent daemon',
-  availability: { kind: 'installed-package', packageName: 'snmp' },
   manualDescription:
     'Start the SNMP agent, opening the management port (default 161/udp) on this machine so it ' +
     'answers queries about itself. There are no accounts: the agent answers to a community ' +
@@ -421,7 +411,6 @@ const NAMED: Daemon = {
   banner: 'name server',
   alreadyRunning: 'already running',
   description: 'Start the BIND name server',
-  availability: { kind: 'installed-package', packageName: 'bind9' },
   manualDescription:
     'Start the BIND name server, opening port 53 on this machine so it answers zone ' +
     'transfers for the network it is authoritative for. There are no accounts: what a ' +

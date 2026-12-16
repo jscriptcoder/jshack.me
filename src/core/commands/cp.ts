@@ -154,8 +154,6 @@ export const cp: Command = {
   name: 'cp',
   description: 'Copy files and directories',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '-r': 'boolean', '-R': 'boolean' },
   manual: {
     synopsis: 'cp [-r] <source> [sources...] <destination>',

@@ -89,8 +89,6 @@ export const snmpset: Command = {
   name: 'snmpset',
   description: 'Reconfigure a network device over SNMP',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'installed-package', packageName: 'snmp' },
   manual: {
     synopsis: 'snmpset <host>[:<port>] <community> <oid>=<value>',
     description:

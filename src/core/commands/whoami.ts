@@ -18,8 +18,6 @@ export const whoami: Command = {
   name: 'whoami',
   description: 'Print current user name',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'whoami',
     description:

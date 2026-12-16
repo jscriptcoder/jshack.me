@@ -754,8 +754,6 @@ export const mail: Command = {
   name: 'mail',
   description: 'Read and send emailit.io mail',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'installed-package', packageName: 'mailutils' },
   flags: { '-A': 'string' },
   // The password prompts need somebody to ask. Reading and logging out ask nothing; send
   // and reply need nano only when typed, which `write` asks about itself.

@@ -216,8 +216,6 @@ export const su: Command = {
   name: 'su',
   description: 'Switch user',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'localhost-only' },
   // The password prompt has nowhere to appear, which is why a backdoor cannot be
   // escalated out of — the one thing that keeps a found listener worth less than
   // a cracked login.

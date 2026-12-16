@@ -58,8 +58,6 @@ export const newGame: Command = {
   name: 'new-game',
   description: 'Wipe all progress and start a new game',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '--yes': 'boolean', '-y': 'boolean' },
   manual: {
     synopsis: 'new-game [-y|--yes]',

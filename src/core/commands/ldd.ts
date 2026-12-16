@@ -85,8 +85,6 @@ export const ldd: Command = {
   name: 'ldd',
   description: 'Print the shared libraries a command links',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'ldd <command-or-path>',
     description:

@@ -93,8 +93,6 @@ export const strings: Command = {
   name: 'strings',
   description: 'Extract printable strings from a file',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'strings <file>',
     description:

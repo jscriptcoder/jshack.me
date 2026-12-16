@@ -111,8 +111,6 @@ export const mv: Command = {
   name: 'mv',
   description: 'Move or rename files and directories',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'mv <source> [sources...] <destination>',
     description:

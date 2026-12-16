@@ -77,8 +77,6 @@ export const effects: Command = {
   name: 'effects',
   description: 'List or switch the screen effects',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'effects [effect on|off]',
     description:

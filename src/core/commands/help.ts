@@ -100,8 +100,6 @@ export const help: Command = {
   name: 'help',
   description: 'Display list of available commands',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'help',
     description:

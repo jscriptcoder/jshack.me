@@ -616,13 +616,11 @@ describe('ssh-copy-id', () => {
     },
   );
 
-  it('is open to any account, available as scp is', () => {
+  it('is listed with the network commands and refused without a terminal', () => {
     expect(sshCopyId.name).toBe('ssh-copy-id');
     // `help` lists it with the commands that reach other machines.
     expect(sshCopyId.category).toBe('network');
     // A script has no one to type the password, so it is refused there.
     expect(sshCopyId.withoutTty).toBe('ssh-copy-id: must be run from a terminal');
-    expect(sshCopyId.tier).toBe('guest');
-    expect(sshCopyId.availability).toEqual({ kind: 'localhost-only' });
   });
 });

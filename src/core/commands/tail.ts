@@ -52,8 +52,6 @@ export const tail: Command = {
   name: 'tail',
   description: 'Print the last lines of a file',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '-n': 'string' },
   bareNumberFlag: '-n',
   manual: {

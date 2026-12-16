@@ -155,10 +155,8 @@ export const whois: Command = {
   name: 'whois',
   description: 'Look up who holds an address or a domain',
   category: 'network',
-  tier: 'guest',
   // Bought rather than shipped: `apt install whois` puts it in /usr/bin, on the player's
   // box or on any box they have rooted.
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'whois <ip|domain>',
     description:

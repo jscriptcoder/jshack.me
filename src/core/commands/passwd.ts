@@ -219,8 +219,6 @@ export const passwd: Command = {
   name: 'passwd',
   description: 'Change an account password',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'localhost-only' },
   withoutTty: 'passwd: must be run from a terminal',
   withoutScript: 'passwd: cannot be run from a script',
   manual: {

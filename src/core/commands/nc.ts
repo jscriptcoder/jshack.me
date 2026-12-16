@@ -447,10 +447,8 @@ export const nc: Command = {
   name: 'nc',
   description: 'Netcat — open a raw connection to a port',
   category: 'network',
-  tier: 'guest',
   // Installed, never shipped: netcat is the tool an intruder brings with them, so a
   // box only has it because someone put it there.
-  availability: { kind: 'installed-package', packageName: 'netcat' },
   // The listen form is EXEMPT, and deliberately so: planting a backdoor on a
   // box is one of the best things a script can do, and `nc -l` returns a plain
   // line rather than hopping anywhere. The connect form pushes a session the

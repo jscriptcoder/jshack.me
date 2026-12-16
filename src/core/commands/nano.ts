@@ -59,8 +59,6 @@ export const nano: Command = {
   name: 'nano',
   description: 'Edit a file in a full-screen editor',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   // curses has no screen to draw on; the wording is the real one's.
   withoutTty: 'Error opening terminal: unknown',
   withoutScript: 'nano: cannot be run from a script',

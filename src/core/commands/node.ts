@@ -120,8 +120,6 @@ export const node: Command = {
   name: 'node',
   description: 'Run a JavaScript file',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'installed-package', packageName: 'node' },
   manual: {
     synopsis: 'node [script] [arguments]',
     description:

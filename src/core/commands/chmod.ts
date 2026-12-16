@@ -213,8 +213,6 @@ export const chmod: Command = {
   name: 'chmod',
   description: 'Change file permissions',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   // Declared so the command can refuse them in its own words. Undeclared, the
   // shell would answer `unrecognized option`, which reads as a typo rather than
   // as a capability this box deliberately does not have.

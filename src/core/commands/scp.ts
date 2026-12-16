@@ -285,8 +285,6 @@ export const scp: Command = {
   name: 'scp',
   description: 'Copy a file to a remote machine over SSH',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'localhost-only' },
   // Rides sshd, and prompts for the same password nobody can type here.
   withoutTty: 'scp: must be run from a terminal',
   flags: { '-p': 'string', '-i': 'string' },

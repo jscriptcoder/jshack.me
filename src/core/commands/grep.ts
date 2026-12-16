@@ -195,8 +195,6 @@ export const grep: Command = {
   name: 'grep',
   description: 'Search file contents for a pattern',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '-l': 'boolean', '-c': 'boolean', '-i': 'boolean', '-r': 'boolean' },
   manual: {
     synopsis: 'grep <pattern> [path] [-l] [-c] [-i] [-r]',

@@ -137,8 +137,6 @@ export const mkdir: Command = {
   name: 'mkdir',
   description: 'Create directories',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '-p': 'boolean' },
   manual: {
     synopsis: 'mkdir [-p] <path> [paths...]',

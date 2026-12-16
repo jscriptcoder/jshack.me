@@ -113,8 +113,6 @@ export const snmpwalk: Command = {
   name: 'snmpwalk',
   description: 'Read a network device over SNMP',
   category: 'network',
-  tier: 'guest',
-  availability: { kind: 'installed-package', packageName: 'snmp' },
   manual: {
     synopsis: 'snmpwalk <host> [community]',
     description:

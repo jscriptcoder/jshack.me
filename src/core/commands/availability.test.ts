@@ -38,8 +38,6 @@ const echoArgsCommand = (name: string): Command => ({
   name,
   description: 'fake echo-args command',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   execute: async (_env: CommandEnv, args: readonly string[]): Promise<CommandResult> => ({
     kind: 'sync',
     lines: [{ kind: 'text', content: args.join(',') } satisfies TerminalLine],
@@ -138,12 +136,11 @@ describe('wrapWithBinaryCheck', () => {
     expect(result.kind === 'sync' && result.exitCode).toBe(127);
   });
 
-  it('preserves the wrapped command metadata (name, category, tier, manual)', () => {
+  it('preserves the wrapped command metadata (name, category)', () => {
     const original = echoArgsCommand('ls');
     const wrapped = wrapWithBinaryCheck(original);
     expect(wrapped.name).toBe('ls');
     expect(wrapped.category).toBe(original.category);
-    expect(wrapped.tier).toBe(original.tier);
   });
 });
 

@@ -142,8 +142,4 @@ describe('starting the store daemon', () => {
     // keeps them from becoming two daemons that disagree about the port.
     expect(DAEMONS['redis-server']?.spec).toBe(SERVICE_CATALOG.redis);
   });
-
-  it('is not runnable until the package that provides it is installed', async () => {
-    expect(redisServer.availability).toEqual({ kind: 'installed-package', packageName: 'redis' });
-  });
 });

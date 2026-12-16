@@ -49,8 +49,6 @@ export const wc: Command = {
   name: 'wc',
   description: 'Count the lines and words of a file',
   category: 'filesystem',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   flags: { '-l': 'boolean', '-w': 'boolean' },
   stacking: true,
   manual: {

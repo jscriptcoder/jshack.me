@@ -81,12 +81,10 @@ const pipeCommands: ReadonlyMap<string, Command> = new Map([
 
 const baseFixture = (
   name: string,
-): Pick<Command, 'name' | 'description' | 'category' | 'tier' | 'availability'> => ({
+): Pick<Command, 'name' | 'description' | 'category'> => ({
   name,
   description: `fixture: ${name}`,
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
 });
 
 /** A fixture that emits a fixed set of lines as a SYNC result — used to prove
@@ -234,8 +232,6 @@ describe('runCommandLine', () => {
       name: 'stackless',
       description: 'fixture: no stacking opt-in',
       category: 'general',
-      tier: 'guest',
-      availability: { kind: 'any-machine' },
       flags: { '-a': 'boolean', '-b': 'boolean' },
       execute: async () => ({
         kind: 'sync',

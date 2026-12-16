@@ -77,8 +77,6 @@ export const airmonNg: Command = {
   name: 'airmon-ng',
   description: 'Enable/disable wireless monitor mode',
   category: 'wifi',
-  tier: 'guest',
-  availability: { kind: 'localhost-only' },
   manual: {
     synopsis: 'airmon-ng <start|stop> <interface>',
     description:

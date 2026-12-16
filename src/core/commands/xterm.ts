@@ -26,8 +26,6 @@ export const xterm: Command = {
   name: 'xterm',
   description: 'Open another terminal in a new browser tab',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'xterm',
     description:

@@ -22,8 +22,6 @@ export const author: Command = {
   name: 'author',
   description: 'Show the card of the person who wrote this',
   category: 'general',
-  tier: 'guest',
-  availability: { kind: 'any-machine' },
   manual: {
     synopsis: 'author',
     description:

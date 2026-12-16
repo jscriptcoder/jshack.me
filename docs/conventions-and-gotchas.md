@@ -849,8 +849,8 @@ survivor LINE NUMBERS against what the slice actually touched.** Here every surv
 so the honest sentence is "the timeouts were masking these", not "this slice weakened the tests".
 
 **A `Command`'s declarative block is an accepted survivor class — with ONE exception worth
-knowing.** `description`, `tier`, `availability`, `manual.*` and `arguments[]` have no production
-consumer (verified by grep), so their mutants survive and a test asserting them pins data rather
+knowing.** `description`, `manual.*` and `arguments[]` have no production consumer beyond
+`help` and `man` printing them (verified by grep), so their mutants survive and a test asserting them pins data rather
 than behaviour. But **`flags` IS consumed** — `runLine.ts` parses argv against it, so
 `flags: { '-i': 'boolean' }` → `{}` would send `curl -i http://x` off to fetch the URL `-i`.
 It survives only because command tests call `command.execute(env, args, flagMap)` directly and
@@ -1531,7 +1531,7 @@ state costs you more than one wrong attempt.
   `commands/daemon.ts` is one implementation behind four front doors (`sshd`, `vsftpd`, `nginx`,
   `apache2`); it was three near-identical modules until D4 slice 0 collapsed them. The descriptor
   carries only what differs — the command name, the catalog row it binds, the `Starting <banner>`
-  line, the already-running wording, availability, and the manual prose. The gate ladder
+  line, the already-running wording, and the manual prose. The gate ladder
   (**root → port validity → already-running**, in that order), the pidfile write, the
   `STARTUP_DELAY_MS` beat and the streamed shape are shared, because a second door that refused
   differently from the first would be a second set of rules to learn for no gain. Do not add a
@@ -1679,15 +1679,15 @@ state costs you more than one wrong attempt.
   Both rules are evaluated by ONE shared helper each — `refuseFromScript` in `commandContext.ts`,
   `refuseWithoutTty` beside `hasTty` in `runLine.ts` — because the shell and the script path both
   enforce them, and two copies would let a script reach a prompt a player could not.
-- **`Command.availability`, `Command.tier` and `Command.description` are DOCUMENTATION — nothing
-  reads them at runtime.** The binary gate resolves `/bin`, `/usr/bin`, `/usr/sbin` by the command's
-  NAME, and the `apt install <pkg>` hint comes from `packageForBinary(name)` reading the apt
-  catalog, so `availability: { kind: 'installed-package', packageName: 'gpg' }` changes nothing if
-  it is deleted. `types.ts` already admits this happened to `AvailabilityRule`; D10 slice 5's
-  mutation run measured it (five survivors, all on those three fields, all unkillable by any
-  behaviour test). Two consequences: do not write tests asserting those literals — that is coverage
-  theatre — and do not trust a declaration to enforce anything. Gating is filesystem-driven, by
-  design, so removing a binary is what makes a command not-found.
+- **Whether a command runs is decided by the box's filesystem, never by a declaration on the
+  `Command`.** The binary gate resolves `/bin`, `/usr/bin`, `/usr/sbin` by the command's NAME and
+  reads the binary's own execute permissions, and the `apt install <pkg>` hint comes from
+  `packageForBinary(name)` reading the apt catalog. `Command` used to carry a `tier` and an
+  `availability` rule that read like enforcement and that nothing read; mutation runs measured
+  them as unkillable survivors on every command, and both were deleted. Removing a
+  binary is what makes a command not-found. Do not add a declarative gate back without the
+  reader that enforces it, and do not write tests asserting a `Command`'s descriptive literals
+  (`description`, `manual.*`): that is coverage theatre.
 - **`env.fs` is a POINT-IN-TIME SNAPSHOT. A command that patches and then re-reads sees the
   world as it was before its own write.** `buildCommandEnv` calls `createFsView(args.root, …)`
   once, with `root: activeRoot()` evaluated at build time — the comment on `commandChain` in
