@@ -2257,6 +2257,30 @@ agreed order:
     retired. Found beside it: `scripts/testContractorsRoll.ts` failed 2/7 since #825 (v0.501.1)
     changed the roll's lines from `<li>` to `<p>`. ✅ It reads the new lines, 7/7 (2026-12-14).
     **Pick up here (2026-12-11):** the owner's choice from `backlog.md`.
+73. ✅ **The small backlog items (v0.513.0, PRs #841–#843, merged 2026-12-16).** Five small
+    `backlog.md` entries, fixed or closed:
+    - **nmap's SERVICE column guesses** (v0.513.0, #841): a plain scan names each open port by
+      what usually runs on that port (the service catalog's default ports plus common well-known
+      ones), so sshd moved to 2222 reads `EtherNetIP-1`, a listener on 4444 `krb524`, and an
+      unlisted port `unknown`; `-sV` names the service really there. The man page and the
+      hackademy's "What is it running" chapter say so. Bundle ceiling 321,624 B.
+    - **`Command.tier` and `Command.availability` deleted** (#842): nothing read either; whether
+      a command runs is decided by the binary on the box, as `conventions-and-gotchas.md` §6 now
+      says.
+    - **Plan tags in comments** (#843): about 160 tags across 102 files replaced by the reason
+      each stood for; two stale comments (`nmapScan.ts`'s per-viewer rows, `machineRole.ts`'s
+      "until D6") now describe the code. `backlog.md` keeps the grep that catches a new tag.
+    - **Services on routers and switches**: already closed in code (`hostServices` returns
+      nothing for a non-machine; router firmware places only ssh and snmp).
+    - **The intermittent full-suite failure, named**: CPU starvation. Every failure is a 30 s
+      timeout in a whole-world sweep test, on a run far slower than a clean one (909 s against
+      about 230 s); an idle rerun passes. `backlog.md` records how to tell.
+
+    Mutation gate: #841's port guess 2 killed / 0 survived (the table's rows survive by design,
+    since a test could only copy them); #842 and #843 N/A, deletion and comments only. Full
+    suite 12,623/12,623 on #841. No migration and no wire-check: nothing in `api/` changed
+    behaviour. No browser run: the change is one column of nmap's output, covered by its tests.
+    **Pick up here (2026-12-16):** the owner's choice from `backlog.md`.
 
 When a new slice starts, it gets its own `plans/*.md` while it is IN FLIGHT, with a top block
 carrying live status + as-built, and is retired on close-out — between slices there is no slice plan
