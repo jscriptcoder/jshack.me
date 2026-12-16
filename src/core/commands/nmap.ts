@@ -30,9 +30,9 @@ import { generateHomeLan, type LanHost } from '../generation/generateHomeLan.js'
 import { isPublicIp } from '../generation/ip.js';
 import { parseScanTarget, hostsInScanTarget } from '../network/scanTarget.js';
 import { mergeLanOccupants, withSelfHost } from '../network/mergeLanOccupants.js';
-import { readOpenPorts, type OpenPort } from '../services/pidfile.js';
+import { readOpenPorts, UNKNOWN_SERVICE, type OpenPort } from '../services/pidfile.js';
 import { gameDayAt } from '../cve/worldClock.js';
-import { serviceByName } from '../services/serviceCatalog.js';
+import { SERVICE_CATALOG, serviceByName } from '../services/serviceCatalog.js';
 import { resolveDeepScanHosts } from '../scan/deepScanHosts.js';
 import { resolveAccessPointBox } from '../scan/accessPointBox.js';
 import type { ChainLink } from '../generation/lanTopology.js';
@@ -112,6 +112,44 @@ const protocolOf = (service: string): string => serviceByName(service)?.protocol
 
 const portCell = (entry: OpenPort): string => `${entry.port}/${protocolOf(entry.service)}`;
 
+/** What usually listens on a port, by real nmap's services table: every catalog
+ *  service's own port, plus the well-known ports a moved service or a planted listener
+ *  is likely to land on. Small on purpose. It is flavour, and a port it leaves out
+ *  reads `unknown`, which is what real nmap says of an unlisted port too. */
+const USUAL_SERVICE_BY_PORT: ReadonlyMap<number, string> = new Map([
+  ...Object.values(SERVICE_CATALOG).map((spec): [number, string] => [
+    spec.defaultPort,
+    spec.service,
+  ]),
+  [23, 'telnet'],
+  [25, 'smtp'],
+  [110, 'pop3'],
+  [143, 'imap'],
+  [443, 'https'],
+  [445, 'microsoft-ds'],
+  [1337, 'waste'],
+  [2121, 'ccproxy-ftp'],
+  [2222, 'EtherNetIP-1'],
+  [3389, 'ms-wbt-server'],
+  [4444, 'krb524'],
+  [5432, 'postgresql'],
+  [5900, 'vnc'],
+  [6667, 'irc'],
+  [8000, 'http-alt'],
+  [8022, 'oa-system'],
+  [8080, 'http-proxy'],
+  [8443, 'https-alt'],
+  [12345, 'netbus'],
+  [31337, 'Elite'],
+]);
+
+/** The SERVICE cell. Without -sV, real nmap only looks the port up and never asks what
+ *  answers there, so a plain scan's name is a guess a player cannot take as evidence:
+ *  a moved sshd wears its new port's name, and so does a backdoor on a famous port.
+ *  -sV probes, and names what is really there. */
+const serviceCell = (entry: OpenPort, withVersion: boolean): string =>
+  withVersion ? entry.service : (USUAL_SERVICE_BY_PORT.get(entry.port) ?? UNKNOWN_SERVICE);
+
 /** The PORT column's width for one table: real nmap's, or the widest cell plus a gutter. */
 const portWidthFor = (ports: readonly OpenPort[]): number =>
   Math.max(PORT_COL, ...ports.map((entry) => portCell(entry).length + 1));
@@ -125,7 +163,7 @@ const formatPortLine = (entry: OpenPort, withVersion: boolean, portWidth: number
   [
     padRight(portCell(entry), portWidth),
     padRight('open', STATE_COL),
-    padRight(entry.service, SERVICE_COL),
+    padRight(serviceCell(entry, withVersion), SERVICE_COL),
     ...(withVersion
       ? [
           padRight(entry.version ?? '', VERSION_COL),
@@ -504,7 +542,7 @@ export const nmap: Command = {
   manual: {
     synopsis: 'nmap [-sV] <target>',
     description:
-      'Network exploration tool. Discovers hosts on the network you are on, listing the ones that are up with their IP, hostname, and kind. Scan a single host (e.g. "192.168.1.5") or a range of hosts (e.g. "192.168.1.1-254"). With -sV, a single-host scan also names the software and version behind each open port, read from the target\u2019s package manifest, and reports any known vulnerability published against that version — its CVE number and how severe it is. A blank CVE column means no vulnerability is known against what that port is running today. Only the network you are on is reachable — from a shell on another box, the network that box is on. Requires a network connection; install with "apt install nmap".',
+      'Network exploration tool. Discovers hosts on the network you are on, listing the ones that are up with their IP, hostname, and kind. Scan a single host (e.g. "192.168.1.5") or a range of hosts (e.g. "192.168.1.1-254"). A single-host scan lists the host\u2019s open ports, each named by what usually runs on that port, which is a guess rather than what is really there. With -sV, it names the software and version really behind each open port, read from the target\u2019s package manifest, and reports any known vulnerability published against that version — its CVE number and how severe it is. A blank CVE column means no vulnerability is known against what that port is running today. Only the network you are on is reachable — from a shell on another box, the network that box is on. Requires a network connection; install with "apt install nmap".',
     arguments: [
       {
         name: '-sV',
