@@ -660,7 +660,7 @@ describe('handleAuthCreateSessionSameLan', () => {
 
       expect(result.status).toBe(200);
       // Owner-keyed (writer = A, not the connecting B) on A's workstation record, so
-      // multiple actors' lines accrete into ONE row — the Story-6 keystone. The
+      // multiple actors' lines accrete into ONE row, which is what makes a trace evidence. The
       // attacker's identity lives in the line's source IP, never the writer_key.
       expect(appendLog).toHaveBeenCalledTimes(1);
       expect(appendLog.mock.calls[0]![0]).toEqual({

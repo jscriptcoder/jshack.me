@@ -5,7 +5,7 @@ import type { GameConfig } from '../gameConfig/gameConfig.js';
 
 /**
  * `workstationIdentityFields` derives the occupancy fields the server needs to
- * RECONSTRUCT a player's workstation for a cross-player reader (Story 2): the
+ * RECONSTRUCT a player's workstation for a cross-player reader: the
  * player-chosen `username`/`machineName`, plus the root password as an md5 HASH —
  * never the plaintext. The guest password is pubkey-seeded (server-recomputable),
  * so only these three player-private fields must travel. Keeping the md5 in `core/`

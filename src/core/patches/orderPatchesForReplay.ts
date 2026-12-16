@@ -1,15 +1,15 @@
 /**
  * orderPatchesForReplay — the chronological-combine rule for the shared patch
- * journal (Story 3, D1–D3).
+ * journal.
  *
- * After the PK flip, ONE machine's rows can come from MULTIPLE writers (one row
+ * The journal is shared, so ONE machine's rows can come from MULTIPLE writers (one row
  * per `(machine_id, path, writer_key)`). `applyPatches` folds left-to-right and
  * the last write for a path wins, so the reads must hand it rows pre-sorted into
  * chronological order: oldest first, latest last. Ordering uses the SERVER-
- * stamped `updated_at` (D2 — a client cannot forge its write earlier/later),
+ * stamped `updated_at`, so a client cannot forge its write earlier or later,
  * tiebroken deterministically by `writer_key` for the rare same-instant case.
  *
- * Sorting lives in `core/` (D3), not SQL, so the rule is unit + mutation tested
+ * Sorting lives in `core/`, not SQL, so the rule is unit + mutation tested
  * (`api/*` is not typechecked/tested locally). Pure: returns a fresh array; the
  * input is never mutated. `updated_at` is an ISO-8601 timestamptz string, so a
  * lexical compare is chronological (and preserves sub-millisecond precision).

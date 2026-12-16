@@ -228,7 +228,7 @@ export const authCreateServerSessionPublic = async (
   }
 };
 
-/** Authenticate a SAME-WiFi LAN ssh login server-side (Story 7): the server resolves
+/** Authenticate a SAME-WiFi LAN ssh login server-side: the server resolves
  *  the target LAN IP through the ESSID occupancy, rebuilds the fellow occupant's
  *  workstation, validates the password against its `/etc/passwd`, and on success
  *  persists the `kind:'ssh'` session on the owner's REAL machine id (returned as

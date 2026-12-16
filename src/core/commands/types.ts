@@ -306,7 +306,7 @@ export type OutputSink = {
 };
 
 /** Cross-player primitives — signed-envelope endpoints. Each method returns
- *  its own discriminated error type (per decisions.md D5). */
+ *  its own discriminated error type. */
 export type RemoteApi = {
   readonly listPatches: (machineIds: readonly MachineId[]) => Promise<RemoteListPatchesResult>;
   /** Fetch one file over HTTP from a machine behind ANOTHER player's public IP —
@@ -571,7 +571,7 @@ export type LogApi = {
 export type HomeNetworkApi = {
   readonly join: (essid: string) => Promise<HomeNetworkAssignment | null>;
   /** Leave a home network (backs `nmcli disconnect`): remove the player's occupancy
-   *  row so they vanish from the LAN (Story 7). Fire-and-forget — disconnect is a
+   *  row so they vanish from the LAN. Fire-and-forget — disconnect is a
    *  local state change that must never block on or fail from this cleanup. */
   readonly leave: (essid: string) => void;
 };
@@ -652,7 +652,7 @@ export type PublicAuthResult =
     };
 
 /** What `ssh` hands to `env.ssh.authenticateSameLan` to log into a FELLOW OCCUPANT's
- *  workstation by its LAN IP over shared WiFi (Story 7). Unlike the public path the
+ *  workstation by its LAN IP over shared WiFi. Unlike the public path the
  *  target is on the same LAN — no router/NAT — so the server resolves it through the
  *  ESSID occupancy (`essid` + `targetIp`), not a public IP. Like the public path it
  *  carries a `port` and lands on the OWNER's real workstation id (hence `PublicAuthResult`). */
@@ -1567,7 +1567,7 @@ export type ZoneTransferRecordParams = {
   readonly callerMachineId: string;
 };
 
-/** The server-resolved result of scanning a public IP (Story 1). `found` is host
+/** The server-resolved result of scanning a public IP. `found` is host
  *  up/down; `ports` are the resolved machine's REAL open ports, read server-side
  *  from the owner's `/var/run/*.pid` record (empty when the host is down or runs
  *  no services). */

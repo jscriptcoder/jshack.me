@@ -1,5 +1,5 @@
 /**
- * ssh — log into a generated remote LAN host (ssh epic, PR 3c).
+ * ssh — log into a generated remote LAN host.
  *
  * `ssh [-p port] user@host` connects to a host on the player's connected LAN,
  * authenticates the password SERVER-side via the `env.ssh.authenticate` seam (the
@@ -79,7 +79,7 @@ const sshPortOf = (fs: Directory): number | null => {
   return pid !== undefined && pid.kind === 'file' ? parsePidfilePort(pid.content) : null;
 };
 
-/** Cross-player login to a PUBLIC IP (Story 2): the target isn't on the player's
+/** Cross-player login to a PUBLIC IP: the target isn't on the player's
  *  own LAN, so reachability comes from the server via `env.scan.resolvePublic`
  *  (host up? ssh on the asked port?) and auth from `env.ssh.authenticatePublic`,
  *  which lands the session on the OWNER's real workstation id — whose name drives
@@ -140,7 +140,7 @@ const executePublicLogin = async (
   return { kind: 'sync', lines: [], exitCode: 0 };
 };
 
-/** Same-LAN login to a FELLOW OCCUPANT (Story 7): the target is a private IP on the
+/** Same-LAN login to a FELLOW OCCUPANT: the target is a private IP on the
  *  player's own ESSID owned by another occupant, reached DIRECTLY over the shared LAN
  *  (no router/NAT). Reachability + auth go through `env.ssh.authenticateSameLan`, which
  *  resolves the IP via the ESSID occupancy and lands the session on the OWNER's real
@@ -482,7 +482,7 @@ const execute: Command['execute'] = async (env, args, flags) => {
   // layer behind it. The forward lives on the gateway's server-side journal (not the
   // client's static FS), so this can't be checked locally — reachability + auth resolve
   // server-side, landing the session on the deep host. The gateway's own port falls
-  // through to the own-LAN path below (5b.1a: `ssh root@<inner>` lands on the gateway).
+  // through to the own-LAN path below, so `ssh root@<inner>` lands on the gateway.
   if (isInnerGateway(host) && port !== runningPort) {
     return executeForwardLogin(env, target, port, sourceIp, essid);
   }

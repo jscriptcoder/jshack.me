@@ -9,7 +9,7 @@
  * Two populations:
  *   - 2-3 CRACKABLE APs: WPA2, strong signal (-65..-35 dBm), visible ESSID,
  *     carrying a real password drawn from the encoded `WIFI_PASSWORDS` pool.
- *     Gate-passable by `aircrack-ng` (Slice 4).
+ *     Gate-passable by `aircrack-ng`.
  *   - 3-5 NOISE APs: each fails exactly ONE aircrack-ng gate — WPA3 (handshake
  *     unsupported), weak signal (< -80 dBm), or hidden ESSID — so `aircrack-ng`
  *     re-derives the failure from observable state, no separate tag needed.
@@ -17,7 +17,7 @@
  * BSSIDs and crackable passwords both derive from the ESSID (`bssidFromEssid` /
  * `passwordForEssid`), not per-player PRNG state, so the same network shows the
  * same MAC and cracks to the same password for everyone who sees it (the basis
- * for two players sharing one access point, Story 7). Hidden APs derive their
+ * for two players sharing one access point). Hidden APs derive their
  * BSSID from the ORIGINAL essid before the `<hidden>` substitution, else every
  * hidden entry would collide on one BSSID.
  *
@@ -49,7 +49,7 @@ const wifiPasswords: readonly string[] = JSON.parse(secrets.WIFI_PASSWORDS) as r
 // The crackable password is the network's IDENTITY (ESSID-seeded), like the
 // BSSID — so the same AP cracks to the same password for every player who sees
 // it, never a per-player draw. This is what lets two occupants of one ESSID
-// agree on the credential (Story 7).
+// agree on the credential.
 const passwordForEssid = (essid: string): string =>
   createPrng(`wifi-pw-${essid}`).pick(wifiPasswords);
 

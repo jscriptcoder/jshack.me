@@ -77,7 +77,7 @@ import { TARGET_STEMS } from './pools.js';
 import { portforwardJob, type PortforwardService } from './portforwardJob.js';
 import { closeDoorJob } from './closeDoorJob.js';
 
-/** The game day a route's hole must have published on or before: the day slice 1 ships.
+/** The game day a route's hole must have published on or before: the day contract work shipped.
  *  Fixed, never the live clock — moving it changes every existing contract's network. */
 export const MISSION_ROUTE_DAY = 111;
 

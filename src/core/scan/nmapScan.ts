@@ -1,5 +1,5 @@
 /**
- * handleNmapScan — the server-side scan action (scan-logging Slice 3a). It is the
+ * handleNmapScan — the server-side scan action. It is the
  * handler nmap gains a round-trip to: it verifies the signed envelope, places the
  * caller on the network they stand on (`resolveCallerVantage`: at home, or in a shell
  * on the box they name) and refuses any other, REGENERATES that LAN from the essid
@@ -19,10 +19,9 @@
  * workstation_id, not `hostMachineId`, so the generic remote-log path can't
  * address it (self-scan logging is a separate concern).
  *
- * Per-viewer for now: the line lands on `(caller_player_key, machine_id)`, so the
- * SAME identity reads its own trace after breaking in (parity with the shipped
- * ssh auth.log). Slice 3b re-keys the row to a shared machine record so a
- * DIFFERENT identity can read it — the write call here is unchanged by that swap.
+ * Shared, not per-viewer: an own-LAN line lands in the row of the ESSID's stable key
+ * (`ScanContext.writerKey`), and a fellow occupant's in that occupant's own row, so
+ * whoever breaks into the box reads the trace, whoever they are.
  *
  * Best-effort logging: a per-host write failure never fails the scan; the action
  * always reports how many hosts it recorded.

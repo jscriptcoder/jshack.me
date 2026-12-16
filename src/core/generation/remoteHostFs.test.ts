@@ -779,7 +779,7 @@ describe('buildRemoteHostFs', () => {
     it('guards the database from every tier but root, even on the box itself', () => {
       // The door's whole point is that its credential is not the box's own. A guest
       // who could `cat` the datadir would hold every table without ever cracking the
-      // database — and the account hashes in it, which are what slice 2 attacks.
+      // database — and the account hashes in it, which are what an attack on it is after.
       const wronglyGuarded = DATABASES.filter(
         ({ box }) =>
           box.datadirFile?.perms.read.join(',') !== 'root' ||

@@ -554,7 +554,7 @@ describe('ssh', () => {
 });
 
 /**
- * `ssh <user>@<public IP>` (Story 2, slice 2b) — cross-player login. A public IP
+ * `ssh <user>@<public IP>` — cross-player login. A public IP
  * isn't on the player's own LAN, so it routes server-side: reachability comes from
  * `env.scan.resolvePublic` (the public-IP resolution, reused) and auth from
  * `env.ssh.authenticatePublic`, which lands a session on the OWNER's REAL
@@ -878,7 +878,7 @@ describe('ssh to a public IP (cross-player)', () => {
 });
 
 /**
- * `ssh <user>@<LAN IP of a fellow occupant>` (Story 7) — same-WiFi connect. A PRIVATE
+ * `ssh <user>@<LAN IP of a fellow occupant>` — same-WiFi connect. A PRIVATE
  * IP that matches a fetched occupant of the current ESSID routes server-side through
  * `env.ssh.authenticateSameLan`, landing a session on the OWNER's real workstation id.
  * The occupant fetch is the reachability check (no own-LAN regeneration), and it is
@@ -1194,12 +1194,12 @@ describe('ssh to a fellow occupant on the same LAN', () => {
 });
 
 /**
- * `ssh user@<inner gateway IP>:<fwd port>` (Slice 5b.1b-ii) — log into the hidden
+ * `ssh user@<inner gateway IP>:<fwd port>` — log into the hidden
  * Layer-2 host THROUGH a NAT forward the player configured on their own inner
  * gateway. The forward lives on the gateway's server-side journal, so reachability
- * comes from `env.scan.resolveInnerGateway` (5b.1b-i, reused) and auth from
+ * comes from `env.scan.resolveInnerGateway` (the scan's own resolver) and auth from
  * `env.ssh.authenticateInnerGateway`, which lands a session on the DEEP host behind
- * the forward. The gateway's own `:22` (port 22) stays the own-LAN path (5b.1a),
+ * the forward. The gateway's own `:22` (port 22) stays the own-LAN path,
  * untouched.
  */
 const DEEP_MACHINE_ID = 'iot-cam-deadbeef';
@@ -1237,7 +1237,7 @@ const sshForwardEnv = (over: ForwardEnvOver = {}) =>
       resolveInnerGateway: over.resolveInnerGateway ?? (async () => liveForward),
     }),
     ssh: mockSshApi({
-      // The own-LAN gateway login (port 22) still uses this seam (5b.1a); provide it so
+      // The own-LAN gateway login (port 22) still uses this seam; provide it so
       // the port-22 test can assert the forward seam is NOT consulted.
       authenticate: over.authenticate ?? (async () => ({ ok: true, userType: 'root' })),
       authenticateInnerGateway:

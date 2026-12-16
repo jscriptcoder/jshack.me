@@ -119,7 +119,7 @@ const recover = (fs: Directory, username: string): { password: string; userType:
 const DEEP_GUEST = recover(DEEP_FS, 'guest');
 
 /** The CHILD GATEWAY hanging on the inner router's deep layer — the door to the next
- *  layer down (5b.4a). Its admin password is seeded off its own deep-gateway
+ *  layer down. Its admin password is seeded off its own deep-gateway
  *  discriminator (parent gateway id + octet), distinct from the inner
  *  gateway's and the deep NPC's. A reach forwarded to its `:22` must land on ITS id. */
 const CHILD = DEEP.childGateway;

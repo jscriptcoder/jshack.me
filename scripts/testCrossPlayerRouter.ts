@@ -1,12 +1,12 @@
-// Wire-payload smoke for Story 5.2 — B attacks A's ROUTER (cross-player router
+// Wire-payload smoke: B attacks A's ROUTER (cross-player router
 // takeover). Drives the REAL /api/network + /api/patches endpoints against a running
 // `vercel dev` + supabase, seeding A's occupancy + B's sessions via service_role.
 //
 // Net-new under test (the locally-untypechecked api/ runtime):
-//   - Slice 5.2.1 READ: resolveCrossPlayerFs resolves a ROUTER machine_id (the
+//   - READ: resolveCrossPlayerFs resolves a ROUTER machine_id (the
 //     discriminated reverse-lookup matching router_machine_id) and
 //     materializes the ROUTER tree (rules.v4 present, root-only appliance → no guest).
-//   - Slice 5.2.2 WRITE: upsertPatch on A's router id takes the L2 foreign-router
+//   - WRITE: upsertPatch on A's router id takes the L2 foreign-router
 //     branch (buildRouterBaseFs(owner_key)), so B (root) writes A's rules.v4; it
 //     persists to A's shared ROUTER journal attributed to B, and A's public scan
 //     reflects the new forward.

@@ -1,4 +1,4 @@
-// Wire-payload smoke for Story 6.3 — a cross-player `su` leaves a truthful auth.log
+// Wire-payload smoke: a cross-player `su` leaves a truthful auth.log
 // trace on the TARGET's shared WORKSTATION record. Drives the REAL /api/sessions
 // endpoint (suElevate) against a running `vercel dev` + supabase, seeding A's
 // registry row via service_role (as A's join/config would).

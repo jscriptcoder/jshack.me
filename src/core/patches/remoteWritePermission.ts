@@ -10,7 +10,7 @@
  *   1. a box the session's own network makes, its own gateway included
  *      (`networkBaseFsForMachineId`) — an ssh hop to a generated machine, pure;
  *   2. a FOREIGN player workstation, rebuilt from the OWNER's identity held in
- *      `home_network_occupants` (decision D6) — a cross-player write to another
+ *      `home_network_occupants` — a cross-player write to another
  *      player's box. The own-LAN resolvers miss (it's not on the caller's LAN), so we
  *      reverse-look-up occupancy and rebuild A's tree the SAME way the cross-player
  *      READ does, then walk it at the session tier. Occupancy doubles as the
@@ -46,7 +46,7 @@ export type ListMachinePatches = (query: {
 }) => Promise<ListMachinePatchesResult>;
 
 /** The persisted identity of a foreign player's WORKSTATION — the fields needed to
- *  rebuild the OWNER's box for the cross-player L2 perm check (decision D6). Mirrors
+ *  rebuild the OWNER's box for the cross-player L2 perm check. Mirrors
  *  the cross-player READ's occupancy lookup so the write walks the SAME tree the read
  *  materializes. */
 export type OccupantWorkstation = {
@@ -66,7 +66,7 @@ export type FindOccupantWorkstationByMachineId = (
 ) => Promise<{ readonly data: OccupantWorkstation | null; readonly error: unknown }>;
 
 /** Rebuild a foreign player's workstation base FS from its occupancy row
- *  — from the OWNER's identity (decision D6), so the cross-player write L2 walks the
+ *  — from the OWNER's identity, so the cross-player write L2 walks the
  *  SAME tree the cross-player read materializes, never a caller regeneration. */
 export const buildOccupantWorkstationFs = (occupant: OccupantWorkstation): Directory =>
   buildWorkstationBaseFsFromIdentity({
@@ -82,7 +82,7 @@ export type L2Denial = { readonly status: number; readonly error: string };
 type ResolvedBase = { readonly fs: Directory | null; readonly error: unknown };
 
 /** Resolve the target's base FS for the L2 perm check: a box the session's own
- *  network generates (pure), else a foreign player's workstation via occupancy (D6),
+ *  network generates (pure), else a foreign player's workstation via occupancy,
  *  else `fs: null` (unresolvable → fail closed). `error` surfaces a lookup
  *  failure so the caller 500s rather than issuing a false deny. */
 /** The paths of the files the server lays onto a contract's key box, and none for any other
@@ -123,7 +123,7 @@ const resolveTargetBaseFs = async (args: {
   }
   // Not a machine the session's own network generates, so it is another player's
   // workstation. Occupancy is both the identity source and the reachability test: it
-  // rebuilds the OWNER's tree (D6), so the write walks the SAME perms the owner sees
+  // rebuilds the OWNER's tree, so the write walks the SAME perms the owner sees
   // rather than a caller regeneration — and a machine whose owner has taken it off the
   // WiFi resolves to nothing, leaving `fs: null` so the caller fails the write closed.
   const occupant = await args.findOccupantWorkstationByMachineId(args.machineId);

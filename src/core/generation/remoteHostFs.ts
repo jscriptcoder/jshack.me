@@ -1,6 +1,6 @@
 /**
  * buildRemoteHostFs — the pure per-host filesystem generator for the LAN's NPC
- * machines (ssh epic). Deterministic from the ESSID + the host, so the same world
+ * machines. Deterministic from the ESSID + the host, so the same world
  * re-rolls identically every scan, and a host you ssh into is the same operable box
  * every reload — for every occupant of the network, not just for you.
  *
@@ -11,12 +11,12 @@
  * belongs to the box.
  *
  * Two layers ride on the same deterministic seed:
- *   - `/var/run/<pidfile>` for the services a host runs (Slice 2) — the SAME
+ *   - `/var/run/<pidfile>` for the services a host runs — the SAME
  *     byte-shape the `sshd` command writes (via `formatProgramPidfileContent`), so every
  *     reader (`nmap`; later `ssh`/`ps`) parses one format. Which services, on what
  *     port, is the service catalog's generation knobs (`placement`/`altPorts`/
  *     `altPortChance`).
- *   - the full base skeleton (Slice 3) — a real, operable Linux box: `/etc/passwd`
+ *   - the full base skeleton — a real, operable Linux box: `/etc/passwd`
  *     (root + a seeded NPC user + guest, EVERY account password-protected, unlike
  *     your own box where your user has none), `/home/<user>`, `/root`, `/tmp`, plus
  *     `/bin`+`/usr/bin`+`/usr/sbin`+`/lib` so the commands the player runs after

@@ -11,8 +11,8 @@ import type { LanLeaseRow } from './lanAddress.js';
 import type { NonceStore } from '../signedRequest/nonceStore.js';
 
 /**
- * `handleResolveOccupants` answers "who else is on ESSID X?" to a VERIFIED occupant
- * (Story 7, slice 7.2a). The LAN boundary (decision D11) means you must stand on the
+ * `handleResolveOccupants` answers "who else is on ESSID X?" to a VERIFIED occupant.
+ * The LAN boundary means you must stand on the
  * ESSID to enumerate it — at home on it, or in a shell on a box that is — and anyone
  * else is refused before any list crosses the wire. The caller is always excluded from
  * its own result, and each

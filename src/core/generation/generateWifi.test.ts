@@ -11,7 +11,7 @@ import { secrets } from '../secrets/__encoded.js';
  * player's identity pubkey, like the workstation FS. It must yield a small set
  * of access points — a few crackable (carrying a real pool password) plus noise
  * APs that each fail exactly one aircrack-ng gate (WPA3 / weak signal / hidden) so
- * Slice 4's `aircrack-ng` can re-derive the failure from observable state.
+ * `aircrack-ng` can re-derive the failure from observable state.
  *
  * Tests assert the generation INVARIANTS the rest of the arc leans on, not a
  * hand-computed sequence — determinism via repeated calls, counts, and the

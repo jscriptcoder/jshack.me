@@ -1,7 +1,7 @@
-// Wire-payload smoke for Story 4 slice 4 + Story 5.1.2: a BRICKED box goes dark to
+// Wire-payload smoke: a BRICKED box goes dark to
 // other players, and a cross-player ssh routes by destination port.
 //
-// Story 5.1.2: the public IP is the ROUTER's for BOTH paths now — `nmap` resolves
+// The public IP is the ROUTER's for BOTH paths — `nmap` resolves
 // the router and `ssh :22` lands ON the router (validated against its seeded admin
 // password, session on router_machine_id). The two cross-player server gates must
 // materialize A's ROUTER (seeded base + journal replay) and refuse once its /boot
@@ -77,9 +77,9 @@ const machineIdOf = (body: unknown): string | undefined =>
 const alice = generateIdentityIn(RIDGEMONT);
 const bob = generateIdentityIn(RIDGEMONT);
 const A_MACHINE = computeWorkstationId('skylab', alice.publicKeyHex);
-// Story 5.1.1b: the public IP now resolves to A's ROUTER (a distinct machine) for
-// scans; ssh still lands on the workstation until 5.1.2. So a bricked-box wire-check
-// must darken BOTH boxes — each keyed on its own machine id / journal.
+// The public IP resolves to A's ROUTER (a distinct machine), and the workstation is a
+// box of its own behind it, so a bricked-box wire-check must darken BOTH boxes, each
+// keyed on its own machine id / journal.
 const ESSID = 'BEAN-THERE-WIFI';
 const A_ROUTER = computeApGatewayId(ESSID);
 const A_PUBLIC_IP = publicAddressOf(ESSID);
@@ -178,7 +178,7 @@ check(
 await sr.from('sessions').delete().eq('player_key', bob.publicKeyHex);
 
 // === BRICK A: a root rm /boot/vmlinuz tombstone on the ROUTER's journal ===
-// Story 5.1.2: the public IP is the router's for BOTH scan and ssh, so bricking the
+// The public IP is the router's for BOTH scan and ssh, so bricking the
 // ROUTER alone takes the whole public IP dark. content:null is the deletion marker;
 // node_type stays 'file' (the table default removePatch relies on) so applyPatches
 // treats it as a file deletion.

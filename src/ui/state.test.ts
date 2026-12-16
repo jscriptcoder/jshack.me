@@ -2534,7 +2534,7 @@ describe('an ftp session on a box across the network', () => {
   });
 
   it('shows a landed put to the next listing, across the network as on the LAN', async () => {
-    // The half slice 8 had to be told about by a test: once the prompt reads a SERVED
+    // The half that took a test to find: once the prompt reads a SERVED
     // tree, re-pulling the target's JOURNAL after a write refreshes a source the tree is
     // no longer built from, and the file that just arrived never appears.
     const { state } = await loginAcrossTheNetwork();
@@ -3806,7 +3806,7 @@ describe('a backdoor on a box across the network', () => {
   const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
   /** Boot associated with one LAN, then knock on a backdoor published on ANOTHER
-   *  network's public IP — the reach slice 7 proved on the wire. `killTheListener`
+   *  network's public IP — a reach proved on the wire, not only here. `killTheListener`
    *  is the defender's `kill` seen from here: the pidfile leaves the target's
    *  journal, and so leaves the tree the server materializes from it. */
   const enterTheBackdoor = async (startingBootId: string | null = null) => {
@@ -4021,7 +4021,7 @@ describe('a backdoor on a box across the network', () => {
   });
 
   it('still closes on the intruder when the defender kills the listener from off-LAN', async () => {
-    // Slice 5's eviction, held across the network. The tree an off-LAN backdoor reads
+    // The same eviction as on the LAN, held across the network. The tree an off-LAN backdoor reads
     // is SERVED, so re-pulling only the journal before each line would leave the shell
     // asking a stale copy whether its own door is still open — and told yes forever.
     const { state, killTheListener } = await enterTheBackdoor();

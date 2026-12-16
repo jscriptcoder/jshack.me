@@ -1,10 +1,10 @@
-// Wire-payload smoke for the Story-3 cross-player WRITE (Slice 2) — B modifies A's box.
+// Wire-payload smoke for the cross-player WRITE — B modifies A's box.
 //
 // The headline new behaviour: a SECOND identity (B) holding a guest cross-player
 // ssh session on A's REGISTERED workstation writes a file on A's box through the
 // real /api/patches endpoint, and the change lands on A's shared journal attributed
 // to B — A sees it, and B's own cross-player read sees it. L2 walks A's
-// OWNER-materialized tree (rebuilt from the occupant's identity, decision D6) at B's
+// OWNER-materialized tree (rebuilt from the occupant's identity) at B's
 // SERVER-session tier, so the guest-writable /tmp succeeds but a root-owned path is
 // denied with no row written. A caller with no session is rejected at L1.
 //
@@ -280,7 +280,7 @@ check(
   `status=${w8.status} error=${errorOf(w8.body)} rows=${rows8?.length ?? 0}`,
 );
 
-// 9. Cross-player rm (Slice 4): B (guest) deletes /tmp/pwned on A's box → 200, and
+// 9. Cross-player rm: B (guest) deletes /tmp/pwned on A's box → 200, and
 //    the row flips to a content:null TOMBSTONE keyed (A_machine, path, writer_key=B)
 //    — tombstone-always, not a hard delete (so a concurrent writer can't keep it alive).
 const rm9 = await post(

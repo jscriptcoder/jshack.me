@@ -1,6 +1,6 @@
 /**
  * handleAuthCreateSession — the server-side gate for an ssh session on a FOREIGN
- * host (ssh epic, PR 3b). Ported from legacy `authCreateSession`, adapted to v2's
+ * host. Ported from legacy `authCreateSession`, adapted to v2's
  * pure generation: instead of reading a stored `machine_filesystems` projection,
  * the server REGENERATES the target's filesystem from the VERIFIED pubkey + the
  * payload's essid + ip, reads its real `/etc/passwd`, server-derives the userType

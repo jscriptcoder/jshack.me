@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { tokenize, type Token } from './tokenize.js';
 
-/** Slice 3 of the shell parser added quoted strings + the unterminated-quote
- *  error path. The pipes chunk reshapes `tokens` from a flat string array into
- *  a typed `Token` stream so `|` can be distinguished from a literal word.
- *  (The redirections chunk will add a `redirect` token alongside `pipe`.) */
+/** Quoted strings and the unterminated-quote error path. `tokens` is a typed
+ *  `Token` stream, so `|`, `>` and `>>` can be told apart from a literal word. */
 
 const word = (value: string): Token => ({ kind: 'word', value });
 const pipe: Token = { kind: 'pipe' };

@@ -22,7 +22,7 @@ import { readRwCommunityHash } from '../snmp/rwCommunity.js';
 import { asEpochMs } from '../types.js';
 
 /**
- * The cross-player READ filter (Story 2, slice 2c — tier 2). Given a fully
+ * The cross-player READ filter. Given a fully
  * materialized box tree and the CALLER's server-derived tier, it returns a tree
  * pruned to exactly the nodes that tier may read: every dropped node would
  * otherwise leak over the wire (the wire IS the threat surface), so these tests
@@ -220,7 +220,7 @@ describe('filterTreeForRead', () => {
 });
 
 /**
- * `filterTreeToAllowlist` is the no-session tier (Story 2, slice 2d — tier 3): a
+ * `filterTreeToAllowlist` is the no-session tier: a
  * caller who resolved A's box but never authenticated sees ONLY the externally-
  * observable allowlist (files whose content leaks via simulated network protocols —
  * pidfiles → open ports, /var/www → curl, NAT rules, service-version manifest).

@@ -7,7 +7,7 @@
  * the terminal. A fresh start runs the same boot against a pristine (bootable)
  * seed FS.
  *
- * D2: plain `<Show>`s (no Router). `storage` is injected so the flow is testable
+ * Plain `<Show>`s (no Router). `storage` is injected so the flow is testable
  * without touching the real `localStorage`; production passes the global in
  * `main.tsx`. The config-derived terminal state is initialised via `startGame`
  * BEFORE `<Terminal>` mounts — never as an import side effect (see the

@@ -19,7 +19,7 @@ import { vsftpd } from './daemon.js';
  * differently from the first would be a second set of rules to learn.
  *
  * This is what lets a player OPEN the door on their own box — the defender's half of
- * D3, and what `systemctl` will later stop.
+ * the ftp door, and what `systemctl stop` closes.
  */
 
 const NO_FLAGS = new Map<string, string | true>();

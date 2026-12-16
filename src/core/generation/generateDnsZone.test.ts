@@ -342,7 +342,7 @@ describe('what the zone says about the layers behind the gateways', () => {
   });
 });
 
-/** The network slice 3 will demo on, and one of the eight in the crackable pool whose
+/** A network to show a zone transfer on, and one of the eight in the crackable pool whose
  *  draw put a single name on two hosts. Named rather than searched for, so a change to
  *  the draw surfaces here instead of quietly picking a different network. */
 const COLLIDING_ESSID = 'GRAD-STUDENT-WIFI';
@@ -449,7 +449,7 @@ describe('the config a name server publishes about itself', () => {
   });
 
   it('says in one line whether the whole zone is there for the asking', () => {
-    // The single line slice 3 turns into a mechanic, and the one a player is reading
+    // The single line the zone transfer turns into a mechanic, and the one a player is reading
     // this file to find.
     expect(confFor(true)).toContain('  allow-transfer { any; };');
     expect(confFor(false)).toContain('  allow-transfer { none; };');

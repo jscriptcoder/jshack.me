@@ -1,6 +1,6 @@
 /**
  * `scanResult` — the ONE total function that decides what ports a router exposes
- * from a given vantage (Story 5.1). It feeds BOTH scan paths so they can never
+ * from a given vantage. It feeds BOTH scan paths so they can never
  * drift: the public-IP scan (`vantage: 'external'`) and the inside-the-LAN scan
  * of the router's `.1` (`vantage: 'sameLAN'`). It is NOT a merged view — each
  * vantage is its own answer (the dual-homed router scar lives in exactly one

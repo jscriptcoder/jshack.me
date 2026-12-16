@@ -1,6 +1,5 @@
 /**
- * Library dependency check — the RUNTIME side of the `/lib/*.so` model
- * (binary/availability model, Slice 3).
+ * Library dependency check — the RUNTIME side of the `/lib/*.so` model.
  *
  * `libraryDeps` maps a pre-installed command to the shared libraries it links.
  * `wrapWithLibraryCheck` verifies each linked `<lib>.so` loads on the current

@@ -1,5 +1,5 @@
 /**
- * Seeded router generators (Story 5.1). The player's home router is a DISTINCT
+ * Seeded router generators. The player's home router is a DISTINCT
  * machine from their workstation: it bears the public IP, runs its own `sshd`,
  * and owns `/etc/iptables/rules.v4`. Like the workstation's guest password, the
  * router's root ("admin") password and its sshd presence are seeded from the

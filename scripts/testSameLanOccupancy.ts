@@ -1,4 +1,4 @@
-// Wire-payload smoke for Story 7 slice 7.2a — same-WiFi occupancy persisted on join
+// Wire-payload smoke: same-WiFi occupancy persisted on join
 // + readable by a fellow occupant. Drives the REAL /api/network endpoint against a
 // running `vercel dev` + supabase (the locally-untypechecked api/ runtime).
 //
@@ -8,7 +8,7 @@
 //   - B (a live occupant of X) `resolveOccupants X` gets A's workstation_machine_id +
 //     A's RE-DERIVED LAN IP, with B itself excluded.
 //   - A caller on no network (C) is refused (403 caller_not_on_network) — the LAN
-//     boundary (D11).
+//     boundary.
 //   - A payload that smuggles a client-supplied owner_key is rejected (schema refine).
 //
 // Usage (with v2 supabase + vercel dev running; point at 3101 if 3100 is a stale dev):

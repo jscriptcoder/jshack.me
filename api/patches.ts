@@ -275,7 +275,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return { data: patches, error };
   };
 
-  // L2's cross-player branch (D6): reverse-look-up a FOREIGN machine by its machine_id
+  // L2's cross-player branch: reverse-look-up a FOREIGN machine by its machine_id
   // so the handler can rebuild the OWNER's tree (the same identity the cross-player READ
   // uses) and walk it at the session tier. Occupancy answers both questions at once —
   // whose box it is, and whether it is still on a WiFi at all, since a player who ran
@@ -484,7 +484,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // A scan records ONE iptables kern.log line per scanned host, server-internal
     // (the handler resolves the hosts + stamps time/ports; the client never names
     // a path or content). Same append as the su and ssh auth.log appenders above.
-    // Story 7: a same-LAN scan also traces REAL fellow occupants. The occupancy read
+    // A same-LAN scan also traces REAL fellow occupants. The occupancy read
     // (auth fields included — server-internal) is the LAN-boundary gate + the per-occupant
     // trace target; the journal read (full OwnerPatchRow shape, server order) materializes
     // each occupant's box to gate `canBoot` and read its real open ports.

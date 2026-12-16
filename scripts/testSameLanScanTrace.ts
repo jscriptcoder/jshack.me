@@ -1,4 +1,4 @@
-// Wire-payload smoke for Slice 7.5b — a same-WiFi LAN scan leaves a truthful kern.log
+// Wire-payload smoke: a same-WiFi LAN scan leaves a truthful kern.log
 // trace on a REAL fellow occupant's box, sourced from the scanner's LAN IP. Drives the
 // REAL /api/patches endpoint (nmapScan) against a running `vercel dev` + supabase,
 // seeding A's + B's occupancy rows + A's sshd pidfile via service_role (as A's and B's

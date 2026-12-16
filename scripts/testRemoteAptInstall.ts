@@ -1,7 +1,7 @@
 // Wire-check: can a player `apt install` a package onto a box they have ROOTED
 // but do not own?
 //
-// D5 (`nc` connect + `nc -l` backdoor) locked a decision that depends on this:
+// The planted-listener door (`nc` connect + `nc -l` backdoor) depends on this:
 // generated hosts ship no `nc`, so planting a backdoor is "root the box, install
 // netcat there, then `nc -l`". Installing netcat is exactly ONE patch write —
 // `/usr/bin/nc` with `is_new: true` and world-executable perms — because `nc` has
@@ -212,7 +212,7 @@ check(
 
 // === 5. Root on an inner GATEWAY may install too ==============================
 // A different tree from an ordinary sibling (router FS, not buildRemoteHostFs).
-// Recorded because D5 accepts that a rooted gateway is plantable by construction:
+// Recorded because the game accepts that a rooted gateway is plantable by construction:
 // if this ever diverges from arm 1, the backdoor story on gateways changes with it.
 if (gatewayHost !== undefined) {
   const gatewayMachine = machineIdForLanHost(gatewayHost, ESSID);

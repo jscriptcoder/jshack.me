@@ -138,7 +138,7 @@ if (target === undefined || sshless === undefined) {
   console.error(
     'A usable target needs ssh, one starter-wordlist account, and one holdout. Pick another ESSID —',
   );
-  console.error('this is the trap slice 4 of D1 lost a cycle to.');
+  console.error('otherwise the run fails on the target, which reads as a broken hydra.');
   process.exit(2);
 }
 

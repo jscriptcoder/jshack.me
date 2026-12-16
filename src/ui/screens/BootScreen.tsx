@@ -10,7 +10,7 @@
  * and no recovery. The decision lives in `canBoot`; this component only renders
  * the outcome.
  *
- * D2: minimal Solid — `onMount` drives an async line cascade (`wait` overlaps the
+ * Minimal Solid — `onMount` drives an async line cascade (`wait` overlaps the
  * `resolveBoot` fetch with the animation), `onCleanup` cancels it if the
  * component unmounts early, a single signal holds revealed lines.
  */

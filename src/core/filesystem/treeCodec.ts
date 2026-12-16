@@ -1,7 +1,7 @@
 /**
- * FS tree wire codec (Story 2, slice 2c).
+ * FS tree wire codec.
  *
- * A cross-player read is SERVER-served (decision D1): the server materializes the
+ * A cross-player read is SERVER-served: the server materializes the
  * owner's box, filters it for the reader's tier (`filterTreeForRead`), and ships
  * the resulting `Directory` back. But `Directory.entries` is a `Map`, and
  * `JSON.stringify(new Map())` is `{}` — JSON has no Map, so every entry would

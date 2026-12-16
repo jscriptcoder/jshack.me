@@ -1790,21 +1790,14 @@ decision, not a gap.
   separator, plus `buildDeepSwitchBaseFs`'s config subtree mutating to `{}`. The tests assert those
   files *parse*, so blanking a header a player reads with `cat`, or building a deep switch with no
   `acl.conf`, goes unnoticed. Not blocking anything; small, well understood, and worth a short PR.
-- **124 plan tags are still embedded in code comments, and the rule against them is always-apply.**
-  Counted 2026-08-11: `Story N` / `Slice N` / `5b.Na` / `D2.N` appears 124 times across 64 files
-  (40 production, 24 test), including **9 inside `describe`/`it` titles**, which
-  `conventions-and-gotchas.md` §1 forbids by name. All of it predates the rule. It is exactly the
-  rot the rule exists to prevent: plan files are
-  **deleted on close-out**, so every one of these points at something a reader cannot open —
-  `ssh.ts:304` explains its dispatch by citing "5b.1a"; `bindFlags.ts:10` narrates four slices of
-  its own history instead of stating what the flag parser does; `nmapScan.test.ts:392` names a
-  Story in a `describe` title, so the suite prints a dangling reference on every run.
-  **Not a mechanical find-and-replace.** Deleting the tag alone often deletes the only explanation
-  the comment carried — the fix is to say the WHY the tag was standing in for, which needs the code
-  read one site at a time. Sized like several sittings, not one; it conserves behaviour entirely
-  (comments and test titles only), so it is a clean `refactoring` candidate with the existing suite
-  as its whole preservation evidence. Best done per-file when a slice is already in that file,
-  rather than as one enormous unreviewable diff.
+- **Plan tags in code comments — RESOLVED 2026-12-16.** The 124 tags that predated the
+  always-apply rule (counted 2026-08-11) had grown to about 160 across 102 files: `Story N`,
+  `Slice N`, `5b.Na`, `D2.N`, bare decision numbers (`D4`, `(decision D6)`) and epic/PR
+  references, eight of them in `describe`/`it` titles. Each was deleted where the sentence already said what it
+  meant, or rewritten to state the rule the tag stood for (a store locked with its box's root
+  password, a trace landing in the ESSID's shared row). Comments, test titles and two wire-check
+  console lines only; the suite was the preservation evidence. A fresh tag is caught by grepping
+  `([Ss]tory|[Ss]lice) [0-9]|5b\.[0-9]|\bD[0-9]+\b` over comment lines.
 - ~~**A NAT forward reaches only ONE occupant of a shared AP**~~ — **FIXED at v0.99.0.** The
   public paths no longer resolve "the box behind the NAT" at all: a forward's `internalIp` is
   matched against the ESSID's `network_lan_leases` + `home_network_occupants`, so it lands on

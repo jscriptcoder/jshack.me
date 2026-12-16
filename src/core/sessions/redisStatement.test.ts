@@ -1085,7 +1085,7 @@ describe('a store on a hidden layer', () => {
 // row the rewritten store lands in, whose log the line lands in, and which address that
 // line names.
 //
-// Every store between players is LOCKED. Slice 6 mirrors the box's own root password
+// Every store between players is LOCKED. The box's own root password is mirrored
 // onto it with no opt-out, so the vacuous-authorization case — a store that lets an
 // outsider straight in — cannot arise here at all. `AUTH` is always the next question,
 // and the password is one a sweep will not find.
@@ -1101,7 +1101,7 @@ const DEFENDER_OCTET = 84;
 const DEFENDER_LAN_IP = lanAddressFor(TARGET_ESSID, DEFENDER_OCTET);
 const DEFENDER_WS = 'workstation-c3d4e5f6';
 const DEFENDER_HOSTNAME = 'nebuchadnezzar';
-/** The password the defender CHOSE for root, and therefore — slice 6's mirror — the
+/** The password the defender CHOSE for root, and therefore — mirrored onto the store — the
  *  password on their store. Not drawn from any pool, which is exactly why `hydra`
  *  cannot find it and why holding it means having taken the box first. */
 const DEFENDER_ROOT_PW = 'correct-horse-battery-staple';
@@ -1178,7 +1178,7 @@ describe("another player's store, asked from the other side of the world", () =>
 
     const response = await askAcrossTheWorld(identity, deps, { statement: 'KEYS *' });
 
-    // Slice 6 mirrors the box's root password onto its store with no opt-out. Reaching
+    // A box's root password is mirrored onto its store with no opt-out. Reaching
     // a player's store and walking straight in is a state the game cannot be in.
     expect(response).toEqual({
       status: 200,
@@ -1304,8 +1304,8 @@ describe("another player's store, asked from the other side of the world", () =>
 //
 // The other end of the reach the block above walks. Across NAT the port is the whole
 // address and a stopped daemon reads as silence; here the address IS the box, and a
-// stopped daemon says so. What does NOT change is the lock: slice 6 mirrors a box's
-// root password onto its store wherever the caller is standing, so a neighbour is no
+// stopped daemon says so. What does NOT change is the lock: a box's root password
+// is mirrored onto its store wherever the caller is standing, so a neighbour is no
 // more walked in on than a stranger across the world.
 
 const ATTACKER_OCTET = 61;
@@ -1361,7 +1361,7 @@ describe("a fellow occupant's store, asked from across the room", () => {
 
     const response = await askNextDoor(identity, deps, { statement: 'KEYS *' });
 
-    // Proximity is not authorization. The mirror slice 6 put on every player's store
+    // Proximity is not authorization. The root-password mirror on every player's store
     // has no vantage in it, so being on somebody's WiFi buys exactly nothing.
     expect(response).toEqual({
       status: 200,

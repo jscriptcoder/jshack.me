@@ -1,7 +1,7 @@
 /**
- * The cross-player READ filter (Story 2, slice 2c — tier 2).
+ * The cross-player READ filter.
  *
- * D1 (cross-player hops are SERVER-served): the server materializes the owner's
+ * Cross-player hops are SERVER-served: the server materializes the owner's
  * box (regenerated baseline + the owner's persisted patches) and must return a
  * tree pruned to exactly what the CALLER's tier may read — because the HTTP
  * response IS the threat surface (`project_read_path_privacy_gap`): anything left

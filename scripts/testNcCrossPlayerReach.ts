@@ -1,14 +1,15 @@
 // Wire-check: can a listener behind a NAT forward be FOUND and ENTERED from another
 // network entirely — and does it stop being either the moment it is taken away?
 //
-// This is the last claim D5 makes, and the one `tsc` can see least of. Every hop
-// crosses the api/ runtime: the public scan resolves the AP's occupants, reads each
-// forward's target journal, and decides liveness per forward; the knock re-resolves
-// the same routing and then reads a tier off a pidfile in a tree the server rebuilt.
+// This is the last claim the planted-listener door makes, and the one `tsc` can see
+// least of. Every hop crosses the api/ runtime: the public scan resolves the AP's
+// occupants, reads each forward's target journal, and decides liveness per forward; the
+// knock re-resolves the same routing and then reads a tier off a pidfile in a tree the
+// server rebuilt.
 // A unit test asserts each handler's return value against fake deps. Only this
 // asserts the rows, the endpoints, and the two of them agreeing.
 //
-// The checks below carry the slice; the third, the seventh and the last carry most
+// The checks below carry the claim; the third, the seventh and the last carry most
 // of it:
 //
 //   1. an outsider's scan of the AP's public IP lists the forwarded port, and calls

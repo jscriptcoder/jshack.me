@@ -36,7 +36,7 @@ const remoteSession = (userType: UserType): FindActiveSessionResult => ({
 
 /** A registered FOREIGN player workstation (A's box): A's identity → A's
  *  workstation machine_id, plus the occupancy row the L2 reverse-lookup returns so
- *  a cross-player rm walks A's tree rebuilt from the OWNER's identity (D6). Its
+ *  a cross-player rm walks A's tree rebuilt from the OWNER's identity. Its
  *  machine_id is an `ed25519:`-suffixed workstation id, so it never matches an NPC
  *  host on the caller's LAN — `hostForMachineId` misses and L2 falls to the
  *  occupancy lookup. */
@@ -333,7 +333,7 @@ describe('handleRemovePatch', () => {
     expect(result).toEqual({ status: 500, body: { error: 'remove_failed' } });
   });
 
-  // ---- Cross-player rm: B deletes on A's REGISTERED workstation (decision D6). ----
+  // ---- Cross-player rm: B deletes on A's REGISTERED workstation. ----
 
   it('tombstones a guest-writable file on a foreign player workstation (resolved from occupancy)', async () => {
     const visitor = generateIdentity();

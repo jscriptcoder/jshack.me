@@ -35,7 +35,7 @@ import { WORLD_EPOCH } from '../cve/worldClock.js';
 import { exploitOutcome } from '../cve/exploitEffect.js';
 
 /**
- * `nmap <target>` host-discovery (generator epic, Story 2). Online on a home LAN
+ * `nmap <target>` host-discovery. Online on a home LAN
  * the player scans either a single IP (`x.y.z.w`) or a legacy range (`x.y.z.A-B`):
  * a range streams the discovery table for the hosts whose last octet falls inside
  * it; a single IP reports whether that one host is up. Offline — or before
@@ -415,7 +415,7 @@ describe('nmap', () => {
  * for PUBKEY + BEAN-THERE-WIFI is `iphone-188` at 192.168.29.188 (= wlan0.ipv4).
  * (subnet 192.168.29 is ESSID-seeded; the self octet is per-identity.)
  */
-describe('nmap — self-host open ports (slice 1)', () => {
+describe('nmap — self-host open ports', () => {
   const SELF_IP = '192.168.29.188';
 
   /** An online env whose `/var/run` holds the given pidfiles (name → content). */
@@ -827,14 +827,14 @@ describe('nmap — scan logging (3a)', () => {
 });
 
 /**
- * A public IP is a CROSS-PLAYER target (Story 1, slice 1a): rather than scanning
+ * A public IP is a CROSS-PLAYER target: rather than scanning
  * the player's own LAN, `nmap <public IP>` resolves the target server-side against
  * the public-IP lookup (another identity's network) via
  * `env.scan.resolvePublic`. The real round-trip IS the latency, so there is no
  * fake per-row pacing. A public-prefixed RANGE is not a cross-player scan — only a
  * single public IP routes to the resolver; everything else stays the LAN path.
  */
-describe('nmap — cross-player public-IP scan (slice 1a)', () => {
+describe('nmap — cross-player public-IP scan', () => {
   const PUBLIC_IP = '87.0.113.7';
 
   const envWithResolve = (resolvePublic: ScanApi['resolvePublic']) =>
@@ -1010,8 +1010,8 @@ describe('nmap — cross-player public-IP scan (slice 1a)', () => {
 });
 
 /**
- * Scanning the `.1` gateway from inside your OWN LAN resolves your REAL router
- * (Story 5.1.4): a distinct journal-backed box that always runs its own sshd:22,
+ * Scanning the `.1` gateway from inside your OWN LAN resolves your REAL router:
+ * a distinct journal-backed box that always runs its own sshd:22,
  * NOT the cosmetic NPC gateway the generator used to roll there. The port view
  * comes from the single `scanResult` total function at the `sameLAN` vantage — the
  * same function the public-IP (`external`) scan uses — so the two can never drift.
@@ -1455,14 +1455,14 @@ describe('nmap — same-LAN occupant merge', () => {
 
 /**
  * Scanning an INNER GATEWAY (a second router deeper in your own LAN) resolves
- * SERVER-side at the upstream (`external`) vantage (Story 5b): the player sits
+ * SERVER-side at the upstream (`external`) vantage: the player sits
  * upstream of it, so a NAT forward to the deep layer behind it is visible — and
  * that forward lives on the gateway's journal, not the client's static world, so
  * its ports can't be read locally the way the edge `.1` or a sibling's are. Only a
  * SINGLE-IP scan routes to the resolver; a range still just lists the host, and the
  * edge `.1` stays the client-side `sameLAN` scan.
  */
-describe('nmap — own-LAN inner-gateway scan (5b.1b-i)', () => {
+describe('nmap — own-LAN inner-gateway scan', () => {
   const ESSID = 'BEAN-THERE-WIFI';
   const lan = generateHomeLan(ESSID);
 
@@ -1677,7 +1677,7 @@ describe('nmap — own router (.1) sameLAN scan (5.1.4)', () => {
  * The deep hosts are deterministic NPCs, so this resolves CLIENT-side — no server
  * round-trip, unlike the upstream inner-gateway forward-scan above.
  */
-describe('nmap — reachability-pivot from an inner gateway (5b.2)', () => {
+describe('nmap — reachability-pivot from an inner gateway', () => {
   const ESSID = 'BEAN-THERE-WIFI';
   const lan = generateHomeLan(ESSID);
   const findHost = (predicate: (host: LanHost) => boolean): LanHost => {
@@ -1993,7 +1993,7 @@ describe('nmap — reachability-pivot from an inner gateway (5b.2)', () => {
 
 /**
  * Chain pivot to Layer 3: once the player reaches the L2 CHILD GATEWAY (the door
- * discovered in 5b.4a, entered via a NAT forward on the inner router), the session
+ * a scan of the inner router's layer finds, entered via a NAT forward on it), the session
  * sits on that deep gateway — and the layer behind IT becomes scannable the same way
  * the inner router's L2 was. The deep layer is keyed by the fronting gateway's
  * machine_id, so the child gateway fronts its own L3 segment; that L3 is TERMINAL
@@ -2194,11 +2194,11 @@ describe('nmap — variable network depth', () => {
 });
 
 /**
- * A deep gateway seeded as a SWITCH (5b.4d) is a chain leaf: it forwards nothing but
+ * A deep gateway seeded as a SWITCH is a chain leaf: it forwards nothing but
  * fronts its own deep /24. Rooted through a forward on its parent, it becomes a pivot
  * vantage like any gateway — but, being a switch, it ACL-filters its downstream. A port
  * its live /etc/switch/acl.conf denies is absent from the pivot scan, and deleting the
- * deny line re-opens it. Same mechanic as the L1 switch (5b.3b), one layer deeper —
+ * deny line re-opens it. Same mechanic as the L1 switch, one layer deeper —
  * proving the chain walk resolves a DEEP switch as a switch vantage, not a router.
  */
 describe('nmap — pivot from a deep SWITCH child gateway, ACL-filtered', () => {
