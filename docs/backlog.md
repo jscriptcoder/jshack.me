@@ -1301,7 +1301,7 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
   it across the family in one pass; the mutant to reproduce is `ObjectLiteral` on the
   `STATUS_BY_VERIFY_REASON` return of any door.
 
-- **An INTERMITTENT full-suite flake, seen three times, still unnamed.** 2026-08-26, D7 slice
+- **An INTERMITTENT full-suite flake — NAMED 2026-12-16: CPU-starved timeouts (see the fifth occurrence).** 2026-08-26, D7 slice
   7a: the first `npx vitest run` reported `1 failed | 171 passed`, and five later runs on the same
   tree were clean. Same day, D7's close-out: `2 failed | 171 passed` on a tree carrying **nothing
   but documentation edits**, then four clean runs (3737/3737 each). Neither failure was ever named.
@@ -1340,6 +1340,22 @@ invariants are in [`conventions-and-gotchas.md`](./conventions-and-gotchas.md).
      is at best a contributing condition, not a trigger — which is what makes this so hard to
      corner, and why the next occurrence still needs its output redirected to a file before
      anything else is tried.
+
+  **NAMED, fifth occurrence, 2026-12-16 (v0.513.0): CPU starvation.** Redirected to a file at
+  last. `15 failed | 12589 passed`, plus one `Failed to start forks worker … Timeout waiting for
+  worker to respond`, and every failure was `Test timed out in 30000ms` in a test that builds
+  and sweeps the whole generated world (`boxMemory`, `boxSurface`, `database`, `mailbox`,
+  `remoteHostFs`, `missionLeak`, `registerNetwork` and eight more), each the first heavy test
+  of its file. The run took 909 s against 265 s for a clean run an hour earlier on the same tree
+  (tests 10,184 s against 2,099 s), while other programs on the machine were busy; the build's
+  world-timing budgets failed in the same window and passed once the machine was idle, and the
+  same tree then ran 12,623/12,623 in 211 s. So it is a load-dependent timeout, not a logic
+  fault: the whole-world sweeps have about 3x headroom under the 30 s limit, and a busy machine
+  eats it. The chained `typecheck && lint && vitest` form above fits this too, since it is the
+  form most likely to overlap other work. **What to do on a red run:** if every failure is a
+  30 s timeout in a whole-world sweep, compare the run's `Duration` against a clean one and
+  re-run on an idle machine before reading anything into it. A failure that is not a timeout,
+  or one on an idle machine, is a real one.
 
 **Cross-player / multiplayer deferred.** The cross-player epic shipped every enumerated story
 (1–7, plus 5b, unique public-IP allocation and shared-network reconciliation) and its plan file
@@ -2002,14 +2018,17 @@ epic that owned them is retired):
   attackable in-world site, teaches the world in ten chapters, scripting and its example scripts
   included; it is the one place the game names `findit.io`. As built:
   `docs/tutorials-architecture.md`.
-- **`nmap`'s SERVICE column as a port→name GUESS.** Real nmap labels a port from `/etc/services`
-  (31337→elite, 4444→krb524, unlisted→unknown), so the column is never evidence. One small table,
-  flavour only; a listener reads `unknown` either way and probing stays how you learn the truth.
+- **`nmap`'s SERVICE column as a port→name GUESS — RESOLVED 2026-12-16 (v0.513.0).** A plain
+  scan names each port from a small table of what usually runs there (every catalog service's own
+  port plus well-known ones: 2222→EtherNetIP-1, 4444→krb524, 31337→Elite), and `unknown` for a port
+  it does not list, so a moved sshd or a backdoor on a famous port wears the port's name. `-sV`
+  names what is really there, as real nmap's probe does. The table is `USUAL_SERVICE_BY_PORT` in
+  `src/core/commands/nmap.ts`.
 - **`techparts.io` and further themed/publisher networks** — content, not capability; drop-ins once
   X2's registry exists (see `discovery-architecture.md`).
 - **Wordlist hardening — RESOLVED 2026-10-18 (v0.398.0).** The bundle carries the uncrackable pool
   as md5s only, and `scripts/checkSecrets.ts` fails a build that ships one of its words. `hydra`
   is a server call; `john` stays in the browser, reading only the player's own wordlist.
-- **A service drawn onto a box that can never answer it is a wasted placement** — a `mysql` rolled
-  onto a router/switch is unreachable (its in-play ports are `22`+`161`). Surfaced by X2 slice 5;
-  the doors and web tools agree with the scan now (#561), but the placement itself is still spent.
+- **A service drawn onto a box that can never answer it was a wasted placement — RESOLVED, found
+  closed 2026-12-16.** `hostServices` (`src/core/generation/remoteHostFs.ts`) draws nothing for a
+  router or switch, and a gateway's own firmware places only `ssh` and `snmp`, its in-play ports.

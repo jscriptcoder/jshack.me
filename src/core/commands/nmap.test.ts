@@ -543,20 +543,20 @@ describe('nmap — self-host open ports (slice 1)', () => {
     expect(text).not.toContain('iphone-188');
   });
 
-  it('shows a planted listener as an open port it cannot name', async () => {
+  it('shows a planted listener on an unremarkable port as an open port it cannot name', async () => {
     // The scanner is told nothing about listeners: it renders whatever the shared
-    // reader projects, and a listener projects as `unknown`. That is the honest
-    // answer and the whole point — an open port the world has no row for is the
-    // question `nc` exists to let a player ask.
+    // reader projects, and on a port no service usually holds the guess has nothing
+    // to offer either. An open port nobody can name is the question `nc` exists to
+    // let a player ask.
     const env = envWithVarRun({
       'sshd.pid': 'sshd:port=22',
-      'nc-4444.pid': 'nc:port=4444,user=mallory,userType=root',
+      'nc-40404.pid': 'nc:port=40404,user=mallory,userType=root',
     });
 
     const { text } = await drain(await nmap.execute(env, [SELF_IP], new Map()));
 
-    expect(text).toContain('22/tcp   open  ssh');
-    expect(text).toContain('4444/tcp open  unknown');
+    expect(text).toContain('22/tcp    open  ssh');
+    expect(text).toContain('40404/tcp open  unknown');
   });
 
   it('widens the PORT column for a five-digit port, as real nmap does, so STATE stays apart', async () => {
@@ -569,7 +569,45 @@ describe('nmap — self-host open ports (slice 1)', () => {
 
     expect(text).toContain('PORT      STATE SERVICE');
     expect(text).toContain('22/tcp    open  ssh');
-    expect(text).toContain('31337/tcp open  unknown');
+    expect(text).toContain('31337/tcp open  Elite');
+  });
+
+  /** Without -sV, real nmap names a port from its services table and never asks what
+   *  answers there, so the column is a guess a player cannot take as evidence: a moved
+   *  sshd reads as whatever usually lives on its new port, and a backdoor on a famous
+   *  port wears that port's name. Probing is how the truth comes out. */
+  it('names each port of a plain scan by what usually runs there, not by what does', async () => {
+    const env = envWithVarRun({
+      'sshd.pid': 'sshd:port=2222',
+      'nc-4444.pid': 'nc:port=4444,user=mallory,userType=root',
+    });
+
+    const { text } = await drain(await nmap.execute(env, [SELF_IP], new Map()));
+
+    expect(text).toContain('\n2222/tcp open  EtherNetIP-1\n');
+    expect(text).toContain('\n4444/tcp open  krb524\n');
+  });
+
+  it('calls a plain scan’s port unknown when no service usually runs there', async () => {
+    const env = envWithVarRun({ 'sshd.pid': 'sshd:port=5544' });
+
+    const { text } = await drain(await nmap.execute(env, [SELF_IP], new Map()));
+
+    expect(text).toContain('\n5544/tcp open  unknown\n');
+  });
+
+  it('names a service on its usual port as itself in a plain scan', async () => {
+    const env = envWithVarRun({
+      'sshd.pid': 'sshd:port=22',
+      'snmpd.pid': 'snmpd:port=161',
+      'named.pid': 'named:port=53',
+    });
+
+    const { text } = await drain(await nmap.execute(env, [SELF_IP], new Map()));
+
+    expect(text).toContain('\n22/tcp   open  ssh\n');
+    expect(text).toContain('\n53/tcp   open  domain\n');
+    expect(text).toContain('\n161/udp  open  snmp\n');
   });
 
   /** The port the GENERATOR opens on `host` for the service behind `pidfileName`, or
@@ -895,7 +933,7 @@ describe('nmap — cross-player public-IP scan (slice 1a)', () => {
         'Host is up.',
         '',
         'PORT     STATE SERVICE',
-        '2222/tcp open  ssh',
+        '2222/tcp open  EtherNetIP-1',
         '',
         'Nmap done — 1 host up',
       ].join('\n'),
@@ -1473,7 +1511,7 @@ describe('nmap — own-LAN inner-gateway scan (5b.1b-i)', () => {
         '',
         'PORT     STATE SERVICE',
         '22/tcp   open  ssh',
-        '2222/tcp open  ssh',
+        '2222/tcp open  EtherNetIP-1',
         '',
         'Nmap done — 1 host up',
       ].join('\n'),
@@ -2723,7 +2761,7 @@ describe('nmap — the boxes the access point owns resolve server-side', () => {
     );
 
     expect(resolveSameLan).toHaveBeenCalledWith(ESSID, target, mockSession().machineId);
-    expect(text).toContain('4444/tcp open  unknown');
+    expect(text).toContain('4444/tcp open  krb524');
     expect(text).toContain('Host is up.');
   });
 
@@ -2749,7 +2787,7 @@ describe('nmap — the boxes the access point owns resolve server-side', () => {
     // routing branch made unconditional would change no output, only how chatty the
     // client is, and only this can see that.
     expect(resolveSameLan).not.toHaveBeenCalled();
-    expect(text).toContain('9999/tcp open  ssh');
+    expect(text).toContain('9999/tcp open  unknown');
   });
 
   it('asks nothing for a RANGE scan — a range prints no port table to want one for', async () => {
@@ -2792,7 +2830,7 @@ describe('nmap — the boxes the access point owns resolve server-side', () => {
     );
 
     expect(resolveSameLan).toHaveBeenCalledWith(ESSID, gatewayIp(), mockSession().machineId);
-    expect(text).toContain('4444/tcp open  unknown');
+    expect(text).toContain('4444/tcp open  krb524');
   });
 
   it('leaves the gateway with no port table when the round trip fails', async () => {

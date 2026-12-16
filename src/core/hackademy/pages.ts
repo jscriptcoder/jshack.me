@@ -286,8 +286,9 @@ const LOOKING_AROUND = page('Looking around', [
   '</pre>',
 
   '<h2>What is it running</h2>',
-  '<p><code>nmap</code> scans an address for open ports and names the service behind each one.',
-  'With <code>-sV</code> it goes further: it reads the version of the software on each port, and',
+  '<p><code>nmap</code> scans an address for open ports and names each one by what usually runs',
+  'on that port, a guess that says nothing of what really does. With <code>-sV</code> it asks:',
+  'it names the software on each port and reads its version, and',
   'if a vulnerability has been published against that version, it prints its CVE number and how',
   'severe it is. Run it on your own address and you see your box the way the network sees it.</p>',
   '<pre>',
